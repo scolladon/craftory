@@ -41,13 +41,14 @@
 
 ### M1 — Walking skeleton, on a toy repository
 
-- [ ] **PB2** Probe: hook events in a `--bg` session on the current CLI
+- [x] **PB2** Probe: hook events in a `--bg` session on the current CLI
   - covers: SES-1, SES-3, ASK-6
   - size: S
   - deps: none
   - engine: plain
   - Delivers: a record of the hook events a `--bg` session fires on the installed CLI, with the payload of each.
   - Evidence: the recorder sees `SessionStart`, `Stop`, `PermissionRequest`, `Notification`, and an event that carries the answer to a question given at the desk. A missing one is named. The record lands by PR.
+  - Record: `docs/probes/PB2.md`, on CLI 2.1.353: all five seen, none missing. The payloads are in `docs/probes/PB2/`.
 - [ ] **PB7** Probe: craft's own worktree beside Claude Code's background isolation
   - covers: SES-1
   - size: M
