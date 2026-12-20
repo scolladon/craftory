@@ -56,7 +56,7 @@
   - engine: plain
   - Delivers: the toy repository (a remote, a test command, a small backlog, the craft manifest) and one driven toy run on it.
   - Evidence: the run writes only in craft's worktree. The record lands by PR, with the toy repository's URL.
-- [ ] **F-001** Status contract and run state directory
+- [x] **F-001** Status contract and run state directory — [design](docs/design/status-contract-run-state.md)
   - covers: HND-1, HND-8
   - size: S
   - deps: none
