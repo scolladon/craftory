@@ -1,0 +1,26 @@
+{
+  "name": "craftory",
+  "version": "0.0.0",
+  "description": "Keeps a project's build going until its backlog is done.",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": "^22.18 || >=24.2"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "lint": "biome check",
+    "test:unit": "vitest run --coverage",
+    "test": "npm run typecheck && npm run lint && npm run test:unit",
+    "mutation": "stryker run"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.11",
+    "@stryker-mutator/core": "10.2.0",
+    "@stryker-mutator/vitest-runner": "10.2.0",
+    "@types/node": "22.20.8",
+    "@vitest/coverage-v8": "5.1.2",
+    "typescript": "7.1.2",
+    "vitest": "5.1.2"
+  }
+}
