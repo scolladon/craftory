@@ -8,3 +8,4 @@ What is settled, what was refused, for which paths. One line per ruling, append-
 - R-004 [src/status.ts] The status parser returns a union of finished, blocked, yielded, unknown and malformed, and never throws. Refused: Throwing on a malformed line · A malformed reason code. Adopted: DOCTRINE(D-1).
 - R-005 [src/status.ts] The status reader accepts any non-empty reason as written. Refused: Treating a reason craft would not write as malformed · Re-sanitising the reason. Adopted: DOCTRINE(D-1).
 - R-006 [src/status.ts] A status file is exactly one line ending in one newline, else malformed. Refused: Accepting a missing final newline · Reading the first line and ignoring the rest. Adopted: DOCTRINE(D-1).
+- R-007 [src/state-dir.ts] A run state directory is made by mkdtemp under a parent the caller gives, named run-XXXXXX. Refused: A directory named after the run id · A caller-supplied name. Adopted: DOCTRINE(D-1).
