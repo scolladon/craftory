@@ -6,17 +6,21 @@
 > SoT — *intent:* `docs/PRD.md` (v0.5) · *architecture:* `docs/PRD.md` §10, a sketch, until a design doc lands
 > · *decisions:* `docs/PRD.md` §16, every row ruled · *spikes:* the two reports named in `docs/PRD.md` §2
 
-## Status — M0 open, M1 next
+## Status — M0 done, M1 next
 
 | Phase | What | State |
 |---|---|---|
-| M0 | Bootstrap: repository, test command, CI | ⏭️ `npm test` passes locally; ends when it passes in CI on `main` |
+| M0 | Bootstrap: repository, test command, CI | ✅ done |
 | M1 | Walking skeleton, on a toy repository | ⏭️ next |
 | M2 | The loop, on a toy repository | ⬜ planned |
 | M3 | Safety and budget, on a toy repository | ⬜ planned |
 | M4 | Asks and messages over Remote Control | ⬜ planned |
 | Gate | I1 to I8 shown on the toy repository; the first real project starts here: craftory itself (D6) | ⬜ planned |
 | M5 to M12 | Cuts, resilience, orders, Slack, plain engine, lifecycle, measured cuts, acceptance | ⬜ parked, one line each |
+
+> ✅ M0 is done. `npm test` passes locally and in CI on `main`, on Node 22.18.0, 22.x, 24.2.0 and 24.x:
+> <https://github.com/scolladon/craftory/actions/runs/50648715782>. The mutation step is skipped
+> until a source file exists: it starts to bind with F-001.
 
 ## How to read this file
 
