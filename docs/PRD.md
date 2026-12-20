@@ -127,7 +127,8 @@ What the evidence says about this product, before any requirement:
 - **No other agent CLI.** Claude Code only.
 - **No web or desktop UI.** A CLI, the Claude app and Slack.
 - **No answer on the owner's behalf.** craftory never answers a session's question.
-- **No two items at once.** One project at a time, one item at a time.
+- **No two items at once in a project.** One item at a time per project. Several projects
+  can build in parallel.
 
 ## 5. Persona and scenarios
 
@@ -282,8 +283,8 @@ Each requirement is one checkable statement. Ids are stable: the backlog traces 
 - **PRJ-2** Policy and state live in the craftory home: outside every git work tree, with
   owner-only permissions. A session is given no path into it, and the guard denies a write
   there. A run's state directory sits apart from it. SAF-6 states the limit.
-- **PRJ-3** Several projects can be registered. craftory builds one project at a time, one
-  item at a time.
+- **PRJ-3** Several projects can be registered. craftory builds one item at a time per
+  project. Several projects can build in parallel.
 - **PRJ-4** `craftory preflight` checks, and names the fix for each failure: the CLI version
   and its capability checks (SES-7), the git remote and the VCS host login, the engine
   enabled for the project with its driver contract, the manifest's `backlog:` key (BKL-1),
@@ -806,7 +807,6 @@ the craftory home, the journal format.
 - Two lanes in one repository: the attended front half of the next item while the back half
   of the current one runs. Proof to produce first: how many of the 28 "early-only" runs of
   E2 it would have cleared.
-- Several projects at once.
 - Per-item approvals.
 - A cap per day, and quiet hours for reminders.
 - A model or effort recommendation per item.
