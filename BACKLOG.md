@@ -22,6 +22,11 @@
 > <https://github.com/scolladon/craftory/actions/runs/50648715782>. The mutation step is skipped
 > until a source file exists: it starts to bind with F-001.
 
+> **MVP first** (owner, 2026-12-20). The MVP is every item down to F-013, probes PB3 and PB12
+> aside: `init` and `start` build a backlog item after item, with no hand-off typed. The items
+> below F-013 harden it and come after. Every run follows `docs/DOCTRINE.md` D-1: the smallest
+> code that makes the item's evidence pass; a case that has not happened waits.
+
 ## How to read this file
 
 - An item is one line: `- [ ] **<id>** <title>`. craft ticks that line and nothing else.
@@ -102,7 +107,8 @@
   - deps: F-003, F-006
   - engine: craft
   - Delivers: `craftory start` for one project and one item: it launches the item, waits for the `status` file, reads it, and journals each transition. A turn end or an idle session is never read as the end of the run.
-  - Evidence: a hermetic end-to-end test against the stub: a launch, several turn ends with no `status`, then `FINISHED <url>` read and journaled; a second `start` while an item builds starts nothing.
+  - Evidence: a hermetic end-to-end test against the stub: a launch, several turn ends with no `status`, then `FINISHED <url>` read and journaled; a second `start` on the same project while an item builds starts nothing.
+  - Not here: several projects building in parallel (F-043).
 - [ ] **F-008** M1 exit: one live toy craft item, from launch to a read `FINISHED`
   - covers: PRJ-1, SES-1, SES-2, HND-1, HND-2, HND-8, SAF-7, OBS-2
   - size: S
@@ -168,6 +174,13 @@
   - Delivers: on `BLOCKED integrate: not merged <pr>`, when `<pr>` is a PR of the project on the VCS host, craftory stops the session, marks the item `awaiting-merge` and watches the PR: merged makes the item done, closed makes it blocked.
   - Evidence: tests with a stub `gh`: the two outcomes; a `<pr>` that is not a PR of the project takes the blocked path of F-014.
   - Not here: the message to the owner (F-038); the cleanup once the PR is merged (F-020).
+- [ ] **F-043** Several projects build in parallel, one item at a time each
+  - covers: PRJ-3
+  - size: M
+  - deps: F-013
+  - engine: craft
+  - Delivers: `start` on a second registered project starts its build while another project builds. Each project builds one item at a time. A project that is not building leaves the others building.
+  - Evidence: a hermetic test against the stub: two projects each have an item in flight at the same time; no project ever has two; one project waits for a merge and the other goes on.
 - [ ] **F-014** Blocked, unknown verb and project states; `pause` and `skip`
   - covers: H5, H6, HND-1, SCH-4, ORD-4
   - size: M
@@ -461,7 +474,7 @@ before: its slicing depends on probes that have not run.
 | OBS-2 | M1 | F-002, F-007, F-008 |
 | PRJ-1 | M1 | F-003, F-008 |
 | PRJ-2 | M1 | F-003, F-023 |
-| PRJ-3 | M1 | F-003, F-007 |
+| PRJ-3 | M1 | F-003, F-007, F-043 |
 | SAF-7 | M1 | F-004, F-008, PB14 |
 | SES-1 | M1 | PB2, PB7, F-004, F-005, F-008 |
 | SES-2 | M1 | F-005, F-008 |
