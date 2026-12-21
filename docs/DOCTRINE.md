@@ -20,3 +20,9 @@ Principles distilled from the owner's rulings. The decisions phase cites an entr
 - **Rule:** The caller passes it as an argument. The settings env carries only a value another program must read there.
 - **Evidence:** R-032
 - **Counter-cases:** R-035 — the run's state directory goes through the settings env, since the engine and the session's commands can read it nowhere else
+
+## D-4 — A process entry holds no logic
+- **Trigger:** A design, a plan or a review proposes a file that runs as a process: a hook, a bin, a script.
+- **Rule:** The entry reads its inputs and calls one function of src. The logic lives in src, where coverage and mutation see it.
+- **Evidence:** R-031, R-033
+- **Counter-cases:** none
