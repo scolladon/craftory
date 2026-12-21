@@ -79,7 +79,7 @@
   - Delivers: the craftory home, outside every git work tree, with owner-only permissions. `craftory init` registers a project: name, path, backlog file, PRD file when there is one, default engine, craft config name when there is one, channel, policy. Several projects can be registered.
   - Evidence: tests: `init` changes no file of the repository and prints the lines the owner must commit; a home inside a git work tree is refused; the home is readable by its owner only; two projects are registered side by side.
   - Not here: `init` asking for each approval (F-022); the guard that denies a write in the home (F-023); the `craftory` bin that runs `init` and prints the lines (F-007).
-- [ ] **F-004** Event recorder and inline session settings
+- [x] **F-004** Event recorder and inline session settings — [design](docs/design/event-recorder-inline-settings.md)
   - covers: SES-1, SAF-7
   - size: M
   - deps: PB2, F-003
