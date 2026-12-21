@@ -112,7 +112,7 @@ record-event.ts     hook entry: reads argv[2] and stdin, calls recordEvent   (ou
 src/
   status.ts  state-dir.ts  journal.ts  home.ts  registry.ts  init.ts   (exist, unchanged)
   recorder.ts         recordEvent, readEvents, types                    (node:fs sync)
-  session-settings.ts STATE_DIR_VARIABLE, sessionSettings, type SessionSettings  (pure)
+  session-settings.ts sessionSettings, type SessionSettings                      (pure)
 test/
   recorder.test.ts  session-settings.test.ts
 ```
@@ -259,7 +259,7 @@ stderr: a non-blocking error for Claude Code, never exit 2. It prints nothing on
 ```ts
 import { join } from 'node:path';
 
-export const STATE_DIR_VARIABLE = 'CRAFTORY_STATE_DIR';
+const STATE_DIR_VARIABLE = 'CRAFTORY_STATE_DIR';
 const RECORDER_ENTRY = join(import.meta.dirname, '..', 'record-event.ts');
 const RECORDER_TIMEOUT_SECONDS = 10;
 const RECORDED_EVENTS = [
@@ -453,7 +453,7 @@ hook shell.
 | Part | Files | Context block |
 |---|---|---|
 | 1 | `src/recorder.ts`, `test/recorder.test.ts` | new exports `type HookPayload`, `type RecordedEvent`, `recordEvent(home: string \| undefined, payload: string): void` (throws `the craftory home argument is missing` on `undefined` or `''`: `if (!home)`, first line), `readEvents(home: string): readonly RecordedEvent[]`; the message constant stays unexported; copy the shape of `src/journal.ts` (`appendEvent`, `readJournal`, `LINE_END`) and of `test/journal.test.ts` (fake timers, `EARLIER_BYTES`, ENOENT tests); fixtures `docs/probes/PB2/events-manual.jsonl` and `events-auto.jsonl` read with `join(import.meta.dirname, '..', 'docs', 'probes', 'PB2', file)` |
-| 2 | `record-event.ts` (root), `src/session-settings.ts`, `test/session-settings.test.ts` | new exports `STATE_DIR_VARIABLE`, `type SessionSettings`, `sessionSettings(home: string, stateDir: string): SessionSettings`, built through a private `recorderGroup(home)` that maps `[process.execPath, RECORDER_ENTRY, home]` through a private `shellWord(word)` and joins with `WORD_SEPARATOR` (constants `QUOTE`, `ESCAPED_QUOTE`, `WORD_SEPARATOR`, unexported); `record-event.ts` is the one-statement entry above (`HOME_ARGUMENT = 2`, `STDIN = 0`, `recordEvent(process.argv[HOME_ARGUMENT], readFileSync(STDIN, 'utf8'))`); spawn with `spawnSync('sh', ['-c', command], { input, env: { ...settings.env }, encoding: 'utf8' })` from `node:child_process`; the no-home and empty-home commands are `` `'${process.execPath}' '${ENTRY}'` `` and the same plus `` ` ''` ``, run with `cwd: root`; assert with `readEvents` (part 1) and `readdirSync` |
+| 2 | `record-event.ts` (root), `src/session-settings.ts`, `test/session-settings.test.ts` | new exports `type SessionSettings`, `sessionSettings(home: string, stateDir: string): SessionSettings` (`STATE_DIR_VARIABLE` stays internal: nothing imports it in this item), built through a private `recorderGroup(home)` that maps `[process.execPath, RECORDER_ENTRY, home]` through a private `shellWord(word)` and joins with `WORD_SEPARATOR` (constants `QUOTE`, `ESCAPED_QUOTE`, `WORD_SEPARATOR`, unexported); `record-event.ts` is the one-statement entry above (`HOME_ARGUMENT = 2`, `STDIN = 0`, `recordEvent(process.argv[HOME_ARGUMENT], readFileSync(STDIN, 'utf8'))`); spawn with `spawnSync('sh', ['-c', command], { input, env: { ...settings.env }, encoding: 'utf8' })` from `node:child_process`; the no-home and empty-home commands are `` `'${process.execPath}' '${ENTRY}'` `` and the same plus `` ` ''` ``, run with `cwd: root`; assert with `readEvents` (part 1) and `readdirSync` |
 
 Each part's gate: `npm test`, then `npx stryker run --mutate src/recorder.ts` (part 1) or
 `npx stryker run --mutate src/session-settings.ts` (part 2). If the dry run dies with

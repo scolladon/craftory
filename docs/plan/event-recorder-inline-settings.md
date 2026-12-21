@@ -27,8 +27,7 @@ so the parts are sequential in one working tree.
 ```
 Part 1  src/recorder.ts          HookPayload, RecordedEvent,      <- nothing
                                  recordEvent, readEvents
-Part 2  src/session-settings.ts  STATE_DIR_VARIABLE,              <- nothing
-                                 SessionSettings, sessionSettings
+Part 2  src/session-settings.ts  SessionSettings, sessionSettings <- nothing
         record-event.ts (root)   one statement                    <- src/recorder.ts
 ```
 
@@ -85,8 +84,8 @@ reason below was observed by removing the GREEN's code in that copy.
   no barrel/index file.
 - **Public surface decision.** Public module exports, decided here, no later revisit:
   part 1 `HookPayload`, `RecordedEvent`, `recordEvent`, `readEvents`; part 2
-  `STATE_DIR_VARIABLE`, `SessionSettings`, `sessionSettings`. Internal (not exported):
-  `MISSING_HOME`, `EVENTS_FILE`, `LINE_END` (part 1); `RECORDER_ENTRY`,
+  `SessionSettings`, `sessionSettings`. Internal (not exported):
+  `MISSING_HOME`, `EVENTS_FILE`, `LINE_END` (part 1); `STATE_DIR_VARIABLE`, `RECORDER_ENTRY`,
   `RECORDER_TIMEOUT_SECONDS`, `RECORDED_EVENTS`, `QUOTE`, `ESCAPED_QUOTE`,
   `WORD_SEPARATOR`, `CommandHook`, `HookGroup`, `shellWord`, `recorderGroup` (part 2);
   `HOME_ARGUMENT`, `STDIN` (the entry). The package is private: no bin, no barrel, no
@@ -141,9 +140,9 @@ None open. R-029..R-041 settle the design's thirteen candidates; the design name
 export, constant and test. Planning surfaced no new load-bearing choice. Readings made
 explicit so no part re-opens them:
 
-- `STATE_DIR_VARIABLE` is exported as the design lists it, though nothing imports it in
-  this item: it is the name the later session host and adapters share. The test still
-  writes `'CRAFTORY_STATE_DIR'` as its own literal (mutation rule above).
+- `STATE_DIR_VARIABLE` is internal, not exported: nothing imports it in this item (D-1).
+  The item that needs the name from another file exports it. The test writes
+  `'CRAFTORY_STATE_DIR'` as its own literal (mutation rule above).
 - Additions to the design's test list, test-only, no source change: the fixture table
   carries a `count` (25, 23) asserted with `toHaveLength`, so a fixture read that
   silently yields no line cannot pass the deep-equality check vacuously; the spawn tests
@@ -446,7 +445,7 @@ and read the owner's user-level stryker.md rule first. Never commit on a red gat
 
 Files this part CREATES:
 
-- `src/session-settings.ts` — exports `STATE_DIR_VARIABLE`, `type SessionSettings`,
+- `src/session-settings.ts` — exports `type SessionSettings`,
   `sessionSettings(home: string, stateDir: string): SessionSettings`. Imports join from
   node:path. Pure: touches nothing, answers a value.
 - `record-event.ts` (repo root, next to package.json, not in src/) — the hook entry. One
@@ -466,7 +465,7 @@ Final module src/session-settings.ts, the whole file (after Biome):
 
     import { join } from 'node:path';
 
-    export const STATE_DIR_VARIABLE = 'CRAFTORY_STATE_DIR';
+    const STATE_DIR_VARIABLE = 'CRAFTORY_STATE_DIR';
     const RECORDER_ENTRY = join(import.meta.dirname, '..', 'record-event.ts');
     const RECORDER_TIMEOUT_SECONDS = 10;
     const RECORDED_EVENTS = [
