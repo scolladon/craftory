@@ -21,6 +21,7 @@ const registryPath = (home: string): string => join(home, REGISTRY_FILE);
 const readRegistry = (home: string): Registry => {
   const file = registryPath(home);
   if (lstatSync(file, { throwIfNoEntry: false }) === undefined) return {};
+  // Explicit utf8 types the read as a string; a Buffer parses to the same value.
   return JSON.parse(readFileSync(file, 'utf8'));
 };
 
