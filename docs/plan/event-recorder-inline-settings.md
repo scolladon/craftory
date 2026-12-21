@@ -4,6 +4,11 @@
 > The plan is the implementation script AND the knowledge handoff. Part agents start
 > with zero context: whatever a part block omits is paid later as agent rediscovery.
 > `plan-lint.sh` enforces the schema below — the plan phase cannot close without it.
+> After review, the landed files differ from the blocks below in four places:
+> `RECORDED_EVENTS` and the test's `EVENTS` are typed `readonly string[]`;
+> test/recorder.test.ts gained a write-only-file test and names its fixture rows; the
+> plain-home row of test/session-settings.test.ts became a home with shell metacharacters.
+> The design's test strategy holds the current list.
 
 ## Sizing rules
 

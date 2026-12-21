@@ -262,7 +262,7 @@ import { join } from 'node:path';
 const STATE_DIR_VARIABLE = 'CRAFTORY_STATE_DIR';
 const RECORDER_ENTRY = join(import.meta.dirname, '..', 'record-event.ts');
 const RECORDER_TIMEOUT_SECONDS = 10;
-const RECORDED_EVENTS = [
+const RECORDED_EVENTS: readonly string[] = [
   'InstructionsLoaded', 'SessionStart', 'UserPromptSubmit', 'PreToolUse',
   'PermissionRequest', 'Notification', 'PostToolUse', 'PostToolBatch',
   'Stop', 'SubagentStop', 'SessionEnd',
@@ -378,7 +378,7 @@ the state directory alone (R-035), which nothing reads in this item.
 | stdin JSON but not an object | out | recorded as given | Claude Code always sends an object; not observed |
 | relative home | out | `events` lands under the hook's cwd, the repository | `sessionSettings` is given the home `openHome` opened; not observed (D-1) |
 | a space, a single quote or a shell metacharacter in the home path | in | the home is one quoted word: the entry gets it whole, `events` lands in that home and nowhere else, exit 0 (pinned for a space with and without the shorter path present, a single quote, and `;`, `$` and a backquote) | R-041 |
-| several hooks or sessions appending at once | in | whole lines, any order (pinned on macOS, up to 1 MiB lines) | parallel hooks, several projects |
+| several hooks or sessions appending at once | in | whole lines, any order (pinned on macOS, up to 1 MiB lines); the write is an append that needs no read of the file (tested on a write-only `events`) | parallel hooks, several projects |
 | hook after `EnterWorktree` (cwd moves) | in | unchanged: the home is absolute | PB2 fact 6 |
 | `SessionEnd` 1.5 s budget | in | one call ≈ 50 ms through `sh -c` (pinned) | hooks.md |
 | a space or a shell metacharacter in the Node path or the install path | in | both are quoted words like the home; exit 0, `events` in the home (pinned for a space in both at once) | R-041 |
@@ -510,6 +510,13 @@ literal mutants die.
 - `describe('recordEvent')`
   - "Given events with earlier bytes, When a payload is recorded, Then only its stamped
     line is added" (exact bytes: `EARLIER_BYTES + STOP_LINE`, as `test/journal.test.ts`).
+  - "Given events its owner can only write to, When a payload is recorded, Then its line
+    is appended without reading the file": `events` is set to mode `0o200` before the
+    call and back to `0o600` to assert the bytes. It tells an append from a rewrite of
+    the whole file, which would lose lines under parallel hooks: a read-modify-write
+    recorder fails it with `EACCES` (5 of 5 runs), where every other test stayed green.
+    A spawned test of 8 writers at once was tried and dropped: it caught that recorder
+    in 13 of 20 runs only.
   - "Given a payload spread over several lines, When it is recorded, Then it is one line"
     (`'{\n  "session_id": "s-1",\n  "hook_event_name": "Stop"\n}'` gives `STOP_LINE`).
   - `it.each` table `ABSENT_HOMES`: `{ name: 'no home', home: undefined }`,
@@ -524,11 +531,13 @@ literal mutants die.
   - "Given a payload that is not JSON, When it is recorded, Then it throws and nothing is
     written" (`lstatSync(events, { throwIfNoEntry: false })` is `undefined`).
 - `describe('readEvents')`
-  - `it.each` table `PB2_FIXTURES`: `{ file: 'events-manual.jsonl' }` (25 payloads),
-    `{ file: 'events-auto.jsonl' }` (23 payloads): "Given every payload of $file recorded
-    in order, When the events are read, Then they hold each payload in order, stamped".
-    Arrange: read the fixture, keep each line's `payload`, `recordEvent(home,
-    JSON.stringify(payload))` for each. Assert: `toEqual(payloads.map((payload) => ({ at:
+  - `it.each` table `PB2_FIXTURES`:
+    `{ name: 'the manual session', file: 'events-manual.jsonl', count: 25 }`,
+    `{ name: 'the auto session', file: 'events-auto.jsonl', count: 23 }`: "Given every
+    payload of $name recorded in order, When the events are read, Then they hold each
+    payload in order, stamped". Arrange: read the fixture, keep each line's `payload`,
+    `recordEvent(home, JSON.stringify(payload))` for each. Assert: `toHaveLength(count)`,
+    so an empty fixture read cannot pass, then `toEqual(payloads.map((payload) => ({ at:
     INSTANT, payload })))`. Deep equality covers every key, nested `tool_response`
     included. This is R2, the first half of the evidence.
   - "Given no recorded event, When the events are read, Then it throws ENOENT".
@@ -543,8 +552,10 @@ literal mutants die.
     timeout: 10 }] }]])) })`, with `EVENTS` the test's own list of the 11 names and `ENTRY`
     the test's own `join(import.meta.dirname, '..', 'record-event.ts')`. Kills the
     event-name, timeout, variable-name, quote and separator mutants.
-  - `it.each` table `HOME_WORDS`: `{ name: 'a plain home', home: '/h', word: "'/h'" }`,
-    `{ name: 'a home with a single quote', home: "/it's h", word: "'/it'\\''s h'" }`:
+  - `it.each` table `HOME_WORDS`:
+    ``{ name: 'a home with shell metacharacters', home: '/a;$b`c`', word: "'/a;$b`c`'" }``,
+    `{ name: 'a home with a single quote', home: "/it's h", word: "'/it'\\''s h'" }`
+    (a plain home is already pinned by the test above):
     "Given $name, When the settings are built, Then the command holds each word in single
     quotes": `sut.hooks.Stop?.[0]?.hooks[0]?.command` is
     `` `'${process.execPath}' '${ENTRY}' ${word}` ``. Kills the `ESCAPED_QUOTE` mutants.
