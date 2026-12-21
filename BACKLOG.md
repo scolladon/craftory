@@ -95,12 +95,12 @@
   - engine: craft
   - Delivers: the session host, `launchSession`, one function given the path of `claude` (no port while the tests run the stub): one launch is one fresh background session in the project's main checkout, with the inline settings and a name made of the project, the item or the system purpose, and a sequence number. The stub `claude` that the hermetic tests run against (NF-10).
   - Evidence: tests against the stub: one launch starts one session; its name, its short id and its full id are in the journal. No test reaches the real CLI.
-- [ ] **F-006** craft adapter: launch prompt, state directory through the settings env, run id
+- [x] **F-006** craft adapter: launch prompt, state directory through the settings env, run id — [design](docs/design/craft-adapter-launch-run-id.md)
   - covers: HND-2, HND-8
   - size: M
   - deps: PB7, F-001, F-005
   - engine: craft
-  - Delivers: the Engine port and its craft adapter. It launches `/craft:run` with the `--policy` flags of the project's registered policy, `--config` when the project has a craft config name, and the item id. It passes `CRAFT_DRIVER_STATE` through the settings env, never through an exported variable. It records the run id from the run key craft prints in the session's transcript.
+  - Delivers: the craft adapter, `launchCraft` and `recordRunId`, two functions in `src/craft.ts` (no Engine port until a second engine calls for one). It launches `/craft:run` with the `--policy` flags of the project's registered policy, `--config` when the project has a craft config name, and the item id. It passes `CRAFT_DRIVER_STATE` through the settings env, never through an exported variable. It records the run id from the run key craft prints in the session's transcript.
   - Evidence: tests against the stub: the prompt and the settings of a launch are the expected ones; the environment of the launch holds no `CRAFT_DRIVER_STATE`; a transcript fixture taken from PB7's run gives its run id.
   - Not here: `--boundaries` and the join prompt (M5); the approvals asked at `init` and the `=never` flags (F-022).
 - [ ] **F-007** `start`: one craft item from launch to a read `FINISHED`

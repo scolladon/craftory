@@ -21,7 +21,10 @@ const BACKGROUND_DECOY = {
   sessionId: '0badc0de-0000-4000-8000-000000000000',
 };
 
-appendFileSync(record, `${JSON.stringify({ args, cwd: process.cwd() })}\n`);
+appendFileSync(
+  record,
+  `${JSON.stringify({ args, cwd: process.cwd(), env: Object.keys(process.env) })}\n`,
+);
 
 const listing = (): string =>
   JSON.stringify([

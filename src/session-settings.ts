@@ -1,6 +1,6 @@
 import { join } from 'node:path';
 
-const STATE_DIR_VARIABLE = 'CRAFTORY_STATE_DIR';
+const STATE_DIR_VARIABLE = 'CRAFT_DRIVER_STATE';
 const RECORDER_ENTRY = join(import.meta.dirname, '..', 'record-event.ts');
 const RECORDER_TIMEOUT_SECONDS = 10;
 const RECORDED_EVENTS: readonly string[] = [
