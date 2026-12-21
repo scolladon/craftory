@@ -87,7 +87,7 @@
   - Delivers: the event recorder, a hook that writes each hook event in the craftory home. The settings craftory passes inline to a session: the state directory and the recorder, on top of the settings the session loads by itself.
   - Evidence: tests replay the payloads PB2 captured and find each one in the recorded events; the inline settings hold craftory's additions only, and none replaces or removes a setting of the owner or of the repository.
   - Not here: the guard in those settings (F-023).
-- [ ] **F-005** Session host: a named background session, its short id and its full id
+- [x] **F-005** Session host: a named background session, its short id and its full id — [design](docs/design/session-host-background-launch.md)
   - covers: SES-1, SES-2
   - size: M
   - deps: F-004
