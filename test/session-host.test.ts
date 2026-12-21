@@ -1,0 +1,210 @@
+import {
+  lstatSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { appendEvent, readJournal, type Transition } from '../src/journal.ts';
+import type { Project } from '../src/registry.ts';
+import { type Launch, launchSession } from '../src/session-host.ts';
+import { sessionSettings } from '../src/session-settings.ts';
+
+const STUB = join(import.meta.dirname, 'claude-stub.ts');
+const INSTANT = '2026-12-21T09:30:00.000Z';
+const SHORT_ID = '12c837a3';
+const FULL_ID = '12c837a3-f304-4644-9e1c-05cca156f1da';
+const PURPOSE = 'F-005';
+const PROMPT = '/craft:run F-005';
+const FIRST_NAME = 'toy-F-005-1';
+const LISTING_ARGS = ['agents', '--json', '--all'];
+const FAILED_LAUNCHES = [
+  {
+    name: 'an untrusted checkout',
+    mode: 'untrusted',
+    message: 'Workspace not trusted.',
+  },
+  {
+    name: 'a launch that prints no short id',
+    mode: 'silent',
+    message: 'no short id in the launch output',
+  },
+  {
+    name: 'a session the listing lacks',
+    mode: 'unlisted',
+    message: 'no listed session has the short id 12c837a3',
+  },
+];
+const LAUNCH: Transition = {
+  kind: 'launch',
+  prompt: '/craft:run F-004',
+  flags: [],
+  approvals: {},
+};
+const SESSION: Transition = {
+  kind: 'session',
+  name: 'other-F-001-1',
+  shortId: '544e751c',
+  fullId: '544e751c-0357-4aa0-aa41-db1a822f8ee5',
+};
+const EARLIER_JOURNALS = [
+  { name: 'a launch event only', earlier: [LAUNCH], expected: 'toy-F-005-1' },
+  {
+    name: 'a session of another project, a launch',
+    earlier: [SESSION, LAUNCH],
+    expected: 'toy-F-005-2',
+  },
+  {
+    name: 'two sessions',
+    earlier: [SESSION, SESSION],
+    expected: 'toy-F-005-3',
+  },
+];
+
+type Call = { readonly args: readonly string[]; readonly cwd: string };
+
+describe('launchSession', () => {
+  let root: string;
+  let home: string;
+  let checkout: string;
+  let record: string;
+  let project: Project;
+
+  const stub = (mode: string): string => {
+    const claude = join(root, 'claude');
+    writeFileSync(
+      claude,
+      `#!/bin/sh\nexec '${process.execPath}' '${STUB}' '${record}' '${mode}' '${FULL_ID}' "$@"\n`,
+      { mode: 0o755 },
+    );
+    return claude;
+  };
+
+  const calls = (): readonly Call[] =>
+    readFileSync(record, 'utf8')
+      .split('\n')
+      .filter((line) => line !== '')
+      .map((line): Call => JSON.parse(line));
+
+  const launch = (claude: string): Launch => ({
+    claude,
+    home,
+    project,
+    purpose: PURPOSE,
+    prompt: PROMPT,
+    settings: sessionSettings(home, join(home, 'run-a1')),
+  });
+
+  beforeEach(() => {
+    root = realpathSync(mkdtempSync(join(tmpdir(), 'craftory-test-')));
+    home = join(root, 'home');
+    checkout = join(root, 'checkout');
+    record = join(root, 'calls');
+    mkdirSync(home);
+    mkdirSync(checkout);
+    project = {
+      name: 'toy',
+      path: checkout,
+      backlog: 'BACKLOG.md',
+      engine: 'craft',
+      channel: 'slack',
+      policy: {},
+    };
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(INSTANT);
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    rmSync(root, { recursive: true, force: true });
+  });
+
+  it('Given a project and a home with no journal, When a session is launched, Then the journal holds its name, its short id and its full id', () => {
+    // Arrange
+    const sut = launchSession;
+
+    // Act
+    sut(launch(stub('ok')));
+
+    // Assert
+    expect(readJournal(join(home, 'journal'))).toEqual([
+      {
+        kind: 'session',
+        name: FIRST_NAME,
+        shortId: SHORT_ID,
+        fullId: FULL_ID,
+        at: INSTANT,
+      },
+    ]);
+  });
+
+  it('Given a project, When a session is launched, Then claude starts one background session in the checkout, then lists the sessions', () => {
+    // Arrange
+    const sut = launchSession;
+    const given = launch(stub('ok'));
+
+    // Act
+    sut(given);
+
+    // Assert
+    expect(calls()).toEqual([
+      {
+        args: [
+          '--bg',
+          '--name',
+          FIRST_NAME,
+          '--settings',
+          JSON.stringify(given.settings),
+          PROMPT,
+        ],
+        cwd: checkout,
+      },
+      { args: LISTING_ARGS, cwd: checkout },
+    ]);
+  });
+
+  it.each(EARLIER_JOURNALS)(
+    'Given a journal holding $name, When a session is launched, Then its name is $expected',
+    ({ earlier, expected }) => {
+      // Arrange
+      const sut = launchSession;
+      const journal = join(home, 'journal');
+      for (const transition of earlier) appendEvent(journal, transition);
+
+      // Act
+      sut(launch(stub('ok')));
+
+      // Assert
+      expect(readJournal(journal).at(-1)).toMatchObject({ name: expected });
+    },
+  );
+
+  it.each(FAILED_LAUNCHES)(
+    'Given $name, When a session is launched, Then it throws and the journal stays absent',
+    ({ mode, message }) => {
+      // Arrange
+      const sut = launchSession;
+
+      // Act / Assert
+      expect(() => sut(launch(stub(mode)))).toThrow(message);
+      expect(
+        lstatSync(join(home, 'journal'), { throwIfNoEntry: false }),
+      ).toBeUndefined();
+    },
+  );
+
+  it('Given a missing claude, When a session is launched, Then it throws ENOENT', () => {
+    // Arrange
+    const sut = launchSession;
+
+    // Act / Assert
+    expect(() => sut(launch(join(root, 'missing')))).toThrow(
+      expect.objectContaining({ code: 'ENOENT' }),
+    );
+  });
+});
