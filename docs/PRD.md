@@ -647,7 +647,8 @@ Before that craftory runs toy repositories only.
 ## 10. Architecture sketch
 
 A small daemon and a CLI, on files. Hexagonal: the core knows ports, not Claude Code.
-The design phase owns the detail.
+A port lands with the first test that must swap a dependency it cannot run; until then
+`src/` stays flat (R-002). The design phase owns the detail.
 
 ```mermaid
 flowchart TB

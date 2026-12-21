@@ -3,3 +3,11 @@
 What is settled, what was refused, for which paths. One line per ruling, append-only.
 
 - R-001 [] Minimalist code, MVP first: build what makes the item work; a case that has not happened is fixed when it happens. Refused: Handling a case before it is observed · Abstractions and settings for a later need.
+- R-002 [src/**] Keep src flat, one file per concept; a port appears only when a test must swap a dependency it cannot run, a folder only when a group of files needs one. Refused: Hexagonal core, ports and adapters before a test needs a seam · A folder per PRD area.
+- R-003 [src/**] Fields stay plain strings until a caller can confuse two values. Refused: Branded types for url, phase, run id and paths.
+- R-004 [src/status.ts] The status parser returns a union of finished, blocked, yielded, unknown and malformed, and never throws. Refused: Throwing on a malformed line · A malformed reason code. Adopted: DOCTRINE(D-1).
+- R-005 [src/status.ts] The status reader accepts any non-empty reason as written. Refused: Treating a reason craft would not write as malformed · Re-sanitising the reason. Adopted: DOCTRINE(D-1).
+- R-006 [src/status.ts] A status file is exactly one line ending in one newline, else malformed. Refused: Accepting a missing final newline · Reading the first line and ignoring the rest. Adopted: DOCTRINE(D-1).
+- R-007 [src/state-dir.ts] A run state directory is made by mkdtemp under a parent the caller gives, named run-XXXXXX. Refused: A directory named after the run id · A caller-supplied name. Adopted: DOCTRINE(D-1).
+- R-008 [src/state-dir.ts] An existing status is reported by a boolean query that uses lstat, so a symlink counts. Refused: Reading and parsing the status · existsSync, which follows symlinks. Adopted: no trade-off.
+- R-009 [src/state-dir.ts] State directory fs calls are sync until event-loop blocking is seen. Refused: fs/promises with a try/catch on ENOENT. Adopted: DOCTRINE(D-1).
