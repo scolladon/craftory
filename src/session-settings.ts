@@ -3,7 +3,7 @@ import { join } from 'node:path';
 const STATE_DIR_VARIABLE = 'CRAFTORY_STATE_DIR';
 const RECORDER_ENTRY = join(import.meta.dirname, '..', 'record-event.ts');
 const RECORDER_TIMEOUT_SECONDS = 10;
-const RECORDED_EVENTS = [
+const RECORDED_EVENTS: readonly string[] = [
   'InstructionsLoaded',
   'SessionStart',
   'UserPromptSubmit',
