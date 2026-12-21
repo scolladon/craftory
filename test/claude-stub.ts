@@ -3,7 +3,16 @@ import { appendFileSync } from 'node:fs';
 const [record = '', mode = '', fullId = '', ...args] = process.argv.slice(2);
 const SHORT_ID_LENGTH = 8;
 const shortId = fullId.slice(0, SHORT_ID_LENGTH);
-const DECOY = {
+const INTERACTIVE_DECOY = {
+  cwd: '/elsewhere',
+  kind: 'interactive',
+  name: 'desk',
+  pid: 4242,
+  sessionId: 'feedface-0000-4000-8000-000000000000',
+  startedAt: 0,
+  status: 'idle',
+};
+const BACKGROUND_DECOY = {
   cwd: '/elsewhere',
   kind: 'background',
   startedAt: 0,
@@ -16,7 +25,8 @@ appendFileSync(record, `${JSON.stringify({ args, cwd: process.cwd() })}\n`);
 
 const listing = (): string =>
   JSON.stringify([
-    DECOY,
+    INTERACTIVE_DECOY,
+    BACKGROUND_DECOY,
     ...(mode === 'unlisted'
       ? []
       : [
