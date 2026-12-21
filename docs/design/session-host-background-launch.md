@@ -7,7 +7,7 @@
 > session; its name, its short id and its full id are in the journal. No test reaches the
 > real CLI. Not here: the craft adapter and `CRAFT_DRIVER_STATE` (F-006), the bin and
 > `start` (F-007), the meter (F-027), the guard (F-023), Remote Control (M4).
-> Status: draft → self-reviewed ×3
+> Status: draft → self-reviewed ×3 → revised against rulings R-042..R-052 (no open candidate)
 
 ## Context
 
@@ -28,10 +28,12 @@
   - `src/registry.ts` `readRegistry`: the absent-file pattern
     `lstatSync(file, { throwIfNoEntry: false }) === undefined`, and the why-comment on an
     equivalent `'utf8'` mutant.
-- **Binding rules.** D-1 (smallest code that passes the evidence; counter-cases R-013, a
-  persisted field the evidence names, and R-041, shell quoting), D-2 (a command returns
-  nothing; counter-case R-007, a maker returns its handle), D-3 (a value reaches a process
-  as an argument), D-4 (a process entry holds no logic). R-002 (flat `src/`, a port only
+- **Binding rules.** D-1 (smallest code that passes the evidence; evidence R-001, R-048;
+  counter-cases R-013, a persisted field the evidence names, and R-041, shell quoting), D-2
+  (a command returns nothing; counter-case R-007, a maker returns its handle), D-3 (a value
+  reaches a process as an argument), D-4 (a process entry holds no logic; counter-case
+  R-047, the stub `claude` is a test double). R-042..R-052 settle this design's
+  candidates (see "Decision candidates"). R-002 (flat `src/`, a port only
   when a test must swap a dependency it cannot run), R-003 (plain strings), R-009 (sync
   until blocking is seen), R-010..R-016 (the journal: JSON lines, writer-stamped `at`, a
   `kind` from the first event, the caller gives the path, reads typed with no runtime
@@ -92,14 +94,13 @@
 
 1. R1. `launchSession(launch)` runs the `claude` executable the caller names once with the
    argv `['--bg', '--name', <name>, '--settings', JSON.stringify(<settings>), <prompt>]`,
-   no shell, cwd the project's `path`, environment as candidate 7 settles (recommended:
-   craftory's own minus every `CLAUDE*` and `ANTHROPIC*` variable).
+   no shell, cwd the project's `path`, environment craftory's own, unchanged (R-048).
 2. R2. The name is `<project name>-<purpose>-<n>`. `purpose` is an item id or a system
-   purpose. `n` comes as candidate 4 settles (recommended: 1 plus the `session` events
-   already in `<home>/journal`, 1 when the journal is absent).
+   purpose. `n` is 1 plus the `session` events already in `<home>/journal`, all projects,
+   and 1 when the journal is absent (R-045).
 3. R3. The short id is the word after `backgrounded · ` in the launch's stdout. The full id
-   comes as candidate 3 settles (recommended: the `sessionId` of the
-   `claude agents --json --all` entry whose `id` is the short id).
+   is the `sessionId` of the `claude agents --json --all` entry whose `id` is the short id
+   (R-044; both shapes from the docs, not pinned by a live run).
 4. R4. One launch appends one line to `<home>/journal`:
    `{"kind":"session","name":…,"shortId":…,"fullId":…,"at":…}`; the first launch creates
    the file. This is the evidence.
@@ -125,7 +126,7 @@ test/
   session-host.test.ts   (new)
 ```
 
-One concept per file (R-002). No port (candidate 1): the test runs the stub executable,
+One concept per file (R-002). No port (R-042): the test runs the stub executable,
 so nothing needs an in-process swap.
 
 ### Home layout
@@ -148,12 +149,12 @@ caller (a test now; F-006 / F-007 later)
     │    name = 'toy-F-005-1'
     │
     ├─ execFileSync('<claude>', ['--bg', '--name', 'toy-F-005-1', '--settings', '{"env":…,"hooks":…}', '/craft:run F-005'],
-    │               { cwd: '<checkout>', env: <craftory's env minus CLAUDE*, ANTHROPIC*>, encoding: 'utf8' })
+    │               { cwd: '<checkout>', encoding: 'utf8' })          env: craftory's own, inherited (R-048)
     │    stdout:  Starting background service…
     │             backgrounded · 12c837a3 · toy-F-005-1          → shortId '12c837a3'
     │             …
     │
-    ├─ execFileSync('<claude>', ['agents', '--json', '--all'], same cwd and env)
+    ├─ execFileSync('<claude>', ['agents', '--json', '--all'], same cwd)
     │    stdout:  [ { id: '0badc0de', sessionId: '0badc0de-…', … },
     │               { id: '12c837a3', sessionId: '12c837a3-f304-4644-9e1c-05cca156f1da', … } ]
     │                                                            → fullId
@@ -212,7 +213,6 @@ const FIRST_SEQUENCE = 1;
 const NAME_SEPARATOR = '-';
 const BACKGROUNDED = /backgrounded · (\S+)/;
 const LISTING = ['agents', '--json', '--all'];
-const CLEARED_PREFIXES = ['CLAUDE', 'ANTHROPIC'];
 
 const nextSequence = (journal: string): number => {
   if (lstatSync(journal, { throwIfNoEntry: false }) === undefined)
@@ -223,17 +223,9 @@ const nextSequence = (journal: string): number => {
   );
 };
 
-const launchEnv = (): NodeJS.ProcessEnv =>
-  Object.fromEntries(
-    Object.entries(process.env).filter(
-      ([name]) => !CLEARED_PREFIXES.some((prefix) => name.startsWith(prefix)),
-    ),
-  );
-
 const runClaude = (launch: Launch, args: readonly string[]): string =>
   execFileSync(launch.claude, args, {
     cwd: launch.project.path,
-    env: launchEnv(),
     // Explicit utf8 types the output as a string; a Buffer parses to the same value.
     encoding: 'utf8',
   });
@@ -277,14 +269,14 @@ export const launchSession = (launch: Launch): void => {
 
 Notes:
 
-- **A command** (D-2): it returns nothing; the journal is where the ids go (candidate 10).
+- **A command** (D-2): it returns nothing; the journal is where the ids go (R-051).
   It reads the journal first (the sequence), then writes it once, last, so a failure at
   any step appends nothing.
 - **One parameter object.** Six inputs, so one `Launch` value, as `registerProject` takes
-  a `Project`. `claude` is the executable's path, given by the caller (D-3, candidate 2).
+  a `Project`. `claude` is the executable's path, given by the caller (D-3, R-043).
   `home` gives the journal: the function joins `journal` inside it, as `recorder.ts` joins
   `events` (R-017, R-020, R-038). `settings` is the `SessionSettings` value; the host
-  serialises it (R-040, candidate 11). `project` gives the name's first part and the cwd.
+  serialises it (R-040, R-052). `project` gives the name's first part and the cwd.
 - **argv, no shell.** `execFileSync` runs the file with an argv array; the settings JSON,
   with the hook command's single quotes inside, reaches the CLI as one argument, byte for
   byte (pinned by the stub's record). R-041's quoting does not apply: no shell parses the
@@ -304,17 +296,19 @@ Notes:
   Claude Code, not from craftory. The only field read, `sessionId` of the matching entry,
   is checked for `undefined`; a listing that is not JSON throws `SyntaxError`. A wrong
   shape fails loudly, never silently.
-- **The environment** (candidate 7, recommended shape): craftory's own environment minus
-  every name starting `CLAUDE` or `ANTHROPIC`, the one environment PB2 pinned a launch in.
-  It forwards values; it reads none as a setting (D-3 holds). When craftory runs from
-  inside a Claude Code session its environment holds such names: this design session's
-  shell has 13, among them `CLAUDECODE`, `CLAUDE_CODE_SESSION_ID` and
-  `CLAUDE_CODE_CHILD_SESSION` (pinned with `env | grep -E '^(CLAUDE|ANTHROPIC)'`).
+- **The environment** (R-048): craftory's own, unchanged. No `env` option: `execFileSync`
+  inherits the parent's environment by default, so there is no code for it. craftory
+  reads none of it as a setting (D-3 holds). Known risk, out by D-1: a craftory started
+  from inside a Claude Code session hands its `CLAUDE*` names to the launched session;
+  this design session's shell has 13, among them `CLAUDECODE`, `CLAUDE_CODE_SESSION_ID`
+  and `CLAUDE_CODE_CHILD_SESSION` (pinned with `env | grep -E '^(CLAUDE|ANTHROPIC)'`).
+  Their effect on the session is not pinned. PB2 launched from an environment without
+  them; F-007's bin runs from the owner's shell.
 - **No TTY.** `execFileSync` pipes stdin and stdout (pinned: the child sees no terminal
   on fd 0 or 1). Per `errors.md`, the trust dialog then cannot appear and the CLI refuses
   instead of waiting for an answer. stderr is echoed to craftory's stderr and carried in
   the thrown error's message (pinned).
-- **Sync** (R-009, candidate 8): `--bg` "returns immediately"; nothing in craftory runs
+- **Sync** (R-009, R-049): `--bg` "returns immediately"; nothing in craftory runs
   on the event loop yet.
 - **The `'utf8'` survivor.** Stryker's `encoding: ""` mutant survives: a `Buffer` gives
   the same regex match and the same `JSON.parse` value. The why-comment is the one
@@ -340,10 +334,7 @@ const DECOY = {
   sessionId: '0badc0de-0000-4000-8000-000000000000',
 };
 
-appendFileSync(
-  record,
-  `${JSON.stringify({ args, cwd: process.cwd(), env: Object.keys(process.env) })}\n`,
-);
+appendFileSync(record, `${JSON.stringify({ args, cwd: process.cwd() })}\n`);
 
 const listing = (): string =>
   JSON.stringify([
@@ -372,7 +363,7 @@ if (args[0] === 'agents') process.stdout.write(listing());
 else if (mode !== 'silent') process.stdout.write(launched(args[2] ?? ''));
 ```
 
-How a test runs it (candidate 6): the test writes an executable `claude` into its
+How a test runs it (R-047): the test writes an executable `claude` into its
 `mkdtemp` dir, a two-line POSIX `sh` wrapper that bakes the stub's inputs in as arguments:
 
 ```sh
@@ -382,8 +373,7 @@ exec '<node>' '<repo>/test/claude-stub.ts' '<root>/calls' 'ok' '12c837a3-f304-46
 
 `<node>` is `process.execPath` (as R-031 for the recorder: no bare `node` from the
 `PATH`); the wrapper is written with `writeFileSync(…, { mode: 0o755 })`. The stub learns
-where to record, its mode and the full id from its arguments, not its environment (D-3),
-so the launch environment craftory passes reaches it untouched and the stub can report it.
+where to record, its mode and the full id from its arguments, not its environment (D-3).
 
 - **Modes:** `ok` (the launch line, then a listing with a decoy and the session),
   `untrusted` (the trust message on stderr, exit 1), `silent` (exit 0, no launch line),
@@ -393,26 +383,26 @@ so the launch environment craftory passes reaches it untouched and the stub can 
   entries with the documented fields. The short id is the full id's first 8 characters,
   as in PB2's two runs and in all 53 background entries of the owner's listing (pinned).
   The decoy comes first, so a "take the first entry" shape fails.
-- **The record:** one JSON line per call: `args`, `cwd`, the environment's names (names
-  only, never values). The test reads it back to prove one launch, its argv, its cwd and
-  its environment.
+- **The record:** one JSON line per call: `args` and `cwd`. The test reads it back to
+  prove one launch, its argv and its cwd.
 - **Not counted:** under `test/` and not `*.test.ts`, so vitest does not collect it,
   coverage (`src/**/*.ts`) does not count it, Stryker (`src/**/*.ts`) does not mutate it;
   `tsc` (`include: test`) checks it and Biome (`**`) lints it (both pinned). F-007's
   end-to-end test reuses it.
-- **Its branches** are test scaffolding. D-4 binds craftory's process entries; the stub is
-  a test double. What the stub decides is asserted by the tests that use it.
+- **Its branches** are test scaffolding: D-4's counter-case R-047. D-4 binds craftory's
+  process entries; the stub is a test double. What the stub decides is asserted by the
+  tests that use it.
 
 ### Edge behaviour: in or out
 
 | Case | In F-005? | Behaviour | Why |
 |---|---|---|---|
 | first launch, journal absent | in | sequence 1; `appendEvent` creates the file | R2, R4, R-020 |
-| journal holds `launch` events and `session` events of other projects | in | only `session` events count, all projects (pinned: 1 launch → `-1`; 1 session + 1 launch → `-2`; 2 sessions → `-3`) | R2, candidate 4 |
+| journal holds `launch` events and `session` events of other projects | in | only `session` events count, all projects (pinned: 1 launch → `-1`; 1 session + 1 launch → `-2`; 2 sessions → `-3`) | R2, R-045 |
 | `Starting background service…` above the launch line | in | skipped by the pattern; the stub always prints it | docs |
-| untrusted checkout | in, by the generic throw | Node's error, status 1, message carries the CLI's text naming the dir and the fix; nothing appended (pinned with the stub) | R5; PRJ-5's refusal is not F-005's (candidate 9) |
+| untrusted checkout | in, by the generic throw | Node's error, status 1, message carries the CLI's text naming the dir and the fix; nothing appended (pinned with the stub) | R5; PRJ-5's refusal is not F-005's (R-050) |
 | exit 0, no `backgrounded · ` word (another stream, a format change) | in | `Error: no short id in the launch output: <stdout>`; nothing appended; a session may be running unjournaled | R5; the type forces the check |
-| the listing lacks the session (E21 gap, timing) | in | `Error: no listed session has the short id <id>`; nothing appended; the session runs, findable by its name or its short id | R5; candidate 3 |
+| the listing lacks the session (E21 gap, timing) | in | `Error: no listed session has the short id <id>`; nothing appended; the session runs, findable by its name or its short id | R5; R-044 |
 | a launch that failed after `--bg` started a session, then a new launch | out | the new launch reuses the sequence, so two sessions share a name | the sequence counts journaled sessions only; not observed (D-1) |
 | listing not JSON | in, as no swallow | `JSON.parse` throws `SyntaxError` | not tested: the platform's throw (D-1) |
 | `claude` path missing | in | `ENOENT` from `execFileSync` (pinned) | R5 |
@@ -422,8 +412,9 @@ so the launch environment craftory passes reaches it untouched and the stub can 
 | a prompt starting with `-` or `--` | out | the CLI may read it as a flag | prompts start with `/craft:run` or a brief; not observed (D-1) |
 | two launches into one home at once | out | they may get the same sequence | one item at a time; parallel projects are F-043 |
 | a resolved cwd in the listing (`/private/var` for `/var`) | in, no code | matched by `id`, never by `cwd` (resolution pinned) | — |
+| craftory started inside a Claude Code session | out, known risk | its `CLAUDE*` names (13 pinned in this design's shell) reach the launched session unchanged; their effect is not pinned | R-048; not observed (D-1) |
 | `--model`, `--permission-mode` | out | the owner's defaults | not in the evidence; F-006, F-022 |
-| `--session-id` with `--bg` | out | not passed | not pinned (candidate 3) |
+| `--session-id` with `--bg` | out | not passed | not pinned (R-044) |
 | a retry of a failed listing read | out | none | E21's gap not observed on 2.1.353 (D-1) |
 | resume, supervisor restart, stop | out | — | SES-5, HND-7, SES-6 |
 | Windows | out | — | macOS and Linux only; not observed |
@@ -453,14 +444,15 @@ Real CLI, read-only:
 | `[ -t 0 ]`, `[ -t 1 ]` in a child of `execFileSync` | not a TTY on either |
 
 Spike: the sketches above in a `mktemp -d` copy of the repo (never the worktree), with the
-tests of the test strategy.
+tests of the test strategy. Re-measured after R-048 in a fresh copy with the environment
+filter removed, except the cwd row: its `mkdtempSync`-alone failure was measured before
+R-048 and does not depend on the environment (the `realpathSync` form passes in both).
 
 | Probe | Result |
 |---|---|
-| `npm test` (tsc, Biome, vitest with coverage) | green, 113 tests, 100 % lines, branches, functions; `test/claude-stub.ts` type-checked and linted, absent from the coverage report |
-| `npx stryker run --mutate src/session-host.ts` | 98.28 % (57 killed, 1 survived: `encoding: ""`, equivalent); with `stdio: 'pipe'` present, a second equivalent survivor (dropped from the sketch) |
-| the `launchEnv` mutants (`!`, `some`/`every`, `startsWith`, the two prefixes) under `vi.stubEnv` in Stryker's worker threads | all killed |
-| stub call through the `sh` wrapper | ≈ 110 ms; one launch test (two calls) ≈ 225 ms; the missing-claude test 1 ms |
+| `npm test` (tsc, Biome, vitest with coverage) | green, 112 tests (9 in `test/session-host.test.ts`), 100 % lines, branches, functions; `test/claude-stub.ts` type-checked and linted, absent from the coverage report |
+| `npx stryker run --mutate src/session-host.ts` | 97.92 % (47 killed, 1 survived: `encoding: ""`, equivalent). Before R-048, with `stdio: 'pipe'` present, a second equivalent survivor (dropped from the sketch) |
+| stub calls through the `sh` wrapper | 14 calls for the file; a one-call test ≈ 180 ms, a two-call test 225–250 ms, the missing-claude test 2 ms |
 | the cwd assertion with `root` from `mkdtempSync` alone | fails: the child's `process.cwd()` is `/private/var/…` for a `/var/…` dir; `realpathSync(mkdtempSync(…))` passes |
 | the settings JSON argument | arrives byte for byte (`JSON.stringify(settings)` equals the recorded argv element) |
 | `import.meta.dirname` for the stub path, under vitest and in Stryker's sandbox | found |
@@ -476,7 +468,7 @@ Not pinned:
 - `--session-id <uuid>` together with `--bg`.
 - The stream of the trust refusal on the real CLI (the stub writes it on stderr; either
   stream throws, the status is non-zero).
-- Whether inherited `CLAUDE*` variables change a launched session.
+- Whether inherited `CLAUDE*` variables change a launched session (R-048 takes the risk).
 - Linux (CI runs the tests, which run the stub, not the CLI).
 
 F-008, the live run, is the first point where the real CLI exercises these.
@@ -485,30 +477,41 @@ F-008, the live run, is the first point where the real CLI exercises these.
 
 | Part | Files | Context block |
 |---|---|---|
-| 1 | `src/journal.ts`, `src/session-host.ts`, `test/claude-stub.ts`, `test/session-host.test.ts` | widen `Transition` in `src/journal.ts` to the union above (no runtime change; `test/journal.test.ts` stays green untouched); new exports `type Launch`, `launchSession(launch: Launch): void`; privates `nextSequence(journal)` (absent-file check copied from `src/registry.ts` `readRegistry`), `launchEnv()`, `runClaude(launch, args)`, `shortIdOf(output)`, `fullIdOf(launch, shortId)`; constants `JOURNAL_FILE`, `FIRST_SEQUENCE`, `NAME_SEPARATOR`, `BACKGROUNDED`, `LISTING`, `CLEARED_PREFIXES`, unexported; imports `appendEvent`, `readJournal` from `./journal.ts`, `type Project` from `./registry.ts`, `type SessionSettings` from `./session-settings.ts`; the stub and its `sh` wrapper as above; the test builds `settings` with `sessionSettings(home, join(home, 'run-a1'))` and reads the journal with `readJournal(join(home, 'journal'))` |
+| 1 | `src/journal.ts`, `src/session-host.ts`, `test/claude-stub.ts`, `test/session-host.test.ts` | widen `Transition` in `src/journal.ts` to the union above (no runtime change; `test/journal.test.ts` stays green untouched); new exports `type Launch`, `launchSession(launch: Launch): void`; privates `nextSequence(journal)` (absent-file check copied from `src/registry.ts` `readRegistry`), `runClaude(launch, args)`, `shortIdOf(output)`, `fullIdOf(launch, shortId)`; constants `JOURNAL_FILE`, `FIRST_SEQUENCE`, `NAME_SEPARATOR`, `BACKGROUNDED`, `LISTING`, unexported; imports `appendEvent`, `readJournal` from `./journal.ts`, `type Project` from `./registry.ts`, `type SessionSettings` from `./session-settings.ts`; the stub and its `sh` wrapper as above; the test builds `settings` with `sessionSettings(home, join(home, 'run-a1'))` and reads the journal with `readJournal(join(home, 'journal'))` |
 
 One part: the type widening alone has no runtime code to gate, and the stub alone has no
 caller. Gate: `npm test`, then `npx stryker run --mutate src/session-host.ts` (expect one
-equivalent survivor, `encoding`, ≥ 98 %). If the dry run dies with "Worker exited
-unexpectedly", read the owner's Stryker rule (`stryker.md` in the user-level rules) first.
-If candidates settle away from the recommendations, the sketch changes as each row's
-"Why" says; the part stays one.
+equivalent survivor, `encoding`; 97.92 %, pinned after R-048). If the dry run dies with
+"Worker exited unexpectedly", read the owner's Stryker rule (`stryker.md` in the user-level rules) first.
 
 ## Decision candidates
 
-| # | Choice | Alternatives (≤3) | Recommendation | Why |
+None open. All eleven are settled by R-042..R-052; ten follow the recommendation, one
+(candidate 7) went against it. The earlier alternatives and their reasons are in this
+file's history.
+
+| # | Choice | Taken | Refused | Ruling |
 |---|---|---|---|---|
-| 1 | A SessionHost port | (a) no port: one function `launchSession(launch)` given the `claude` path, the stub executable as the swap; (b) a `SessionHost` type with a `claude --bg` adapter and an in-memory fake for callers' tests; (c) a port for the listing read only | (a) | R-002: a port only when a test must swap a dependency it cannot run; the test runs the stub. Every mutant of the adapter dies in-process through the stub (pinned 57 of 58, the survivor equivalent). The backlog's "port and adapter" wording predates R-002. (b) adds a type, a fake and a second implementation nothing needs yet. |
-| 2 | How the host finds `claude` | (a) an argument: `Launch.claude`, the executable's path; (b) the `PATH`: `execFileSync('claude', …)`, tests prepend the stub's dir with `vi.stubEnv('PATH', …)`; (c) an env variable such as `CRAFTORY_CLAUDE` | (a) | D-3: a value reaches a process as an argument. Tests pass the wrapper path; no environment edit for the lookup. F-007's bin resolves the path once, where a bin may read its environment. (b) makes each test edit `PATH` and lets a broken stub path silently reach a real `claude` found later on the `PATH`. (c) is D-3's refused shape. |
-| 3 | How the short id and the full id are obtained | (a) design around it: short id from the `--bg` stdout line, full id from the `claude agents --json --all` entry with that `id`; (b) design around it: both from the listing entry found by the (unique) name, stdout unread; (c) needs a live probe first: craftory makes the full id with `randomUUID()` and passes `--session-id`, the short id from the stdout line (or the first 8 characters); one paid toy launch pins `--session-id` with `--bg`, the stdout line and its stream before the part starts | (a) | Every piece of (a) is documented; the listing's JSON shape is pinned on 2.1.353; matching by `id` needs no path or name handling. Unpinned: the stdout line and that the listing holds the session right after `--bg` returns; both fail loudly (R5). (b) bets both ids on the listing, the read E21 saw come back empty. (c) is the smallest and needs no listing read at all, but rests on an undocumented flag pairing: worth it only if the owner approves the probe. F-008 is the first live check of (a). |
-| 4 | The name format and the sequence | (a) `<project>-<purpose>-<n>`, `n` = 1 + every `session` event in the journal (all projects), 1 when absent; (b) the same format, `n` per project and purpose, counted from names in the journal that start with `<project>-<purpose>-`; (c) the caller passes `n` | (a) | The journal is craftory's state (R-010) and the one place the sequence can come from after a restart. A global count makes every name unique, which HND-5 needs to find a session by name, with no name parsing. (b) reads better (`-2` is the item's second session) but `a` + `b-c` and `a-b` + `c` give the same prefix. (c) moves the count to F-007 with the same choice still open. `-` joins the parts, as PB2's `pb2-toy-<n>`. |
-| 5 | The journal event, and the first appender | (a) a new kind `session` with `name`, `shortId`, `fullId`; `launchSession` appends it to `<home>/journal`, the first appender; (b) the three fields added to `launch` (the host then also writes `prompt`, `flags`, `approvals`, the engine's values, F-006's); (c) a new kind that also holds `project` and `purpose` | (a) | R-013: a `kind` per transition; a session start is a transition of its own. The three fields are the ones the evidence names (R-013's counter-case). (b) couples the host to the engine's flags and approvals (R-014), which F-006 builds. (c) adds fields no reader needs under candidate 4 (a). R-020: the home holds the journal at `<home>/journal`; `launchSession` takes the home and joins the name (R-017, R-038). |
-| 6 | Where the stub lives, in what language | (a) `test/claude-stub.ts` in Node, run through a two-line `sh` wrapper each test writes in its `mkdtemp` dir with `process.execPath` and the stub's inputs as arguments; (b) a committed executable `test/claude` with a `#!/usr/bin/env node` shebang and the exec bit in git; (c) a POSIX `sh` stub | (a) | Under `test/` and not `*.test.ts`: type-checked and linted, not collected, not counted, not mutated (pinned). `process.execPath` avoids a bare `node` from the `PATH` (R-031's refused shape), which (b) uses. The inputs as arguments keep the launch environment free for the test to inspect (D-3). (c) writes JSON by hand in `sh` and escapes tsc and Biome. |
-| 7 | The launch cwd and environment | cwd: the project's registered `path` in all three. Env: (a) craftory's environment minus every `CLAUDE*` and `ANTHROPIC*` name; (b) craftory's environment unchanged (the `execFileSync` default, no code); (c) minus `CLAUDE*` only | (a) | The cwd is SES-1's main checkout, the `path` `init` registered; no `git` lookup. (a) reproduces the one environment PB2 pinned a launch in. When craftory runs from inside a Claude Code session, its environment holds 13 such names, among them `CLAUDE_CODE_SESSION_ID` and `CLAUDE_CODE_CHILD_SESSION` (pinned); what they do to a launched session is not pinned. Cost: one 6-line private function and one test, every mutant killed (pinned). (b) is D-1's choice if PB2's clean environment was probe hygiene only; F-007's bin runs from the owner's shell. (a) and (c) differ only for an owner authenticated through an `ANTHROPIC_*` gateway, not observed. |
-| 8 | Sync or async spawn | (a) `execFileSync`; (b) `execFile` behind a promise; (c) `spawn` detached, not awaited | (a) | R-009 by analogy: sync until blocking is seen. `--bg` "returns immediately"; nothing runs on craftory's event loop yet (no bin, no watcher). (b) makes every caller async now for no observed need. (c) cannot read the short id. |
-| 9 | The untrusted-workspace refusal | (a) out as a case: the generic non-zero-exit throw carries the CLI's own text (it names the dir and the fix), nothing appended, one stub test; (b) a dedicated refusal: match the text, throw an `Error` naming the trust command; (c) a trust pre-check before the launch | (a) | D-1. PRJ-5 (refuse with the command that trusts it) is its own requirement, outside F-005's covers, and the CLI's message already names the command. (b) adds a branch on a message format the docs could change. (c) reads Claude Code's private trust store, which no doc describes. |
-| 10 | What `launchSession` returns | (a) nothing: the ids are in the journal (D-2); (b) the session record `{ name, shortId, fullId }`, also journaled (R-007's handle counter-case); (c) the ids only, the caller appends (the first appender moves to F-007) | (a) | No caller exists in F-005; the evidence reads the journal. D-2 holds until a caller needs the handle; F-006 or F-007 then weighs R-007 against a journal read. (c) splits the launch from its record: a crash between the two loses a running session's ids. |
-| 11 | What the host takes for the settings | (a) the `SessionSettings` value, serialised by the host; (b) the state directory, the host calling `sessionSettings(home, stateDir)` itself | (a) | R-040: "the session host serialises it". F-006 adds `CRAFT_DRIVER_STATE` to the settings `env` (HND-2); with (a) it hands the host a different value and the host does not change. (b) saves the caller one call and makes F-006 edit the host. |
+| 1 | A SessionHost port | no port: one function `launchSession(launch)` given the `claude` path, the stub executable as the swap | a `SessionHost` type with a `claude --bg` adapter and an in-memory fake; a port for the listing read only | R-042 |
+| 2 | How the host finds `claude` | an argument: `Launch.claude`, the executable's path | the `PATH`; an env variable that names the executable | R-043 |
+| 3 | How the short id and the full id are obtained | short id from the `backgrounded · ` line of the `--bg` stdout, full id from the `claude agents --json --all` entry with that `id`; both shapes from the docs, stated as not pinned by a live run | both ids from the listing entry found by its name; a paid live probe of `--session-id` with `--bg` before the code is written | R-044 |
+| 4 | The name format and the sequence | `<project>-<purpose>-<n>`, `n` = 1 + every `session` event in the journal (all projects), 1 when absent | a number per project and purpose; the caller passing the number | R-045 |
+| 5 | The journal event, and the first appender | a new kind `session` with `name`, `shortId`, `fullId` as plain strings; `launchSession` appends it to `<home>/journal`, the first appender | the three fields added to the `launch` event; a session event that also holds `project` and `purpose` | R-046 |
+| 6 | Where the stub lives, in what language | `test/claude-stub.ts` in Node, run through a two-line `sh` wrapper each test writes in its `mkdtemp` dir with `process.execPath` and the stub's inputs as arguments; a test double, type-checked and linted, outside `src` (D-4's counter-case) | a committed executable with a `node` shebang; a POSIX `sh` stub | R-047 |
+| 7 | The launch cwd and environment | cwd the project's registered `path`; craftory's environment unchanged (the `execFileSync` default, no code) | removing every `CLAUDE*` and `ANTHROPIC*` variable (the recommendation); removing the `CLAUDE*` variables only | R-048, against the recommendation |
+| 8 | Sync or async spawn | `execFileSync` until event-loop blocking is seen | `execFile` behind a promise; a detached spawn that is not awaited | R-049 |
+| 9 | The untrusted-workspace refusal | no code of its own: the non-zero exit throws Node's error, which carries the CLI's text; nothing appended | a dedicated refusal that matches the CLI's text; a trust check before the launch | R-050 |
+| 10 | What `launchSession` returns | nothing: the ids are read from the journal | the session record; the ids for the caller to append | R-051 |
+| 11 | What the host takes for the settings | the `SessionSettings` value, serialised by the host for `--settings` | the state directory, the host calling `sessionSettings` itself | R-052 |
+
+Shapes inside those rulings. R-048: the `CLAUDE*` names a craftory started inside a
+Claude Code session carries reach the launched session; this is a known risk, out by D-1,
+listed in "Edge behaviour" and "Not pinned". R-047: the stub's record keeps `args` and
+`cwd` only, since no test reads the environment.
+
+Settled before this design, never candidates: flat `src/` (R-002); plain strings (R-003);
+sync until blocking is seen (R-009); one journal at `<home>/journal`, the first appender
+creates it (R-020); no `bin` (R-024); the settings serialised by the host (R-040).
 
 ## Test strategy
 
@@ -525,8 +528,7 @@ Constants are independent literals, never imported from `src/`: `'--bg'`, `'--na
 `beforeEach`: `root`, `home = join(root, 'home')` and `checkout = join(root, 'checkout')`
 made with `mkdirSync`, `record = join(root, 'calls')`, a `Project`
 `{ name: 'toy', path: checkout, backlog: 'BACKLOG.md', engine: 'craft', channel: 'slack', policy: {} }`,
-fake `Date` at `2026-12-21T09:30:00.000Z`. `afterEach`: real timers,
-`vi.unstubAllEnvs()`, `rmSync(root)`. Helpers: `stub(mode)` writes the wrapper and answers
+fake `Date` at `2026-12-21T09:30:00.000Z`. `afterEach`: real timers, `rmSync(root)`. Helpers: `stub(mode)` writes the wrapper and answers
 its path; `calls()` reads the record lines; `launch(claude)` builds the `Launch` with
 purpose `'F-005'`, prompt `'/craft:run F-005'` and `sessionSettings(home, join(home, 'run-a1'))`.
 
@@ -547,11 +549,6 @@ purpose `'F-005'`, prompt `'/craft:run F-005'` and `sessionSettings(home, join(h
   When a session is launched, Then its name is $expected"; arrange with `appendEvent`,
   assert the last event `toMatchObject({ name: expected })`. Kills the `kind` filter and
   count mutants. R2.
-- "Given CLAUDE and ANTHROPIC variables in its environment, When a session is launched,
-  Then claude runs without them and with the others": `vi.stubEnv` sets `CLAUDECODE`,
-  `CLAUDE_CODE_SESSION_ID`, `ANTHROPIC_BASE_URL` and `KEPT_BY_LAUNCH`; for each recorded
-  call, `env` contains `KEPT_BY_LAUNCH` and no name matching `^(CLAUDE|ANTHROPIC)`. Only
-  under candidate 7 (a) or (c); dropped under (b).
 - `it.each` table `FAILED_LAUNCHES`: `{ name: 'an untrusted checkout', mode: 'untrusted',
   message: 'Workspace not trusted.' }`, `{ name: 'a launch that prints no short id', mode:
   'silent', message: 'no short id in the launch output' }`, `{ name: 'a session the
@@ -564,10 +561,10 @@ purpose `'F-005'`, prompt `'/craft:run F-005'` and `sessionSettings(home, join(h
 
 What coverage and Stryker see: `launchSession` runs in the test's process (the worker,
 under Stryker), so every mutant in `src/session-host.ts` changes what reaches the stub or
-what is parsed from it, and the assertions above see it (pinned 57 killed, 1 equivalent).
-The stub runs in a child; it is outside `src/**/*.ts`, so neither tool counts it. Ten
-tests, sixteen stub calls, ≈ 2 s for the file (pinned). The untrusted case echoes the
-stub's stderr into the test output; the assertion reads the thrown message.
+what is parsed from it, and the assertions above see it (pinned 47 killed, 1 equivalent).
+The stub runs in a child; it is outside `src/**/*.ts`, so neither tool counts it. Nine
+tests, fourteen stub calls, ≈ 1.9 s for the file (pinned after R-048). The untrusted case
+echoes the stub's stderr into the test output; the assertion reads the thrown message.
 
 No property test: no parser/serialiser pair is added; the one pattern is pinned by the
 stub's documented output.
@@ -578,7 +575,7 @@ stub's documented output.
   writer: F-006.
 - The bin, the default home and `claude` path, `start`, the first caller: F-007 (R-024).
 - The live launch with the real CLI: F-008.
-- PRJ-5's refusal naming the trust command: its own requirement (candidate 9).
+- PRJ-5's refusal naming the trust command: its own requirement (R-050).
 - Stopping, resuming, a supervisor restart, liveness: SES-4..SES-6, HND-7.
 - Looking a session up by name before a relaunch: HND-5.
 - `--model`, `--permission-mode`, the approvals: F-006, F-022.
