@@ -7,7 +7,7 @@
 > hold craftory's additions only, and none replaces or removes a setting of the owner or of
 > the repository. Not here: the guard (F-023), the session host and the stub `claude`
 > (F-005), the craft adapter and `CRAFT_DRIVER_STATE` (F-006), the bin (F-007).
-> Status: draft → self-reviewed ×2
+> Status: draft → self-reviewed ×2 → revised against rulings R-029..R-040 (no open candidate)
 
 ## Context
 
@@ -28,7 +28,11 @@
   (flat `src/`), R-003 (plain strings), R-009 (sync fs), R-012 (the writer stamps the time,
   tests pin it with fake timers), R-017 (home functions take the home from their caller, no
   default), R-020 (one journal at `<home>/journal`, transitions only), R-023 (no explicit
-  file mode), R-024 (no `bin` until F-007).
+  file mode), R-024 (no `bin` until F-007). R-029..R-040 settle this design (see "Decision
+  candidates"). D-3 (from R-032): a value reaches a process as an argument; the settings
+  `env` carries only what another program must read there (counter-case: the state
+  directory, R-035). D-4 (from R-031, R-033): a process entry reads its inputs and calls one
+  function of `src`.
 - **PRD.** SES-1 (`docs/PRD.md` line 347): craftory's settings go inline, on top of the
   ones the session loads, and carry the state directory, the event recorder and the guard.
   SAF-7 (line 560): the session loads the owner's, the repository's and the local settings;
@@ -81,16 +85,18 @@
 2. R2. Every payload of both PB2 fixture files, recorded in order, reads back with
    `readEvents(home)` deep-equal and in the same order. This is the first half of the
    evidence.
-3. R3. `homeFrom(env)` answers the value of `CRAFTORY_HOME` in the given env and throws an
-   `Error` naming the variable when it is unset.
-4. R4. The entry `record-event.ts`, run by the command the settings hold, with a PB2
-   payload on stdin and the settings' `env` as its whole environment, exits 0, prints
-   nothing on stdout, and the payload is in the recorded events. With `CRAFTORY_HOME`
-   unset it exits 1 (never 2) and records nothing.
+3. R3. `recordEvent` given no home (`undefined`, the entry's missing argument) throws an
+   `Error` naming the missing home argument, before anything is written. No code reads a
+   home path from the environment (R-032).
+4. R4. The entry `record-event.ts`, run by the command the settings hold
+   (`<node> <entry> <home>`), with a PB2 payload on stdin and the settings' `env` as its
+   whole environment, exits 0, prints nothing on stdout, and the payload is in the recorded
+   events. Run with no home argument it exits 1 (never 2), prints nothing on stdout, names
+   the missing argument on stderr and writes nothing.
 5. R5. `sessionSettings(home, stateDir)` answers an object with exactly two keys: `env`,
-   holding exactly `CRAFTORY_HOME` and `CRAFTORY_STATE_DIR`, and `hooks`, holding the
-   recorder, one handler per recorded event, and nothing else. This is the second half of
-   the evidence (see "Additions only").
+   holding exactly `CRAFTORY_STATE_DIR` (R-035), and `hooks`, holding the recorder with the
+   home as its argument, one handler per recorded event, and nothing else. This is the
+   second half of the evidence (see "Additions only").
 6. R6. Filesystem and parse errors are rethrown, never swallowed: a missing home throws
    `ENOENT`; stdin that is not JSON throws.
 
@@ -99,10 +105,10 @@
 ### `src/` tree
 
 ```
-record-event.ts     hook entry: reads env and stdin, calls the recorder   (outside src/: not counted)
+record-event.ts     hook entry: reads argv[2] and stdin, calls recordEvent   (outside src/: not counted)
 src/
   status.ts  state-dir.ts  journal.ts  home.ts  registry.ts  init.ts   (exist, unchanged)
-  recorder.ts         HOME_VARIABLE, homeFrom, recordEvent, readEvents, types   (node:fs sync)
+  recorder.ts         recordEvent, readEvents, types                    (node:fs sync)
   session-settings.ts STATE_DIR_VARIABLE, sessionSettings, type SessionSettings  (pure)
 test/
   recorder.test.ts  session-settings.test.ts
@@ -126,36 +132,36 @@ real `sh -c` spawn, nothing needs a swap.
 ```
 craftory (F-005 later; a test now)
   sessionSettings('<home>', '<state-dir>')
-    → { env: { CRAFTORY_HOME, CRAFTORY_STATE_DIR },
-        hooks: { SessionStart: [ { hooks: [ { type: command, command: '<node> <repo>/record-event.ts', timeout: 10 } ] } ], … 11 events } }
+    → { env: { CRAFTORY_STATE_DIR },
+        hooks: { SessionStart: [ { hooks: [ { type: command, command: '<node> <repo>/record-event.ts <home>', timeout: 10 } ] } ], … 11 events } }
   claude --bg --settings '<JSON.stringify of it>'   (F-005)
         │
         ▼  on each registered event
-Claude Code: sh -c '<node> <repo>/record-event.ts'   env ⊇ { CRAFTORY_HOME }, stdin = payload JSON
+Claude Code: sh -c '<node> <repo>/record-event.ts <home>'   argv[2] = <home>, stdin = payload JSON
         │
         ▼
-record-event.ts: recordEvent(homeFrom(process.env), readFileSync(0, 'utf8'))
+record-event.ts: recordEvent(process.argv[2], readFileSync(0, 'utf8'))
         │
         ▼
 <home>/events  += {"at":"2026-12-21T09:30:00.000Z","payload":{"session_id":"s-1","hook_event_name":"Stop", …}}\n
-   exit 0, stdout empty            (unset CRAFTORY_HOME / missing home / bad JSON → stderr stack, exit 1: non-blocking)
+   exit 0, stdout empty            (no home argument / missing home / bad JSON → stderr stack, exit 1: non-blocking)
 ```
 
 Example. `sessionSettings('/h', '/h/run-a1')` answers:
 
 ```json
 {
-  "env": { "CRAFTORY_HOME": "/h", "CRAFTORY_STATE_DIR": "/h/run-a1" },
+  "env": { "CRAFTORY_STATE_DIR": "/h/run-a1" },
   "hooks": {
-    "SessionStart": [{ "hooks": [{ "type": "command", "command": "<node> <repo>/record-event.ts", "timeout": 10 }] }],
+    "SessionStart": [{ "hooks": [{ "type": "command", "command": "<node> <repo>/record-event.ts /h", "timeout": 10 }] }],
     "…": "the same group under each of the 11 events"
   }
 }
 ```
 
 `<node>` is `process.execPath`; `<repo>` is the directory `record-event.ts` sits in,
-found from `import.meta.dirname`. F-005 passes `JSON.stringify` of the object to
-`--settings`.
+found from `import.meta.dirname`; the home is the last word of the command, so the
+command is built per call. F-005 passes `JSON.stringify` of the object to `--settings`.
 
 ### `src/recorder.ts`
 
@@ -168,19 +174,16 @@ export type RecordedEvent = {
   readonly at: string;
   readonly payload: HookPayload;
 };
-type Env = Readonly<Record<string, string | undefined>>;
 
-export const HOME_VARIABLE = 'CRAFTORY_HOME';
+const MISSING_HOME = 'the craftory home argument is missing';
 const EVENTS_FILE = 'events';
 const LINE_END = '\n';
 
-export const homeFrom = (env: Env): string => {
-  const home = env[HOME_VARIABLE];
-  if (home === undefined) throw new Error(`${HOME_VARIABLE} is not set`);
-  return home;
-};
-
-export const recordEvent = (home: string, payload: string): void => {
+export const recordEvent = (
+  home: string | undefined,
+  payload: string,
+): void => {
+  if (home === undefined) throw new Error(MISSING_HOME);
   const event: RecordedEvent = {
     at: new Date().toISOString(),
     payload: JSON.parse(payload),
@@ -197,10 +200,21 @@ export const readEvents = (home: string): readonly RecordedEvent[] =>
 
 Notes:
 
-- `homeFrom` is a query (D-2) and takes the env as a parameter: the entry passes
-  `process.env`, tests pass a literal. No default: unset throws. `recordEvent` and
-  `readEvents` take the home from their caller (R-017) and join a fixed name, as
-  `registry.ts` does.
+- `recordEvent` takes `home: string | undefined` because the entry hands it
+  `process.argv[2]` as is: under `noUncheckedIndexedAccess` that is `string | undefined`,
+  and D-4 keeps the check out of the entry. So the missing-argument check is the first
+  line of `recordEvent`, where coverage and Stryker see it. It throws before the payload is
+  parsed and before any write; the message names the argument, not a variable (R-032: no
+  code reads a home path from the environment). No default (R-017). An empty home is not
+  `undefined` and is not checked: `sh -c` drops an empty word, so it reaches the entry as
+  a missing argument (see the edge table).
+- `recordEvent` and `readEvents` join a fixed name inside the home, as `registry.ts` does
+  (R-038). `readEvents` keeps `home: string`: its callers (tests now, SES-3 later) hold
+  one.
+- Smallest shape: one export the entry calls (D-4 "one function"), no third export. The
+  rejected shapes: a `homeFrom(argv)` query beside `recordEvent` (two calls in the entry
+  and one more export); `process.argv[2] ?? ''` in the entry (a branch where coverage
+  cannot see it, and an empty home writes `events` in the hook's cwd).
 - `recordEvent` parses and re-serialises the payload. That guarantees one line per event
   whatever whitespace the stdin carries, and makes `payload` an object a reader gets back
   deep-equal (pinned over all 48 fixture payloads).
@@ -214,15 +228,17 @@ Notes:
 
 ```ts
 import { readFileSync } from 'node:fs';
-import { homeFrom, recordEvent } from './src/recorder.ts';
+import { recordEvent } from './src/recorder.ts';
 
+const HOME_ARGUMENT = 2;
 const STDIN = 0;
 
-recordEvent(homeFrom(process.env), readFileSync(STDIN, 'utf8'));
+recordEvent(process.argv[HOME_ARGUMENT], readFileSync(STDIN, 'utf8'));
 ```
 
-Two statements, no branch. All logic is in `src/recorder.ts`, where coverage and Stryker
-see it. The root place is covered by `tsconfig.json` `*.ts` and Biome `**` (both pinned
+One statement, no branch: it reads its two inputs and calls one function of `src` (D-4).
+`process.argv` is `[<node>, <entry>, <home>]`, so the home is index 2. All logic is in
+`src/recorder.ts`, where coverage and Stryker see it. The root place is covered by `tsconfig.json` `*.ts` and Biome `**` (both pinned
 below) and is outside `src/**/*.ts`, so coverage and Stryker do not count a file they
 cannot reach (it runs in a spawned child). An uncaught throw exits 1 with the stack on
 stderr: a non-blocking error for Claude Code, never exit 2. It prints nothing on stdout.
@@ -231,7 +247,6 @@ stderr: a non-blocking error for Claude Code, never exit 2. It prints nothing on
 
 ```ts
 import { join } from 'node:path';
-import { HOME_VARIABLE } from './recorder.ts';
 
 export const STATE_DIR_VARIABLE = 'CRAFTORY_STATE_DIR';
 const RECORDER_ENTRY = join(import.meta.dirname, '..', 'record-event.ts');
@@ -253,25 +268,40 @@ export type SessionSettings = {
   readonly hooks: Readonly<Record<string, readonly HookGroup[]>>;
 };
 
-const RECORDER_GROUP: HookGroup = {
+const recorderGroup = (home: string): HookGroup => ({
   hooks: [
     {
       type: 'command',
-      command: `${process.execPath} ${RECORDER_ENTRY}`,
+      command: `${process.execPath} ${RECORDER_ENTRY} ${home}`,
       timeout: RECORDER_TIMEOUT_SECONDS,
     },
   ],
-};
-
-export const sessionSettings = (home: string, stateDir: string): SessionSettings => ({
-  env: { [HOME_VARIABLE]: home, [STATE_DIR_VARIABLE]: stateDir },
-  hooks: Object.fromEntries(RECORDED_EVENTS.map((event) => [event, [RECORDER_GROUP]])),
 });
+
+export const sessionSettings = (
+  home: string,
+  stateDir: string,
+): SessionSettings => {
+  const recorder = recorderGroup(home);
+  return {
+    env: { [STATE_DIR_VARIABLE]: stateDir },
+    hooks: Object.fromEntries(
+      RECORDED_EVENTS.map((event) => [event, [recorder]]),
+    ),
+  };
+};
 ```
 
 Notes:
 
-- A query: it answers a value and touches nothing. F-005 serialises it for `--settings`.
+- A query: it answers a value and touches nothing. F-005 serialises it for `--settings`
+  (R-040).
+- The command holds the home, so it is built per call by `recorderGroup(home)`, not held
+  in a module constant. One group object is shared by the 11 events of one call: the value
+  is read-only and serialised, never mutated.
+- The home goes as the third word of the shell-form command (R-032, D-3), not through
+  `env`: no code reads a home path from the environment. The exec form (`args`) is refused
+  (R-032): not pinned on 2.1.353. The home is not quoted; see the edge table.
 - The shape is PB2's, pinned on 2.1.353: shell form, `type` + `command` + `timeout: 10`,
   no `matcher` (match all). The 11 events are the ones PB2 saw fire; each has a fixture
   payload. `WorktreeCreate` and `WorktreeRemove` are never registered: a hook there
@@ -279,9 +309,13 @@ Notes:
 - `process.execPath` is the Node that runs craftory, so it has type stripping. A bare
   `node` would resolve on the `PATH` of Claude Code's environment, which may hold another
   Node.
-- `CRAFTORY_STATE_DIR` carries the run's state directory (HND-8). Nothing reads it in this
-  item. F-006 adds `CRAFT_DRIVER_STATE` beside it for craft (HND-2); the plain adapter
-  (HND-3) reads `CRAFTORY_STATE_DIR`. The names do not collide.
+- `CRAFTORY_STATE_DIR` carries the run's state directory (HND-8, R-035). It is the whole
+  inline `env`, and D-3's counter-case: the engine and the session's commands can read it
+  nowhere else. Nothing reads it in this item. F-006 adds `CRAFT_DRIVER_STATE` beside it
+  for craft (HND-2); the plain adapter (HND-3) reads `CRAFTORY_STATE_DIR`. The names do not
+  collide.
+- `CRAFT_DRIVER_STATE` does not start with `CRAFTORY_`: F-006 widens the name rule of the
+  additions-only test (R-036) when it adds it.
 - The guard (F-023) is a later entry in `hooks`: the type allows it, nothing else changes.
 
 ### Additions only (SAF-7)
@@ -289,7 +323,7 @@ Notes:
 ```
 scope (highest first)      what craftory's inline block can do to it
 managed                    nothing: higher than --settings
---settings (craftory)      env: CRAFTORY_HOME, CRAFTORY_STATE_DIR   hooks: recorder × 11
+--settings (craftory)      env: CRAFTORY_STATE_DIR   hooks: recorder <home> × 11
 project local / project /  hooks: merged, never replaced (settings.md)
 user                       env: per variable, the higher one wins (settings-reference#env);
                                 craftory names only CRAFTORY_* variables: it shadows one of the
@@ -300,9 +334,11 @@ user                       env: per variable, the higher one wins (settings-refe
 The test proves what the value controls: no top-level key but `env` and `hooks` (so no
 scalar is overridden), only `CRAFTORY_`-prefixed variables (so no variable of the owner or
 repository is shadowed unless it already uses craftory's names), and every handler is the
-recorder (so no handler of another scope is restated). That the session then merges these
-as the docs say is a stated limit: documented, not pinned live (Decision candidate 9). A
-live check belongs to SES-7's preflight.
+recorder (so no handler of another scope is restated) (R-036). That the session then
+merges these as the docs say is a stated limit: documented, not pinned live (R-037). A
+live check belongs to SES-7's preflight. The home no longer goes through `env` (R-032), so
+the recorder works whatever the `env` merge does; the residual reliance on that merge is
+the state directory alone (R-035), which nothing reads in this item.
 
 ### Edge behaviour: in or out
 
@@ -310,18 +346,20 @@ live check belongs to SES-7's preflight.
 |---|---|---|---|
 | first event, `events` absent | in | created by `appendFileSync` | R1 |
 | home directory missing | in, as no swallow | `ENOENT`, exit 1, Claude Code goes on | the session host opens the home first |
-| `CRAFTORY_HOME` unset | in | throws naming it, exit 1, nothing written | R3, R4 |
+| no home argument | in | throws `Error: the craftory home argument is missing`, exit 1, stdout empty, nothing written (pinned) | R3, R4 |
+| home given as `''` | in, by the same check | `sh -c` drops the empty word, so it is the no-home case (pinned) | R3 |
 | stdin not JSON | in, as no swallow | `JSON.parse` throws, exit 1, nothing written (pinned) | R6 |
 | stdin JSON but not an object | out | recorded as given | Claude Code always sends an object; not observed |
-| `CRAFTORY_HOME` empty or relative | out | `events` lands in the hook's cwd, the repository | `sessionSettings` is given the home `openHome` opened; not observed (D-1) |
+| relative home | out | `events` lands under the hook's cwd, the repository | `sessionSettings` is given the home `openHome` opened; not observed (D-1) |
+| a space or a shell metacharacter in the home path | out | `sh -c` splits or interprets the command: the entry gets the first word as the home; the hook fails with `ENOENT` (exit 1, non-blocking), or writes `events` there when that shorter path is an existing directory (both pinned for a space) | same limit as the Node path and the entry path; accepted with R-032; no quoting code (D-1) |
 | several hooks or sessions appending at once | in | whole lines, any order (pinned on macOS, up to 1 MiB lines) | parallel hooks, several projects |
 | hook after `EnterWorktree` (cwd moves) | in | unchanged: the home is absolute | PB2 fact 6 |
-| `SessionEnd` 1.5 s budget | in | one call ≈ 45 ms (pinned) | hooks.md |
-| a space in the Node path or the install path | out | `sh -c` splits the command, the hook fails | dev, CI and Stryker sandbox paths have none (D-1) |
+| `SessionEnd` 1.5 s budget | in | one call ≈ 50 ms through `sh -c` (pinned) | hooks.md |
+| a space in the Node path or the install path | out | `sh -c` splits the command, the hook fails | dev, CI and Stryker sandbox paths have none (D-1); the home path shares this limit (row above) |
 | craftory installed under `node_modules` | out | type stripping refuses the entry (F-003 pinned) | F-007 picks the install |
 | events file growth, rotation, a reader per session | out | grows forever; readers filter on `session_id` | SES-3's need, not observed |
-| the 18 registered-never-fired events, and the 4 unpinned ones | out | not registered | no fixture, not observed; see candidate 6 |
-| `async: true`, a `matcher`, exec form `args` | out | not set | PB2 pinned the sync shell form |
+| the 18 registered-never-fired events, and the 4 unpinned ones | out | not registered | no fixture, not observed (R-034) |
+| `async: true`, a `matcher`, exec form `args` | out | not set | PB2 pinned the sync shell form; `args` refused by R-032 |
 | file mode of `events` | out | umask default inside the `0700` home | R-023 |
 
 ### Pinned behaviour
@@ -329,31 +367,38 @@ live check belongs to SES-7's preflight.
 Pinned on 2026-12-21 (UTC), macOS, Node v22.22.3, in a throwaway copy of the repo (a
 `mktemp -d` and a scratch dir, never the worktree, no `claude`, no network).
 
-Spike: the sketches above plus tests in the shape of the test strategy.
+Spike: the sketches above plus tests in the shape of the test strategy. The first draft's
+spike pinned the rows marked "first draft"; the rows marked "revised" were re-run on
+2026-12-21 (UTC) on the sketches as revised against R-032 (home as an argument, `env`
+holding the state directory alone).
 
-| Probe | Result |
-|---|---|
-| `npx tsc --noEmit` with a type error added to root `record-event.ts` | reports `record-event.ts(8,7): error TS2322` (the root file is type-checked) |
-| `npx biome check record-event.ts` with an unused variable | reports `lint/correctness/noUnusedVariables` (the root file is linted) |
-| `npm test` equivalent (tsc, biome, vitest with coverage) | green, 100 % lines; `record-event.ts` absent from the report |
-| `import.meta.dirname` in `src/session-settings.ts` under vitest | the spawned command found `record-event.ts` |
-| `npx stryker run --mutate src/recorder.ts` | 100 % (20 killed); the dry run ran the spawn tests, whose child loaded the instrumented `src/recorder.ts` under type stripping and passed |
-| `npx stryker run --mutate src/session-settings.ts` | 100 % (26 killed), event names and timeout included |
-| fixture read with `join(import.meta.dirname, '..', 'docs', 'probes', 'PB2', file)` under vitest and in Stryker's sandbox | read |
-| replay of all 48 payloads through `recordEvent` then `readEvents` | deep-equal, in order |
+| Probe | Result | Run |
+|---|---|---|
+| `npx tsc --noEmit` with a type error added to root `record-event.ts` | reports `record-event.ts(8,7): error TS2322` (the root file is type-checked) | first draft |
+| `npx biome check record-event.ts` with an unused variable | reports `lint/correctness/noUnusedVariables` (the root file is linted) | first draft |
+| `npm test` equivalent (tsc, biome, vitest with coverage) | green, 96 tests, 100 % lines, branches and functions over 8 files; `record-event.ts` absent from the report | revised |
+| `import.meta.dirname` in `src/session-settings.ts` under vitest | the spawned command found `record-event.ts` | revised |
+| `npx stryker run --mutate src/recorder.ts` | 100 % (19 killed, 0 survived), the missing-home check included | revised |
+| `npx stryker run --mutate src/session-settings.ts` | 100 % (27 killed, 0 survived), event names, timeout and the home word of the command included | revised |
+| fixture read with `join(import.meta.dirname, '..', 'docs', 'probes', 'PB2', file)` under vitest and in Stryker's sandbox | read | first draft |
+| replay of all 48 payloads through `recordEvent` then `readEvents` | deep-equal, in order | first draft |
 
-Entry process (`sh -c '<node> record-event.ts'` or `node record-event.ts`):
+Entry process, revised (`sh -c '<node> record-event.ts <home>'`, env
+`{ CRAFTORY_STATE_DIR }` only, cwd a throwaway dir):
 
 | Case | Exit | stdout | stderr | Written |
 |---|---|---|---|---|
-| env `{ CRAFTORY_HOME, CRAFTORY_STATE_DIR }` only, a JSON object on stdin | 0 | empty | empty | one line |
-| `CRAFTORY_HOME` unset (env `{}`) | 1 | empty | stack, `Error: CRAFTORY_HOME is not set` | nothing |
-| stdin `not json` | 1 | empty | stack | nothing |
-| `CRAFTORY_HOME` names a missing dir | 1 | empty | `ENOENT … open '<dir>/missing/events'` | nothing |
-| wall time, 20 calls in a row | — | — | — | ≈ 45 ms per call; 54 ms through `spawnSync('sh', ['-c', …])` |
+| a JSON object on stdin, a home argument | 0 | empty | empty | one line in `<home>/events` |
+| no home argument | 1 | empty | stack, `Error: the craftory home argument is missing` | nothing (cwd stays empty) |
+| a home argument of `''` (`sh -c` drops the word) | 1 | empty | stack, `Error: the craftory home argument is missing` | nothing |
+| stdin `not json`, a home argument | 1 | empty | stack, `SyntaxError: … is not valid JSON` | nothing |
+| a home argument naming a missing dir | 1 | empty | `Error: ENOENT … open '<dir>/missing/events'` | nothing |
+| a home argument `<tmp>/my home` (space), `<tmp>/my` absent | 1 | empty | `Error: ENOENT … open '<tmp>/my/events'` | nothing |
+| the same, `<tmp>/my` present | 0 | empty | empty | `<tmp>/my/events`, not the home |
+| wall time, 20 calls through `spawnSync('sh', ['-c', …])` | — | — | — | ≈ 50 ms per call |
 
-`appendFileSync` with concurrent appenders: 16 Node processes appending to one file at
-once, each line a JSON object:
+`appendFileSync` with concurrent appenders (first draft; `recordEvent`'s write is
+unchanged): 16 Node processes appending to one file at once, each line a JSON object:
 
 | Line size | Lines | Lines that fail `JSON.parse` |
 |---|---|---|
@@ -368,31 +413,40 @@ Claude Code merges `env` across scopes (documented only).
 
 | Part | Files | Context block |
 |---|---|---|
-| 1 | `src/recorder.ts`, `test/recorder.test.ts` | new exports `type HookPayload`, `type RecordedEvent`, `HOME_VARIABLE`, `homeFrom(env: Readonly<Record<string, string \| undefined>>): string`, `recordEvent(home: string, payload: string): void`, `readEvents(home: string): readonly RecordedEvent[]`; copy the shape of `src/journal.ts` (`appendEvent`, `readJournal`, `LINE_END`) and of `test/journal.test.ts` (fake timers, `EARLIER_BYTES`, ENOENT tests); fixtures `docs/probes/PB2/events-manual.jsonl` and `events-auto.jsonl` read with `join(import.meta.dirname, '..', 'docs', 'probes', 'PB2', file)` |
-| 2 | `record-event.ts` (root), `src/session-settings.ts`, `test/session-settings.test.ts` | new exports `STATE_DIR_VARIABLE`, `type SessionSettings`, `sessionSettings(home: string, stateDir: string): SessionSettings`; imports `HOME_VARIABLE` from part 1; spawn with `spawnSync('sh', ['-c', command], { input, env: { ...settings.env }, encoding: 'utf8' })` from `node:child_process`; assert with `readEvents` (part 1) and `lstatSync(…, { throwIfNoEntry: false })` |
+| 1 | `src/recorder.ts`, `test/recorder.test.ts` | new exports `type HookPayload`, `type RecordedEvent`, `recordEvent(home: string \| undefined, payload: string): void` (throws `the craftory home argument is missing` on `undefined`, first line), `readEvents(home: string): readonly RecordedEvent[]`; the message constant stays unexported; copy the shape of `src/journal.ts` (`appendEvent`, `readJournal`, `LINE_END`) and of `test/journal.test.ts` (fake timers, `EARLIER_BYTES`, ENOENT tests); fixtures `docs/probes/PB2/events-manual.jsonl` and `events-auto.jsonl` read with `join(import.meta.dirname, '..', 'docs', 'probes', 'PB2', file)` |
+| 2 | `record-event.ts` (root), `src/session-settings.ts`, `test/session-settings.test.ts` | new exports `STATE_DIR_VARIABLE`, `type SessionSettings`, `sessionSettings(home: string, stateDir: string): SessionSettings`, built through a private `recorderGroup(home)`; `record-event.ts` is the one-statement entry above (`HOME_ARGUMENT = 2`, `STDIN = 0`, `recordEvent(process.argv[HOME_ARGUMENT], readFileSync(STDIN, 'utf8'))`); spawn with `spawnSync('sh', ['-c', command], { input, env: { ...settings.env }, encoding: 'utf8' })` from `node:child_process`; the no-home command is `` `${process.execPath} ${join(import.meta.dirname, '..', 'record-event.ts')}` `` run with `cwd: home`; assert with `readEvents` (part 1) and `readdirSync(home)` |
 
 Each part's gate: `npm test`, then `npx stryker run --mutate src/recorder.ts` (part 1) or
 `npx stryker run --mutate src/session-settings.ts` (part 2). If the dry run dies with
 "Worker exited unexpectedly", read the owner's Stryker rule (`stryker.md` in the user-level
 rules) first. Biome flags `settings.hooks['SessionStart']` (`useLiteralKeys`): write
-`settings.hooks.SessionStart`.
+`settings.hooks.SessionStart`; under `noUncheckedIndexedAccess` the spike read the command
+as `settings.hooks.SessionStart?.[0]?.hooks[0]?.command ?? ''`.
 
 ## Decision candidates
 
-| # | Choice | Alternatives (≤3) | Recommendation | Why |
+None open. All twelve are settled by R-029..R-040; eleven follow the recommendation, one
+(candidate 4) went against it. The earlier alternatives and their reasons are in this
+file's history.
+
+| # | Choice | Taken | Refused | Ruling |
 |---|---|---|---|---|
-| 1 | Where recorded events go | **A** one JSON lines file `<home>/events` for every session of every project. **B** one file per session, `<home>/events/<session_id>`. **C** the journal of R-020, as a `kind: 'hook'` event | **A** | Hook events are not transitions: OBS-2 keeps the journal to one event per transition, and R-016 relies on craftory alone shaping journal lines; C breaks both and floods the journal. B turns a payload field into a path segment (needs a check against `../`) and a `mkdir`; a per-session reader is SES-3's need, not observed. A mirrors R-020's posture: one named file, created by its first appender. |
-| 2 | Shape of a recorded line; who stamps the time | **A** `{ at, payload }`: `at` from `new Date().toISOString()` in `recordEvent` (R-012 posture), `payload` the parsed stdin. **B** PB2's `{ ts, ms, payload }` (seconds ISO plus epoch ms). **C** the payload line verbatim, no stamp | **A** | The payload carries no time, and a line written without one cannot get it later: R-013's counter-case says add it now. One ISO field with milliseconds holds what B's two fields hold. Writer-stamped, fake-timer tests, as the journal. No `kind`: one kind of line; `hook_event_name` discriminates. |
-| 3 | The recorder process | **A** a Node `.ts` entry run by `process.execPath`, logic in `src/recorder.ts`. **B** bash + jq, as PB2. **C** A, run by a bare `node` | **A** | A keeps the logic under coverage and Stryker (pinned 100 %), adds no `jq` dependency on the owner's machine, and costs ≈ 45 ms per event, far below `SessionEnd`'s 1.5 s budget. B is untestable by vitest and Stryker. C depends on the `PATH` of Claude Code's environment, which may hold a Node without type stripping. |
-| 4 | How the hook learns the home | **A** `CRAFTORY_HOME` in the inline `env`, read by `homeFrom(process.env)`. **B** argv in the shell-form command: `<node> <entry> <home>`. **C** exec form: `command: <node>`, `args: [<entry>, <home>]` | **A** | Flag: R-017 refused "a `homePath()` that reads `CRAFTORY_HOME` with a default under the user home". A has no default and keeps every home function on a parameter; the env is the hook's only channel and the entry is the caller. If the owner reads A as re-opening R-017, B is the fallback. A is the channel PB2 pinned (fact 12), and the `env` block is needed anyway for the state directory (HND-2). B puts a path through `sh` quoting. C was not pinned on 2.1.353. |
-| 5 | Where the entry file lives | **A** `record-event.ts` at the repo root. **B** `bin/record-event.ts`, adding `bin` to `tsconfig.json` `include`. **C** `src/record-event.ts`, excluded in `vitest.config.ts` coverage and `stryker.config.json` `mutate` | **A** | A needs no config change: `*.ts` and `**` already type-check and lint it (pinned); `src/**/*.ts` leaves it out of coverage and mutation, which cannot reach a spawned child. B adds a folder and reads like the `bin` R-024 defers. C adds two exclusions to keep an unreachable file from counting. |
-| 6 | Which events the settings register | **A** the 11 PB2 saw fire. **B** PB2's 29 (accepted by 2.1.353, 18 never fired). **C** all 33 documented events but the two worktree ones | **A** | Each of the 11 has a fixture payload the evidence replays (D-1). B is cheap and pinned as accepted, but 18 events with no observed payload. C adds four events no probe ran on 2.1.353 (`PreSkillShellCommand`, `PreModelSwitch` can block; `FileChanged` needs a `matcher`; `MessageDisplay`); the installed CLI's help says, of one mode, that settings files failing validation are silently ignored, which would lose the whole block. |
-| 7 | How the state directory enters the settings | **A** `CRAFTORY_STATE_DIR` in `env`; F-006 adds `CRAFT_DRIVER_STATE` beside it. **B** `sessionSettings` takes an env map from the adapter; no state variable named here. **C** name it `CRAFT_DRIVER_STATE` now | **A** | The brief delivers the state directory in the settings; A does it under craftory's own name, so no collision with F-006 and a name the plain adapter (HND-3) can read. B is an abstraction for a later caller. C takes F-006's piece and gives a plain session a craft variable. |
-| 8 | How "additions only" is proven | **A** a test on the value: keys exactly `env` and `hooks`, every `env` name `CRAFTORY_`-prefixed, every handler the recorder; the merge is cited from the docs. **B** A plus a test that merges the value into fixture owner and repository settings with a model of the documented rules. **C** leave it to SES-7's preflight live check | **A** | The value is what craftory controls; A proves it adds no scalar, shadows no foreign variable and restates no foreign handler. B tests a model craftory wrote of Claude Code, not Claude Code. C leaves the evidence unproven in this item. |
-| 9 | The `env` merge across scopes | **A** accept the documented per-variable merge (settings-reference#env), state it as not pinned live. **B** a live probe before part 2: an `env` variable in a user or project settings file plus the inline block, both seen by the hook (a paid session; the owner runs it). **C** keep the home out of `env` (candidate 4 B or C) | **A** | The docs say "the highest-precedence one applies" per variable and speak of "the merged `env`". C does not remove the risk: the state directory goes through `env` anyway (HND-2). B is the proof if the owner wants it before the session host. SES-7 already plans the live check. |
-| 10 | What `recordEvent` and `readEvents` take | **A** the home, joining the fixed name `events` inside (R-017, as `registry.ts`). **B** the events file path, as `appendEvent` takes the journal path (R-015), plus a query `eventsFile(home)` | **A** | With A the entry holds no logic: `recordEvent(homeFrom(process.env), stdin)`. B adds a function, and its join sits either in the entry, out of Stryker's reach, or in a third export. |
-| 11 | A reader in `src/` | **A** `readEvents(home)` in `src/recorder.ts`, used by the tests now and SES-3 later. **B** no reader: the tests parse the file themselves | **A** | The evidence is "find each one in the recorded events": reading them is part of it, as `readJournal` was for the journal. B duplicates the parse in two test files and leaves it unmutated. |
-| 12 | What `sessionSettings` answers | **A** the object; F-005 calls `JSON.stringify`. **B** the JSON string for `--settings` | **A** | The tests read fields off the object. F-005 owns the command line. B makes every test parse first. |
+| 1 | Where recorded events go | one JSON lines file `<home>/events` for every session of every project, created by the first recorder call | one file per session under `<home>/events/`; the journal, as `kind: 'hook'` | R-029 |
+| 2 | Shape of a recorded line; who stamps the time | `{ at, payload }`: `at` from `new Date().toISOString()` in `recordEvent`, `payload` the parsed stdin; no `kind` | PB2's `{ ts, ms, payload }`; the payload alone | R-030 |
+| 3 | The recorder process | a Node `.ts` entry run by `process.execPath`, logic in `src/recorder.ts` | bash + jq; a bare `node` on the `PATH` | R-031 |
+| 4 | How the hook learns the home | an argument of the shell-form command: `<node> <entry> <home>`; no code reads a home path from the environment | `CRAFTORY_HOME` in the inline `env` (the recommendation); the exec form with `args` | R-032, against the recommendation |
+| 5 | Where the entry file lives | `record-event.ts` at the repo root | `bin/record-event.ts`; `src/record-event.ts` with exclusions | R-033 |
+| 6 | Which events the settings register | the 11 PB2 saw fire | PB2's 29; every documented event but the two worktree ones | R-034 |
+| 7 | How the state directory enters the settings | `CRAFTORY_STATE_DIR` in `env` | an env map from the caller; `CRAFT_DRIVER_STATE` now | R-035 |
+| 8 | How "additions only" is proven | a test on the value (keys `env` and `hooks` only, `CRAFTORY_` names, every handler the recorder); the merge cited from the docs | a test against a model of the merge; leaving it to a later live check | R-036 |
+| 9 | The `env` merge across scopes | the documented per-variable merge, stated as not pinned live; the home left `env` by R-032, so only the state directory relies on it | a paid live probe first | R-037 |
+| 10 | What `recordEvent` and `readEvents` take | the home, joining `events` inside | the events file path plus an `eventsFile(home)` query | R-038 |
+| 11 | A reader in `src/` | `readEvents(home)`, lines typed with no runtime check | no reader | R-039 |
+| 12 | What `sessionSettings` answers | the object; F-005 serialises it | the JSON string | R-040 |
+
+Shape inside those rulings (R-032 with D-4): the missing-home check sits in `recordEvent`,
+which takes `home: string | undefined`, so the entry stays one branch-free statement (see
+`src/recorder.ts`, notes).
 
 Settled before this design, never candidates: flat `src/` (R-002); plain strings (R-003);
 sync `node:fs` (R-009); writer-stamped time (R-012, applied by analogy); no file mode
@@ -400,27 +454,25 @@ sync `node:fs` (R-009); writer-stamped time (R-012, applied by analogy); no file
 
 ## Test strategy
 
-No collaborators to double. Real `mkdtemp` dirs; no test reads `homedir()` or the real
-`CRAFTORY_HOME`: spawned children get the settings' `env` as their whole environment.
-Constants in the tests are independent literals (the event names, `'CRAFTORY_HOME'`,
-`'CRAFTORY_STATE_DIR'`, `10`), never imported from `src/`, so Stryker's literal mutants
-die.
+No collaborators to double. Real `mkdtemp` dirs; no test reads `homedir()`: the home is
+a `mkdtemp` path passed as the command's argument, and spawned children get the settings'
+`env` (the state directory only) as their whole environment. Constants in the tests are
+independent literals (the event names, `'CRAFTORY_STATE_DIR'`, `10`, the message
+`'the craftory home argument is missing'`), never imported from `src/`, so Stryker's
+literal mutants die.
 
 ### `test/recorder.test.ts` — `describe('recorder')`
 
 `beforeEach`: `home = mkdtempSync(…)`, fake `Date`, `vi.setSystemTime(INSTANT)`.
 
-- `describe('homeFrom')`
-  - `it.each` table `HOMES`: `{ name: 'only CRAFTORY_HOME', env: { CRAFTORY_HOME: '/h' } }`,
-    `{ name: 'CRAFTORY_HOME among other variables', env: { PATH: '/bin', CRAFTORY_HOME: '/h' } }`:
-    "Given an env with $name, When the home is read, Then it returns its value".
-  - "Given an env without CRAFTORY_HOME, When the home is read, Then it throws an error
-    naming CRAFTORY_HOME".
 - `describe('recordEvent')`
   - "Given events with earlier bytes, When a payload is recorded, Then only its stamped
     line is added" (exact bytes: `EARLIER_BYTES + STOP_LINE`, as `test/journal.test.ts`).
   - "Given a payload spread over several lines, When it is recorded, Then it is one line"
     (`'{\n  "session_id": "s-1",\n  "hook_event_name": "Stop"\n}'` gives `STOP_LINE`).
+  - "Given no home, When a payload is recorded, Then it throws an error naming the home
+    argument": `sut(undefined, STOP_PAYLOAD)` throws
+    `new Error('the craftory home argument is missing')`. This is R3.
   - "Given a missing home, When a payload is recorded, Then it throws ENOENT".
   - "Given a payload that is not JSON, When it is recorded, Then it throws and nothing is
     written" (`lstatSync(events, { throwIfNoEntry: false })` is `undefined`).
@@ -438,16 +490,16 @@ die.
 
 - `describe('sessionSettings')`
   - "Given a home and a state directory, When the settings are built, Then they register
-    the recorder on each recorded event": `toEqual({ env: { CRAFTORY_HOME: '/h',
+    the recorder with the home on each recorded event": `toEqual({ env: {
     CRAFTORY_STATE_DIR: '/h/run-a1' }, hooks: Object.fromEntries(EVENTS.map((event) =>
-    [event, [{ hooks: [{ type: 'command', command: expect.stringMatching(/ \S*record-event\.ts$/),
+    [event, [{ hooks: [{ type: 'command', command: expect.stringMatching(/ \S*record-event\.ts \/h$/),
     timeout: 10 }] }]])) })`, with `EVENTS` the test's own list of the 11 names. Kills the
-    event-name, timeout and variable-name mutants.
+    event-name, timeout, variable-name and home-word mutants.
   - "Given a home and a state directory, When the settings are built, Then they hold
     craftory's additions only": three assertions on the value: `Object.keys(sut)` equals
     `['env', 'hooks']`; every `Object.keys(sut.env)` starts with `CRAFTORY_`; every handler
     under every event has the same recorder `command`. This is R5, the second half of the
-    evidence; the merge itself is the stated limit of candidate 9.
+    evidence (R-036); the merge itself is the stated limit of R-037.
   - "Given the settings, When the worktree events are looked up, Then neither is
     registered": `sut.hooks` has no `WorktreeCreate` and no `WorktreeRemove` key.
 - `describe('the recorder command')` (spawned; `home = mkdtempSync(…)`, the command taken
@@ -460,16 +512,22 @@ die.
     `toMatchObject({ status: 0, stdout: '' })` and `readEvents(home).map(({ payload }) =>
     payload)` equals `[payload]`. Proves R4, the `command` string, `process.execPath`,
     `import.meta.dirname` and the entry together.
-  - "Given an env without CRAFTORY_HOME, When the recorder command runs, Then it exits 1
-    and records nothing": `env: {}`, `status` is `1` (not `2`), `events` absent.
+  - "Given a command with no home argument, When it runs, Then it exits 1, names the
+    missing argument and writes nothing": the command is `` `${process.execPath}
+    ${join(import.meta.dirname, '..', 'record-event.ts')}` ``, spawned with
+    `env: { CRAFTORY_STATE_DIR: join(home, 'run-a1') }` and `cwd: home`; assert
+    `toMatchObject({ status: 1, stdout: '' })` (`1`, not `2`), `stderr` contains
+    `Error: the craftory home argument is missing`, and `readdirSync(home)` is `[]`. The
+    `cwd` makes "nothing written" checkable: a relative write would land there.
 
 What coverage and Stryker see: the child runs `record-event.ts` and its own copy of
 `src/recorder.ts`. Coverage counts neither for the child; `record-event.ts` is outside
 `src/**/*.ts`, so it is not in the report at all. Stryker's active mutant lives in the
 worker, not the child, so the spawn tests kill no `recorder.ts` mutant; the in-process
-tests above do (pinned 100 %). For `session-settings.ts` the spawn tests do kill
-mutants: a wrong entry path or Node path fails the spawn. Each spawn costs ≈ 54 ms
-(pinned); three spawns keep the file well under a second.
+tests above do (pinned 100 %, the missing-home check included). For
+`session-settings.ts` the spawn tests do kill mutants: a wrong entry path, Node path or
+home word fails the spawn. Each spawn costs ≈ 50 ms (pinned); three spawns keep the file
+well under a second.
 
 No property test: the round trip is `JSON.parse` / `JSON.stringify`, the platform's, and
 the 48 real payloads cover the input space PB2 observed.
@@ -484,6 +542,8 @@ the 48 real payloads cover the input space PB2 observed.
 - A reader per session, filtering on `session_id`, the hand-off logic over events: SES-3.
 - A live check that the inline settings reach the session and merge as documented:
   SES-7's preflight.
-- The 18 never-fired and 4 unpinned events: no payload observed (candidate 6).
+- The 18 never-fired and 4 unpinned events: no payload observed (R-034).
 - Rotation or size limits on `events`: not observed.
-- Shell quoting of the command, an empty or relative `CRAFTORY_HOME`: not observed (D-1).
+- Shell quoting of the command (the Node path, the entry path, the home), a relative home:
+  not observed (D-1); the limit is accepted with R-032.
+- Widening the additions-only name rule for `CRAFT_DRIVER_STATE`: F-006.
