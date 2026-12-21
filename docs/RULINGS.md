@@ -11,3 +11,4 @@ What is settled, what was refused, for which paths. One line per ruling, append-
 - R-007 [src/state-dir.ts] A run state directory is made by mkdtemp under a parent the caller gives, named run-XXXXXX. Refused: A directory named after the run id · A caller-supplied name. Adopted: DOCTRINE(D-1).
 - R-008 [src/state-dir.ts] An existing status is reported by a boolean query that uses lstat, so a symlink counts. Refused: Reading and parsing the status · existsSync, which follows symlinks. Adopted: no trade-off.
 - R-009 [src/state-dir.ts] State directory fs calls are sync until event-loop blocking is seen. Refused: fs/promises with a try/catch on ENOENT. Adopted: DOCTRINE(D-1).
+- R-010 [src/journal.ts] craftory's state is the ordered list of journal events; the reader returns it and no fold exists until an item derives a value from it. Refused: A pure rebuildState fold that returns its input · A reducer shared by writer and reader.
