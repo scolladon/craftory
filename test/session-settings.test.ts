@@ -35,7 +35,6 @@ const STATE_DIR_NAME = 'run-a1';
 const DECOY_DIR = 'my';
 const SESSION_START_LINE = 4;
 const USER_PROMPT_SUBMIT_LINE = 5;
-const CRAFTORY_PREFIX = 'CRAFTORY_';
 const MISSING_HOME = 'Error: the craftory home argument is missing';
 const MANUAL_FIXTURE = join(
   import.meta.dirname,
@@ -76,7 +75,7 @@ describe('sessionSettings', () => {
 
     // Assert
     expect(result).toEqual({
-      env: { CRAFTORY_STATE_DIR: STATE_DIR },
+      env: { CRAFT_DRIVER_STATE: STATE_DIR },
       hooks: Object.fromEntries(
         EVENTS.map((event) => [
           event,
@@ -132,9 +131,7 @@ describe('sessionSettings', () => {
 
     // Assert
     expect(Object.keys(result)).toEqual(['env', 'hooks']);
-    expect(
-      Object.keys(result.env).every((name) => name.startsWith(CRAFTORY_PREFIX)),
-    ).toBe(true);
+    expect(Object.keys(result.env)).toEqual(['CRAFT_DRIVER_STATE']);
     const commands = Object.values(result.hooks).flatMap((groups) =>
       groups.flatMap(({ hooks }) => hooks.map(({ command }) => command)),
     );
@@ -235,7 +232,7 @@ describe('the recorder command', () => {
       const result = runCommand(
         sut,
         JSON.stringify(payload),
-        { CRAFTORY_STATE_DIR: join(root, STATE_DIR_NAME) },
+        { CRAFT_DRIVER_STATE: join(root, STATE_DIR_NAME) },
         root,
       );
 

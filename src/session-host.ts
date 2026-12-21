@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import { lstatSync } from 'node:fs';
-import { join } from 'node:path';
+import { journalPath } from './home.ts';
 import { appendEvent, readJournal } from './journal.ts';
 import type { Project } from './registry.ts';
 import type { SessionSettings } from './session-settings.ts';
@@ -16,7 +16,6 @@ export type Launch = {
 
 type ListedSession = { readonly id?: string; readonly sessionId?: string };
 
-const JOURNAL_FILE = 'journal';
 const FIRST_SEQUENCE = 1;
 const NAME_SEPARATOR = '-';
 const BACKGROUNDED = /backgrounded · (\S+)/;
@@ -56,7 +55,7 @@ const fullIdOf = (launch: Launch, shortId: string): string => {
 };
 
 export const launchSession = (launch: Launch): void => {
-  const journal = join(launch.home, JOURNAL_FILE);
+  const journal = journalPath(launch.home);
   const name = [
     launch.project.name,
     launch.purpose,

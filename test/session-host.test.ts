@@ -2,10 +2,8 @@ import {
   lstatSync,
   mkdirSync,
   mkdtempSync,
-  readFileSync,
   realpathSync,
   rmSync,
-  writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -14,8 +12,8 @@ import { appendEvent, readJournal, type Transition } from '../src/journal.ts';
 import type { Project } from '../src/registry.ts';
 import { type Launch, launchSession } from '../src/session-host.ts';
 import { sessionSettings } from '../src/session-settings.ts';
+import { calls, stubClaude } from './claude.ts';
 
-const STUB = join(import.meta.dirname, 'claude-stub.ts');
 const INSTANT = '2026-12-21T09:30:00.000Z';
 const SHORT_ID = '12c837a3';
 const FULL_ID = '12c837a3-f304-4644-9e1c-05cca156f1da';
@@ -66,30 +64,11 @@ const EARLIER_JOURNALS = [
   },
 ];
 
-type Call = { readonly args: readonly string[]; readonly cwd: string };
-
 describe('launchSession', () => {
   let root: string;
   let home: string;
   let checkout: string;
-  let record: string;
   let project: Project;
-
-  const stub = (mode: string): string => {
-    const claude = join(root, 'claude');
-    writeFileSync(
-      claude,
-      `#!/bin/sh\nexec '${process.execPath}' '${STUB}' '${record}' '${mode}' '${FULL_ID}' "$@"\n`,
-      { mode: 0o755 },
-    );
-    return claude;
-  };
-
-  const calls = (): readonly Call[] =>
-    readFileSync(record, 'utf8')
-      .split('\n')
-      .filter((line) => line !== '')
-      .map((line): Call => JSON.parse(line));
 
   const launch = (claude: string): Launch => ({
     claude,
@@ -104,7 +83,6 @@ describe('launchSession', () => {
     root = realpathSync(mkdtempSync(join(tmpdir(), 'craftory-test-')));
     home = join(root, 'home');
     checkout = join(root, 'checkout');
-    record = join(root, 'calls');
     mkdirSync(home);
     mkdirSync(checkout);
     project = {
@@ -129,7 +107,7 @@ describe('launchSession', () => {
     const sut = launchSession;
 
     // Act
-    sut(launch(stub('ok')));
+    sut(launch(stubClaude(root, 'ok', FULL_ID)));
 
     // Assert
     expect(readJournal(join(home, 'journal'))).toEqual([
@@ -146,13 +124,13 @@ describe('launchSession', () => {
   it('Given a project, When a session is launched, Then claude starts one background session in the checkout, then lists the sessions', () => {
     // Arrange
     const sut = launchSession;
-    const given = launch(stub('ok'));
+    const given = launch(stubClaude(root, 'ok', FULL_ID));
 
     // Act
     sut(given);
 
     // Assert
-    expect(calls()).toEqual([
+    expect(calls(root)).toEqual([
       {
         args: [
           '--bg',
@@ -177,7 +155,7 @@ describe('launchSession', () => {
       for (const transition of earlier) appendEvent(journal, transition);
 
       // Act
-      sut(launch(stub('ok')));
+      sut(launch(stubClaude(root, 'ok', FULL_ID)));
 
       // Assert
       expect(readJournal(journal).at(-1)).toMatchObject({ name: expected });
@@ -191,7 +169,9 @@ describe('launchSession', () => {
       const sut = launchSession;
 
       // Act / Assert
-      expect(() => sut(launch(stub(mode)))).toThrow(message);
+      expect(() => sut(launch(stubClaude(root, mode, FULL_ID)))).toThrow(
+        message,
+      );
       expect(
         lstatSync(join(home, 'journal'), { throwIfNoEntry: false }),
       ).toBeUndefined();
