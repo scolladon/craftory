@@ -16,7 +16,7 @@ import {
 } from '../src/session-settings.ts';
 
 const ENTRY = join(import.meta.dirname, '..', 'record-event.ts');
-const EVENTS = [
+const EVENTS: readonly string[] = [
   'InstructionsLoaded',
   'SessionStart',
   'UserPromptSubmit',
@@ -97,7 +97,11 @@ describe('sessionSettings', () => {
   });
 
   it.each([
-    { name: 'a plain home', home: '/h', word: "'/h'" },
+    {
+      name: 'a home with shell metacharacters',
+      home: '/a;$b`c`',
+      word: "'/a;$b`c`'",
+    },
     {
       name: 'a home with a single quote',
       home: "/it's h",

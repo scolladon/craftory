@@ -1,4 +1,5 @@
 import {
+  chmodSync,
   lstatSync,
   mkdtempSync,
   readFileSync,
@@ -18,6 +19,8 @@ const SPREAD_STOP_PAYLOAD =
 const STOP_LINE =
   '{"at":"2026-12-21T09:30:00.000Z","payload":{"session_id":"s-1","hook_event_name":"Stop"}}\n';
 const NOT_JSON = 'not json';
+const WRITE_ONLY = 0o200;
+const OWNER_READ_WRITE = 0o600;
 const MISSING_HOME = 'the craftory home argument is missing';
 const FIXTURES_DIR = join(import.meta.dirname, '..', 'docs', 'probes', 'PB2');
 
@@ -53,6 +56,20 @@ describe('recorder', () => {
       sut(home, STOP_PAYLOAD);
 
       // Assert
+      expect(readFileSync(events, 'utf8')).toBe(EARLIER_BYTES + STOP_LINE);
+    });
+
+    it('Given events its owner can only write to, When a payload is recorded, Then its line is appended without reading the file', () => {
+      // Arrange
+      const sut = recordEvent;
+      writeFileSync(events, EARLIER_BYTES);
+      chmodSync(events, WRITE_ONLY);
+
+      // Act
+      sut(home, STOP_PAYLOAD);
+
+      // Assert
+      chmodSync(events, OWNER_READ_WRITE);
       expect(readFileSync(events, 'utf8')).toBe(EARLIER_BYTES + STOP_LINE);
     });
 
@@ -105,10 +122,10 @@ describe('recorder', () => {
 
   describe('readEvents', () => {
     it.each([
-      { file: 'events-manual.jsonl', count: 25 },
-      { file: 'events-auto.jsonl', count: 23 },
+      { name: 'the manual session', file: 'events-manual.jsonl', count: 25 },
+      { name: 'the auto session', file: 'events-auto.jsonl', count: 23 },
     ])(
-      'Given every payload of $file recorded in order, When the events are read, Then they hold each payload in order, stamped',
+      'Given every payload of $name recorded in order, When the events are read, Then they hold each payload in order, stamped',
       ({ file, count }) => {
         // Arrange
         const sut = readEvents;
