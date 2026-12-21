@@ -4,7 +4,11 @@ import { join } from 'node:path';
 const STUB = join(import.meta.dirname, 'claude-stub.ts');
 const RECORD_FILE = 'calls';
 
-export type Call = { readonly args: readonly string[]; readonly cwd: string };
+export type Call = {
+  readonly args: readonly string[];
+  readonly cwd: string;
+  readonly env: readonly string[];
+};
 
 export const stubClaude = (
   root: string,

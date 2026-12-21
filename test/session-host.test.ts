@@ -130,7 +130,7 @@ describe('launchSession', () => {
     sut(given);
 
     // Assert
-    expect(calls(root)).toEqual([
+    expect(calls(root).map(({ args, cwd }) => ({ args, cwd }))).toEqual([
       {
         args: [
           '--bg',
