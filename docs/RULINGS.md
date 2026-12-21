@@ -26,3 +26,4 @@ What is settled, what was refused, for which paths. One line per ruling, append-
 - R-022 [src/home.ts] The home is made by mkdirSync with recursive and mode 0700, with no umask code; an existing home keeps its mode. Refused: A chmod to 0700 on every open · Refusing a home whose bits are wider than 0700. Adopted: DOCTRINE(D-1).
 - R-023 [src/home.ts, src/registry.ts] Files in the home carry no explicit mode; the 0700 directory is what keeps other users out. Refused: Mode 0600 on each file craftory creates in the home.
 - R-024 [src/init.ts] init is a function only: no bin and no argv parsing until an item must run craftory from a shell, and that item wires init. Refused: A bin now with an in-process main · A bin now that tests spawn.
+- R-025 [src/init.ts] init is a command that returns nothing and linesToCommit is a query on the repository; the caller prints the lines. Refused: init returning the lines · A print callback parameter.
