@@ -64,7 +64,7 @@
   - Delivers: the pure core of the hand-off. A parser of the one-line `status` file, in craft's grammar: `FINISHED <url>`, `BLOCKED <phase>: <reason>`, `YIELDED <run-id> <phase>`. An unknown verb is a result of its own: never an end, never dropped. A state directory per run: new, empty, used by that run only, apart from the craftory home.
   - Evidence: unit tests on each line of craft's grammar (`../craft/docs/contributing/specs/driver.md`), on malformed lines and on an unknown verb; two runs get two directories; a directory that already holds a `status` is reported as such. No session and no probe result is needed.
   - Not here: the run id read from a transcript (F-006); the halt on an unknown verb (F-014); the launch refused on a stale directory (F-012).
-- [ ] **F-002** Journal: append-only events, state rebuilt from them
+- [x] **F-002** Journal: append-only events, state rebuilt from them — [design](docs/design/journal-events-state-rebuild.md)
   - covers: OBS-2
   - size: S
   - deps: none
