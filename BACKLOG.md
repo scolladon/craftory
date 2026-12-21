@@ -92,7 +92,7 @@
   - size: M
   - deps: F-004
   - engine: craft
-  - Delivers: the SessionHost port and its `claude --bg` adapter: one launch is one fresh background session in the project's main checkout, with the inline settings and a name made of the project, the item or the system purpose, and a sequence number. The stub `claude` that the hermetic tests run against (NF-10).
+  - Delivers: the session host, `launchSession`, one function given the path of `claude` (no port while the tests run the stub): one launch is one fresh background session in the project's main checkout, with the inline settings and a name made of the project, the item or the system purpose, and a sequence number. The stub `claude` that the hermetic tests run against (NF-10).
   - Evidence: tests against the stub: one launch starts one session; its name, its short id and its full id are in the journal. No test reaches the real CLI.
 - [ ] **F-006** craft adapter: launch prompt, state directory through the settings env, run id
   - covers: HND-2, HND-8
