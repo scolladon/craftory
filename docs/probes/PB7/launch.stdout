@@ -1,0 +1,5 @@
+backgrounded · 92888960 · craftory-toy-T-001-1
+  claude agents             list sessions
+  claude attach 92888960    open in this terminal
+  claude logs 92888960      show recent output
+  claude stop 92888960      stop this session
