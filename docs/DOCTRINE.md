@@ -25,4 +25,4 @@ Principles distilled from the owner's rulings. The decisions phase cites an entr
 - **Trigger:** A design, a plan or a review proposes a file that runs as a process: a hook, a bin, a script.
 - **Rule:** The entry reads its inputs and calls one function of src. The logic lives in src, where coverage and mutation see it.
 - **Evidence:** R-031, R-033
-- **Counter-cases:** none
+- **Counter-cases:** R-047 — the stub claude is a test double, not an entry of craftory: its branches stay under test, type-checked and linted, and the tests that use it assert what it decides
