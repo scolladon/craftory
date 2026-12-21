@@ -10,6 +10,10 @@ const manifestOf = (project: Project): string =>
     ? DEFAULT_MANIFEST
     : `.claude/craft-${project.config}.md`;
 
+const holdsManifest = (repository: string, manifest: string): boolean =>
+  lstatSync(join(repository, manifest), { throwIfNoEntry: false }) !==
+  undefined;
+
 const backlogDeclaration = (manifest: string, backlog: string): string[] => [
   manifest,
   '---',
@@ -26,10 +30,6 @@ export const init = (home: string, project: Project): void => {
 
 export const linesToCommit = (project: Project): readonly string[] => {
   const manifest = manifestOf(project);
-  if (
-    lstatSync(join(project.path, manifest), { throwIfNoEntry: false }) !==
-    undefined
-  )
-    return [];
+  if (holdsManifest(project.path, manifest)) return [];
   return backlogDeclaration(manifest, project.backlog);
 };
