@@ -6,7 +6,7 @@ Principles distilled from the owner's rulings. The decisions phase cites an entr
 ## D-1 — Make it work first; a case that has not happened waits
 - **Trigger:** A design, a plan or a review proposes handling, an abstraction or a setting for a case that has not been observed.
 - **Rule:** Build the smallest code that makes the item's evidence pass. Leave the case out and fix it when it happens.
-- **Evidence:** R-001
+- **Evidence:** R-001, R-048
 - **Counter-cases:** R-013 — a field of a format persisted on disk that the evidence already names is added now, because lines written without it cannot be fixed later; R-041 — a path put in a shell command is quoted now, because an unquoted one can fail silently and write outside the home
 
 ## D-2 — A command returns nothing; a query answers
