@@ -17,3 +17,4 @@ What is settled, what was refused, for which paths. One line per ruling, append-
 - R-013 [src/journal.ts] Each journal event carries a kind discriminant from the first event on; a launch is kind launch. Refused: No discriminant until a second event exists.
 - R-014 [src/journal.ts] A launch event holds flags as the argv tokens launched and approvals as a map from action to verdict, values plain strings. Refused: Approvals as action=verdict strings · Reading flags and approvals off the prompt. Adopted: no trade-off.
 - R-015 [src/journal.ts] The caller gives the journal file path. Refused: A directory joined with a fixed file name · A module constant or an env variable. Adopted: DOCTRINE(D-1).
+- R-016 [src/journal.ts] A journal line read back is typed as a journal event with no runtime check; that JSON.parse annotation is the one accepted any boundary, since craftory alone writes the journal. Refused: A runtime shape guard that throws on a mismatch.
