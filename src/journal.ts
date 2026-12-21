@@ -1,0 +1,23 @@
+import { appendFileSync, readFileSync } from 'node:fs';
+
+export type Transition = {
+  readonly kind: 'launch';
+  readonly prompt: string;
+  readonly flags: readonly string[];
+  readonly approvals: Readonly<Record<string, string>>;
+};
+
+export type JournalEvent = Transition & { readonly at: string };
+
+const LINE_END = '\n';
+
+export const appendEvent = (journal: string, transition: Transition): void => {
+  const event: JournalEvent = { ...transition, at: new Date().toISOString() };
+  appendFileSync(journal, `${JSON.stringify(event)}${LINE_END}`);
+};
+
+export const readJournal = (journal: string): readonly JournalEvent[] =>
+  readFileSync(journal, 'utf8')
+    .split(LINE_END)
+    .filter((line) => line !== '')
+    .map((line): JournalEvent => JSON.parse(line));
