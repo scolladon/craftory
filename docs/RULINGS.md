@@ -16,3 +16,4 @@ What is settled, what was refused, for which paths. One line per ruling, append-
 - R-012 [src/journal.ts] The journal stamps each event with new Date().toISOString(); tests pin time with fake timers. Refused: The caller passes the instant · An injected clock. Adopted: DOCTRINE(D-1).
 - R-013 [src/journal.ts] Each journal event carries a kind discriminant from the first event on; a launch is kind launch. Refused: No discriminant until a second event exists.
 - R-014 [src/journal.ts] A launch event holds flags as the argv tokens launched and approvals as a map from action to verdict, values plain strings. Refused: Approvals as action=verdict strings · Reading flags and approvals off the prompt. Adopted: no trade-off.
+- R-015 [src/journal.ts] The caller gives the journal file path. Refused: A directory joined with a fixed file name · A module constant or an env variable. Adopted: DOCTRINE(D-1).
