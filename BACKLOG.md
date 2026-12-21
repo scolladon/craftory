@@ -71,14 +71,14 @@
   - engine: craft
   - Delivers: an append-only journal, one event per transition, in UTC, and a reader that rebuilds craftory's state from it.
   - Evidence: unit tests: an event is only ever appended; the state rebuilt from a journal equals the state that wrote it; a launch event holds its prompt, its flags and its approvals.
-- [ ] **F-003** craftory home, project registry and `init`
+- [x] **F-003** craftory home, project registry and `init` — [design](docs/design/home-project-registry-init.md)
   - covers: PRJ-1, PRJ-2, PRJ-3
   - size: M
   - deps: F-002
   - engine: craft
   - Delivers: the craftory home, outside every git work tree, with owner-only permissions. `craftory init` registers a project: name, path, backlog file, PRD file when there is one, default engine, craft config name when there is one, channel, policy. Several projects can be registered.
   - Evidence: tests: `init` changes no file of the repository and prints the lines the owner must commit; a home inside a git work tree is refused; the home is readable by its owner only; two projects are registered side by side.
-  - Not here: `init` asking for each approval (F-022); the guard that denies a write in the home (F-023).
+  - Not here: `init` asking for each approval (F-022); the guard that denies a write in the home (F-023); the `craftory` bin that runs `init` and prints the lines (F-007).
 - [ ] **F-004** Event recorder and inline session settings
   - covers: SES-1, SAF-7
   - size: M
@@ -107,7 +107,7 @@
   - size: M
   - deps: F-003, F-006
   - engine: craft
-  - Delivers: `craftory start` for one project and one item: it launches the item, waits for the `status` file, reads it, and journals each transition. A turn end or an idle session is never read as the end of the run.
+  - Delivers: `craftory start` for one project and one item: it launches the item, waits for the `status` file, reads it, and journals each transition. A turn end or an idle session is never read as the end of the run. The first `bin`: it wires `start`, and `init`, which F-003 left a function, and prints the lines to commit.
   - Evidence: a hermetic end-to-end test against the stub: a launch, several turn ends with no `status`, then `FINISHED <url>` read and journaled; a second `start` on the same project while an item builds starts nothing.
   - Not here: several projects building in parallel (F-043).
 - [ ] **F-008** M1 exit: one live toy craft item, from launch to a read `FINISHED`
