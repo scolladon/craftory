@@ -300,7 +300,7 @@ Notes:
   inherits the parent's environment by default, so there is no code for it. craftory
   reads none of it as a setting (D-3 holds). Known risk, out by D-1: a craftory started
   from inside a Claude Code session hands its `CLAUDE*` names to the launched session;
-  this design session's shell has 13, among them `CLAUDECODE`, `CLAUDE_CODE_SESSION_ID`
+  a shell that Claude Code 2.1.353 starts holds 13, among them `CLAUDECODE`, `CLAUDE_CODE_SESSION_ID`
   and `CLAUDE_CODE_CHILD_SESSION` (pinned with `env | grep -E '^(CLAUDE|ANTHROPIC)'`).
   Their effect on the session is not pinned. PB2 launched from an environment without
   them; F-007's bin runs from the owner's shell.
@@ -412,7 +412,7 @@ where to record, its mode and the full id from its arguments, not its environmen
 | a prompt starting with `-` or `--` | out | the CLI may read it as a flag | prompts start with `/craft:run` or a brief; not observed (D-1) |
 | two launches into one home at once | out | they may get the same sequence | one item at a time; parallel projects are F-043 |
 | a resolved cwd in the listing (`/private/var` for `/var`) | in, no code | matched by `id`, never by `cwd` (resolution pinned) | — |
-| craftory started inside a Claude Code session | out, known risk | its `CLAUDE*` names (13 pinned in this design's shell) reach the launched session unchanged; their effect is not pinned | R-048; not observed (D-1) |
+| craftory started inside a Claude Code session | out, known risk | its `CLAUDE*` names (13 in a shell that Claude Code 2.1.353 starts, pinned) reach the launched session unchanged; their effect is not pinned | R-048; not observed (D-1) |
 | `--model`, `--permission-mode` | out | the owner's defaults | not in the evidence; F-006, F-022 |
 | `--session-id` with `--bg` | out | not passed | not pinned (R-044) |
 | a retry of a failed listing read | out | none | E21's gap not observed on 2.1.353 (D-1) |
