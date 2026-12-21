@@ -1,0 +1,140 @@
+import {
+  lstatSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { readEvents, recordEvent } from '../src/recorder.ts';
+
+const INSTANT = '2026-12-21T09:30:00.000Z';
+const EARLIER_BYTES = 'earlier bytes\n';
+const STOP_PAYLOAD = '{"session_id":"s-1","hook_event_name":"Stop"}';
+const SPREAD_STOP_PAYLOAD =
+  '{\n  "session_id": "s-1",\n  "hook_event_name": "Stop"\n}';
+const STOP_LINE =
+  '{"at":"2026-12-21T09:30:00.000Z","payload":{"session_id":"s-1","hook_event_name":"Stop"}}\n';
+const NOT_JSON = 'not json';
+const MISSING_HOME = 'the craftory home argument is missing';
+const FIXTURES_DIR = join(import.meta.dirname, '..', 'docs', 'probes', 'PB2');
+
+const fixturePayloads = (file: string): readonly unknown[] =>
+  readFileSync(join(FIXTURES_DIR, file), 'utf8')
+    .split('\n')
+    .filter((line) => line !== '')
+    .map((line) => JSON.parse(line).payload);
+
+describe('recorder', () => {
+  let home: string;
+  let events: string;
+
+  beforeEach(() => {
+    home = mkdtempSync(join(tmpdir(), 'craftory-test-'));
+    events = join(home, 'events');
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(INSTANT);
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    rmSync(home, { recursive: true, force: true });
+  });
+
+  describe('recordEvent', () => {
+    it('Given events with earlier bytes, When a payload is recorded, Then only its stamped line is added', () => {
+      // Arrange
+      const sut = recordEvent;
+      writeFileSync(events, EARLIER_BYTES);
+
+      // Act
+      sut(home, STOP_PAYLOAD);
+
+      // Assert
+      expect(readFileSync(events, 'utf8')).toBe(EARLIER_BYTES + STOP_LINE);
+    });
+
+    it('Given a payload spread over several lines, When it is recorded, Then it is one line', () => {
+      // Arrange
+      const sut = recordEvent;
+
+      // Act
+      sut(home, SPREAD_STOP_PAYLOAD);
+
+      // Assert
+      expect(readFileSync(events, 'utf8')).toBe(STOP_LINE);
+    });
+
+    it.each([
+      { name: 'no home', absentHome: undefined },
+      { name: 'an empty home', absentHome: '' },
+    ])(
+      'Given $name, When stdin that is not JSON is recorded, Then it throws an error naming the home argument',
+      ({ absentHome }) => {
+        // Arrange
+        const sut = recordEvent;
+
+        // Act / Assert
+        expect(() => sut(absentHome, NOT_JSON)).toThrow(
+          new Error(MISSING_HOME),
+        );
+      },
+    );
+
+    it('Given a missing home, When a payload is recorded, Then it throws ENOENT', () => {
+      // Arrange
+      const sut = recordEvent;
+
+      // Act / Assert
+      expect(() => sut(join(home, 'missing'), STOP_PAYLOAD)).toThrow(
+        expect.objectContaining({ code: 'ENOENT' }),
+      );
+    });
+
+    it('Given a payload that is not JSON, When it is recorded, Then it throws and nothing is written', () => {
+      // Arrange
+      const sut = recordEvent;
+
+      // Act / Assert
+      expect(() => sut(home, NOT_JSON)).toThrow(SyntaxError);
+      expect(lstatSync(events, { throwIfNoEntry: false })).toBeUndefined();
+    });
+  });
+
+  describe('readEvents', () => {
+    it.each([
+      { file: 'events-manual.jsonl', count: 25 },
+      { file: 'events-auto.jsonl', count: 23 },
+    ])(
+      'Given every payload of $file recorded in order, When the events are read, Then they hold each payload in order, stamped',
+      ({ file, count }) => {
+        // Arrange
+        const sut = readEvents;
+        const payloads = fixturePayloads(file);
+        for (const payload of payloads)
+          recordEvent(home, JSON.stringify(payload));
+
+        // Act
+        const result = sut(home);
+
+        // Assert
+        expect(result).toHaveLength(count);
+        expect(result).toEqual(
+          payloads.map((payload) => ({ at: INSTANT, payload })),
+        );
+      },
+    );
+
+    it('Given no recorded event, When the events are read, Then it throws ENOENT', () => {
+      // Arrange
+      const sut = readEvents;
+
+      // Act / Assert
+      expect(() => sut(home)).toThrow(
+        expect.objectContaining({ code: 'ENOENT' }),
+      );
+    });
+  });
+});
