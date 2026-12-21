@@ -87,12 +87,12 @@
   - Delivers: the event recorder, a hook that writes each hook event in the craftory home. The settings craftory passes inline to a session: the state directory and the recorder, on top of the settings the session loads by itself.
   - Evidence: tests replay the payloads PB2 captured and find each one in the recorded events; the inline settings hold craftory's additions only, and none replaces or removes a setting of the owner or of the repository.
   - Not here: the guard in those settings (F-023).
-- [ ] **F-005** Session host: a named background session, its short id and its full id
+- [x] **F-005** Session host: a named background session, its short id and its full id — [design](docs/design/session-host-background-launch.md)
   - covers: SES-1, SES-2
   - size: M
   - deps: F-004
   - engine: craft
-  - Delivers: the SessionHost port and its `claude --bg` adapter: one launch is one fresh background session in the project's main checkout, with the inline settings and a name made of the project, the item or the system purpose, and a sequence number. The stub `claude` that the hermetic tests run against (NF-10).
+  - Delivers: the session host, `launchSession`, one function given the path of `claude` (no port while the tests run the stub): one launch is one fresh background session in the project's main checkout, with the inline settings and a name made of the project, the item or the system purpose, and a sequence number. The stub `claude` that the hermetic tests run against (NF-10).
   - Evidence: tests against the stub: one launch starts one session; its name, its short id and its full id are in the journal. No test reaches the real CLI.
 - [ ] **F-006** craft adapter: launch prompt, state directory through the settings env, run id
   - covers: HND-2, HND-8

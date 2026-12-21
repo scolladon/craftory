@@ -1,0 +1,60 @@
+import { appendFileSync } from 'node:fs';
+
+const [record = '', mode = '', fullId = '', ...args] = process.argv.slice(2);
+const SHORT_ID_LENGTH = 8;
+const shortId = fullId.slice(0, SHORT_ID_LENGTH);
+const INTERACTIVE_DECOY = {
+  cwd: '/elsewhere',
+  kind: 'interactive',
+  name: 'desk',
+  pid: 4242,
+  sessionId: 'feedface-0000-4000-8000-000000000000',
+  startedAt: 0,
+  status: 'idle',
+};
+const BACKGROUND_DECOY = {
+  cwd: '/elsewhere',
+  kind: 'background',
+  startedAt: 0,
+  id: '0badc0de',
+  state: 'done',
+  sessionId: '0badc0de-0000-4000-8000-000000000000',
+};
+
+appendFileSync(record, `${JSON.stringify({ args, cwd: process.cwd() })}\n`);
+
+const listing = (): string =>
+  JSON.stringify([
+    INTERACTIVE_DECOY,
+    BACKGROUND_DECOY,
+    ...(mode === 'unlisted'
+      ? []
+      : [
+          {
+            cwd: process.cwd(),
+            kind: 'background',
+            startedAt: 1,
+            id: shortId,
+            state: 'working',
+            sessionId: fullId,
+          },
+        ]),
+  ]);
+
+const launched = (name: string): string =>
+  [
+    'Starting background service…',
+    `backgrounded · ${shortId} · ${name}`,
+    '  claude agents             list sessions',
+    `  claude attach ${shortId}    open in this terminal`,
+    '',
+  ].join('\n');
+
+if (mode === 'untrusted') {
+  process.stderr.write(
+    `Workspace not trusted. Run \`claude\` in ${process.cwd()} once and accept the trust prompt, then retry.\n`,
+  );
+  process.exit(1);
+}
+if (args[0] === 'agents') process.stdout.write(listing());
+else if (mode !== 'silent') process.stdout.write(launched(args[2] ?? ''));

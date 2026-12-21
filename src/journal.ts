@@ -1,11 +1,18 @@
 import { appendFileSync, readFileSync } from 'node:fs';
 
-export type Transition = {
-  readonly kind: 'launch';
-  readonly prompt: string;
-  readonly flags: readonly string[];
-  readonly approvals: Readonly<Record<string, string>>;
-};
+export type Transition =
+  | {
+      readonly kind: 'launch';
+      readonly prompt: string;
+      readonly flags: readonly string[];
+      readonly approvals: Readonly<Record<string, string>>;
+    }
+  | {
+      readonly kind: 'session';
+      readonly name: string;
+      readonly shortId: string;
+      readonly fullId: string;
+    };
 
 export type JournalEvent = Transition & { readonly at: string };
 
