@@ -49,13 +49,14 @@
   - Delivers: a record of the hook events a `--bg` session fires on the installed CLI, with the payload of each.
   - Evidence: the recorder sees `SessionStart`, `Stop`, `PermissionRequest`, `Notification`, and an event that carries the answer to a question given at the desk. A missing one is named. The record lands by PR.
   - Record: `docs/probes/PB2.md`, on CLI 2.1.353: all five seen, none missing. The payloads are in `docs/probes/PB2/`.
-- [ ] **PB7** Probe: craft's own worktree beside Claude Code's background isolation
+- [x] **PB7** Probe: craft's own worktree beside Claude Code's background isolation
   - covers: SES-1
   - size: M
   - deps: none
   - engine: plain
   - Delivers: the toy repository (a remote, a test command, a small backlog, the craft manifest) and one driven toy run on it.
   - Evidence: the run writes only in craft's worktree. The record lands by PR, with the toy repository's URL.
+  - Record: `docs/probes/PB7.md`, on CLI 2.1.354: partial. Until its PR was merged the run wrote only in craft's worktree; after the merge it fast-forwarded `main` and left two untracked files in the main checkout. The toy repository is <https://github.com/scolladon/craftory-toy>. The payloads are in `docs/probes/PB7/`.
 - [x] **F-001** Status contract and run state directory — [design](docs/design/status-contract-run-state.md)
   - covers: HND-1, HND-8
   - size: S
