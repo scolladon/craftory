@@ -7,7 +7,7 @@
 > hold craftory's additions only, and none replaces or removes a setting of the owner or of
 > the repository. Not here: the guard (F-023), the session host and the stub `claude`
 > (F-005), the craft adapter and `CRAFT_DRIVER_STATE` (F-006), the bin (F-007).
-> Status: draft → self-reviewed ×2 → revised against rulings R-029..R-040 (no open candidate)
+> Status: draft → self-reviewed ×2 → revised against rulings R-029..R-041 (no open candidate)
 
 ## Context
 
@@ -23,12 +23,12 @@
   - `src/registry.ts`: `projects.json` joined inside the home (R-019): the home functions
     take the home and join a fixed name.
   - `src/state-dir.ts`: `createStateDir(parent: string): string` (mkdtemp `run-XXXXXX`).
-- **Binding rules.** D-1 (smallest code that passes the evidence; counter-case R-013 for a
-  field of a persisted format), D-2 (a command returns nothing, a query answers). R-002
+- **Binding rules.** D-1 (smallest code that passes the evidence; counter-cases R-013 for a
+  field of a persisted format and R-041 for a path put in a shell command), D-2 (a command returns nothing, a query answers). R-002
   (flat `src/`), R-003 (plain strings), R-009 (sync fs), R-012 (the writer stamps the time,
   tests pin it with fake timers), R-017 (home functions take the home from their caller, no
   default), R-020 (one journal at `<home>/journal`, transitions only), R-023 (no explicit
-  file mode), R-024 (no `bin` until F-007). R-029..R-040 settle this design (see "Decision
+  file mode), R-024 (no `bin` until F-007). R-029..R-041 settle this design (see "Decision
   candidates"). D-3 (from R-032): a value reaches a process as an argument; the settings
   `env` carries only what another program must read there (counter-case: the state
   directory, R-035). D-4 (from R-031, R-033): a process entry reads its inputs and calls one
@@ -85,17 +85,20 @@
 2. R2. Every payload of both PB2 fixture files, recorded in order, reads back with
    `readEvents(home)` deep-equal and in the same order. This is the first half of the
    evidence.
-3. R3. `recordEvent` given no home (`undefined`, the entry's missing argument) throws an
-   `Error` naming the missing home argument, before anything is written. No code reads a
+3. R3. `recordEvent` given no home (`undefined`, the entry's missing argument) or an empty
+   home (`''`, the entry's empty argument) throws an `Error` naming the missing home
+   argument, before the payload is parsed and before anything is written. No code reads a
    home path from the environment (R-032).
 4. R4. The entry `record-event.ts`, run by the command the settings hold
-   (`<node> <entry> <home>`), with a PB2 payload on stdin and the settings' `env` as its
-   whole environment, exits 0, prints nothing on stdout, and the payload is in the recorded
-   events. Run with no home argument it exits 1 (never 2), prints nothing on stdout, names
-   the missing argument on stderr and writes nothing.
+   (`'<node>' '<entry>' '<home>'`, each word in POSIX single quotes, R-041), with a PB2
+   payload on stdin and the settings' `env` as its whole environment, exits 0, prints
+   nothing on stdout, and the payload is in the recorded events of that home and nowhere
+   else, also when the home holds a space or a single quote. Run with no home argument or
+   with an empty one it exits 1 (never 2), prints nothing on stdout, names the missing
+   argument on stderr and writes nothing.
 5. R5. `sessionSettings(home, stateDir)` answers an object with exactly two keys: `env`,
    holding exactly `CRAFTORY_STATE_DIR` (R-035), and `hooks`, holding the recorder with the
-   home as its argument, one handler per recorded event, and nothing else. This is the
+   home as its single-quoted argument, one handler per recorded event, and nothing else. This is the
    second half of the evidence (see "Additions only").
 6. R6. Filesystem and parse errors are rethrown, never swallowed: a missing home throws
    `ENOENT`; stdin that is not JSON throws.
@@ -133,18 +136,18 @@ real `sh -c` spawn, nothing needs a swap.
 craftory (F-005 later; a test now)
   sessionSettings('<home>', '<state-dir>')
     → { env: { CRAFTORY_STATE_DIR },
-        hooks: { SessionStart: [ { hooks: [ { type: command, command: '<node> <repo>/record-event.ts <home>', timeout: 10 } ] } ], … 11 events } }
+        hooks: { SessionStart: [ { hooks: [ { type: command, command: "'<node>' '<repo>/record-event.ts' '<home>'", timeout: 10 } ] } ], … 11 events } }
   claude --bg --settings '<JSON.stringify of it>'   (F-005)
         │
         ▼  on each registered event
-Claude Code: sh -c '<node> <repo>/record-event.ts <home>'   argv[2] = <home>, stdin = payload JSON
+Claude Code: sh -c "'<node>' '<repo>/record-event.ts' '<home>'"   argv[2] = <home>, stdin = payload JSON
         │
         ▼
 record-event.ts: recordEvent(process.argv[2], readFileSync(0, 'utf8'))
         │
         ▼
 <home>/events  += {"at":"2026-12-21T09:30:00.000Z","payload":{"session_id":"s-1","hook_event_name":"Stop", …}}\n
-   exit 0, stdout empty            (no home argument / missing home / bad JSON → stderr stack, exit 1: non-blocking)
+   exit 0, stdout empty            (no or empty home argument / missing home / bad JSON → stderr stack, exit 1: non-blocking)
 ```
 
 Example. `sessionSettings('/h', '/h/run-a1')` answers:
@@ -153,7 +156,7 @@ Example. `sessionSettings('/h', '/h/run-a1')` answers:
 {
   "env": { "CRAFTORY_STATE_DIR": "/h/run-a1" },
   "hooks": {
-    "SessionStart": [{ "hooks": [{ "type": "command", "command": "<node> <repo>/record-event.ts /h", "timeout": 10 }] }],
+    "SessionStart": [{ "hooks": [{ "type": "command", "command": "'<node>' '<repo>/record-event.ts' '/h'", "timeout": 10 }] }],
     "…": "the same group under each of the 11 events"
   }
 }
@@ -161,7 +164,9 @@ Example. `sessionSettings('/h', '/h/run-a1')` answers:
 
 `<node>` is `process.execPath`; `<repo>` is the directory `record-event.ts` sits in,
 found from `import.meta.dirname`; the home is the last word of the command, so the
-command is built per call. F-005 passes `JSON.stringify` of the object to `--settings`.
+command is built per call. Each word sits in single quotes; a home `/it's h` becomes the
+word `'/it'\''s h'` (close the quote, an escaped quote, reopen). F-005 passes
+`JSON.stringify` of the object to `--settings`.
 
 ### `src/recorder.ts`
 
@@ -183,7 +188,7 @@ export const recordEvent = (
   home: string | undefined,
   payload: string,
 ): void => {
-  if (home === undefined) throw new Error(MISSING_HOME);
+  if (!home) throw new Error(MISSING_HOME);
   const event: RecordedEvent = {
     at: new Date().toISOString(),
     payload: JSON.parse(payload),
@@ -205,16 +210,22 @@ Notes:
   and D-4 keeps the check out of the entry. So the missing-argument check is the first
   line of `recordEvent`, where coverage and Stryker see it. It throws before the payload is
   parsed and before any write; the message names the argument, not a variable (R-032: no
-  code reads a home path from the environment). No default (R-017). An empty home is not
-  `undefined` and is not checked: `sh -c` drops an empty word, so it reaches the entry as
-  a missing argument (see the edge table).
+  code reads a home path from the environment). No default (R-017).
+- The check is `!home`: it refuses `undefined` and `''` in one condition. The quoting of
+  R-041 makes an empty home reach the entry as an empty argument (`sh -c` no longer drops
+  the word); unchecked, `join('', 'events')` is `events`, a silent write in the hook's cwd,
+  the repository. An empty argument is a missing home, so the message stays. Refused
+  shapes: `home === undefined || home === ''` (the same check, two conditions, more
+  mutants); `isAbsolute(home)` (also refuses a relative home, a case D-1 leaves out);
+  refusing `''` in `sessionSettings` (the entry gets the argument from the command, not
+  from the builder, and the check would move away from the write it guards).
 - `recordEvent` and `readEvents` join a fixed name inside the home, as `registry.ts` does
   (R-038). `readEvents` keeps `home: string`: its callers (tests now, SES-3 later) hold
   one.
 - Smallest shape: one export the entry calls (D-4 "one function"), no third export. The
   rejected shapes: a `homeFrom(argv)` query beside `recordEvent` (two calls in the entry
   and one more export); `process.argv[2] ?? ''` in the entry (a branch where coverage
-  cannot see it, and an empty home writes `events` in the hook's cwd).
+  cannot see it).
 - `recordEvent` parses and re-serialises the payload. That guarantees one line per event
   whatever whitespace the stdin carries, and makes `payload` an object a reader gets back
   deep-equal (pinned over all 48 fixture payloads).
@@ -256,6 +267,9 @@ const RECORDED_EVENTS = [
   'PermissionRequest', 'Notification', 'PostToolUse', 'PostToolBatch',
   'Stop', 'SubagentStop', 'SessionEnd',
 ];
+const QUOTE = "'";
+const ESCAPED_QUOTE = `${QUOTE}\\${QUOTE}${QUOTE}`;
+const WORD_SEPARATOR = ' ';
 
 type CommandHook = {
   readonly type: 'command';
@@ -268,11 +282,16 @@ export type SessionSettings = {
   readonly hooks: Readonly<Record<string, readonly HookGroup[]>>;
 };
 
+const shellWord = (word: string): string =>
+  `${QUOTE}${word.replaceAll(QUOTE, ESCAPED_QUOTE)}${QUOTE}`;
+
 const recorderGroup = (home: string): HookGroup => ({
   hooks: [
     {
       type: 'command',
-      command: `${process.execPath} ${RECORDER_ENTRY} ${home}`,
+      command: [process.execPath, RECORDER_ENTRY, home]
+        .map(shellWord)
+        .join(WORD_SEPARATOR),
       timeout: RECORDER_TIMEOUT_SECONDS,
     },
   ],
@@ -301,7 +320,14 @@ Notes:
   is read-only and serialised, never mutated.
 - The home goes as the third word of the shell-form command (R-032, D-3), not through
   `env`: no code reads a home path from the environment. The exec form (`args`) is refused
-  (R-032): not pinned on 2.1.353. The home is not quoted; see the edge table.
+  (R-032): not pinned on 2.1.353.
+- Each of the three words is quoted by the private `shellWord` (R-041, D-1's second
+  counter-case): the word goes inside single quotes, where POSIX `sh` interprets nothing,
+  and each single quote inside it becomes `'\''` (close, an escaped quote, reopen). The
+  command is the three quoted words joined by one space. `ESCAPED_QUOTE` is the four
+  characters `'\''`. `replaceAll` is in the `es2024` target. Refused (R-041): leaving the
+  words unquoted until a home with a space is used; refusing a home that holds whitespace
+  or a shell metacharacter. The quoting is POSIX `sh` only; see "Out of scope".
 - The shape is PB2's, pinned on 2.1.353: shell form, `type` + `command` + `timeout: 10`,
   no `matcher` (match all). The 11 events are the ones PB2 saw fire; each has a fixture
   payload. `WorktreeCreate` and `WorktreeRemove` are never registered: a hook there
@@ -347,15 +373,16 @@ the state directory alone (R-035), which nothing reads in this item.
 | first event, `events` absent | in | created by `appendFileSync` | R1 |
 | home directory missing | in, as no swallow | `ENOENT`, exit 1, Claude Code goes on | the session host opens the home first |
 | no home argument | in | throws `Error: the craftory home argument is missing`, exit 1, stdout empty, nothing written (pinned) | R3, R4 |
-| home given as `''` | in, by the same check | `sh -c` drops the empty word, so it is the no-home case (pinned) | R3 |
+| home given as `''` | in, by the same check | the quoted `''` reaches the entry as an empty argument; `!home` throws the same error, exit 1, nothing written in the cwd (pinned) | R3; quoting keeps the empty word (R-041) |
 | stdin not JSON | in, as no swallow | `JSON.parse` throws, exit 1, nothing written (pinned) | R6 |
 | stdin JSON but not an object | out | recorded as given | Claude Code always sends an object; not observed |
 | relative home | out | `events` lands under the hook's cwd, the repository | `sessionSettings` is given the home `openHome` opened; not observed (D-1) |
-| a space or a shell metacharacter in the home path | out | `sh -c` splits or interprets the command: the entry gets the first word as the home; the hook fails with `ENOENT` (exit 1, non-blocking), or writes `events` there when that shorter path is an existing directory (both pinned for a space) | same limit as the Node path and the entry path; accepted with R-032; no quoting code (D-1) |
+| a space, a single quote or a shell metacharacter in the home path | in | the home is one quoted word: the entry gets it whole, `events` lands in that home and nowhere else, exit 0 (pinned for a space with and without the shorter path present, a single quote, and `;`, `$` and a backquote) | R-041 |
 | several hooks or sessions appending at once | in | whole lines, any order (pinned on macOS, up to 1 MiB lines) | parallel hooks, several projects |
 | hook after `EnterWorktree` (cwd moves) | in | unchanged: the home is absolute | PB2 fact 6 |
 | `SessionEnd` 1.5 s budget | in | one call ≈ 50 ms through `sh -c` (pinned) | hooks.md |
-| a space in the Node path or the install path | out | `sh -c` splits the command, the hook fails | dev, CI and Stryker sandbox paths have none (D-1); the home path shares this limit (row above) |
+| a space or a shell metacharacter in the Node path or the install path | in | both are quoted words like the home; exit 0, `events` in the home (pinned for a space in both at once) | R-041 |
+| a non-POSIX hook shell (PowerShell, Windows) | out | not quoted for it | hooks.md runs `sh -c` on macOS and Linux; not observed (D-1) |
 | craftory installed under `node_modules` | out | type stripping refuses the entry (F-003 pinned) | F-007 picks the install |
 | events file growth, rotation, a reader per session | out | grows forever; readers filter on `session_id` | SES-3's need, not observed |
 | the 18 registered-never-fired events, and the 4 unpinned ones | out | not registered | no fixture, not observed (R-034) |
@@ -370,32 +397,43 @@ Pinned on 2026-12-21 (UTC), macOS, Node v22.22.3, in a throwaway copy of the rep
 Spike: the sketches above plus tests in the shape of the test strategy. The first draft's
 spike pinned the rows marked "first draft"; the rows marked "revised" were re-run on
 2026-12-21 (UTC) on the sketches as revised against R-032 (home as an argument, `env`
-holding the state directory alone).
+holding the state directory alone). The rows marked "R-041" were re-run on 2026-12-21
+(UTC) on the sketches as revised against R-041 (quoted words, the `!home` check, the
+tests of the test strategy), in a fresh `mktemp -d` copy.
 
 | Probe | Result | Run |
 |---|---|---|
 | `npx tsc --noEmit` with a type error added to root `record-event.ts` | reports `record-event.ts(8,7): error TS2322` (the root file is type-checked) | first draft |
 | `npx biome check record-event.ts` with an unused variable | reports `lint/correctness/noUnusedVariables` (the root file is linted) | first draft |
-| `npm test` equivalent (tsc, biome, vitest with coverage) | green, 96 tests, 100 % lines, branches and functions over 8 files; `record-event.ts` absent from the report | revised |
-| `import.meta.dirname` in `src/session-settings.ts` under vitest | the spawned command found `record-event.ts` | revised |
-| `npx stryker run --mutate src/recorder.ts` | 100 % (19 killed, 0 survived), the missing-home check included | revised |
-| `npx stryker run --mutate src/session-settings.ts` | 100 % (27 killed, 0 survived), event names, timeout and the home word of the command included | revised |
+| `npm test` equivalent (tsc, biome, vitest with coverage) | green, 102 tests, 100 % statements, lines, branches and functions over 8 files; `record-event.ts` absent from the report | R-041 |
+| `import.meta.dirname` in `src/session-settings.ts` under vitest | the spawned command found `record-event.ts` | R-041 |
+| `npx stryker run --mutate src/recorder.ts` | 100 % (19 killed, 0 survived), the `!home` check included (the empty-home row kills the `home === undefined` shape) | R-041 |
+| `npx stryker run --mutate src/session-settings.ts` | 100 % (32 killed, 0 survived), event names, timeout, `QUOTE`, `ESCAPED_QUOTE`, `WORD_SEPARATOR` and the home word included | R-041 |
 | fixture read with `join(import.meta.dirname, '..', 'docs', 'probes', 'PB2', file)` under vitest and in Stryker's sandbox | read | first draft |
 | replay of all 48 payloads through `recordEvent` then `readEvents` | deep-equal, in order | first draft |
 
-Entry process, revised (`sh -c '<node> record-event.ts <home>'`, env
-`{ CRAFTORY_STATE_DIR }` only, cwd a throwaway dir):
+Entry process (`sh -c` on the command `sessionSettings` builds, env
+`{ CRAFTORY_STATE_DIR }` only, cwd an empty throwaway dir `<cwd>`; `<tmp>` a fresh
+`mkdtemp`):
 
-| Case | Exit | stdout | stderr | Written |
-|---|---|---|---|---|
-| a JSON object on stdin, a home argument | 0 | empty | empty | one line in `<home>/events` |
-| no home argument | 1 | empty | stack, `Error: the craftory home argument is missing` | nothing (cwd stays empty) |
-| a home argument of `''` (`sh -c` drops the word) | 1 | empty | stack, `Error: the craftory home argument is missing` | nothing |
-| stdin `not json`, a home argument | 1 | empty | stack, `SyntaxError: … is not valid JSON` | nothing |
-| a home argument naming a missing dir | 1 | empty | `Error: ENOENT … open '<dir>/missing/events'` | nothing |
-| a home argument `<tmp>/my home` (space), `<tmp>/my` absent | 1 | empty | `Error: ENOENT … open '<tmp>/my/events'` | nothing |
-| the same, `<tmp>/my` present | 0 | empty | empty | `<tmp>/my/events`, not the home |
-| wall time, 20 calls through `spawnSync('sh', ['-c', …])` | — | — | — | ≈ 50 ms per call |
+| Case | Exit | stdout | stderr | Written | Run |
+|---|---|---|---|---|---|
+| a JSON object on stdin, a home argument | 0 | empty | empty | one line in `<home>/events` | R-041 |
+| no home argument (`'<node>' '<entry>'`) | 1 | empty | stack, `Error: the craftory home argument is missing` | nothing (`<cwd>` stays empty) | R-041 |
+| an empty home argument (`'<node>' '<entry>' ''`) | 1 | empty | stack, `Error: the craftory home argument is missing` | nothing (`<cwd>` stays empty) | R-041 |
+| a home `<tmp>/my home` (space), `<tmp>/my` absent | 0 | empty | empty | `<tmp>/my home/events` only | R-041 |
+| the same, `<tmp>/my` present | 0 | empty | empty | `<tmp>/my home/events` only; `<tmp>/my` stays empty | R-041 |
+| a home `<tmp>/it's home` (single quote; word `'<tmp>/it'\''s home'`) | 0 | empty | empty | `<tmp>/it's home/events` only | R-041 |
+| a home `` <tmp>/a;$HOME`x` `` (`;`, `$`, a backquote) | 0 | empty | empty | `` <tmp>/a;$HOME`x`/events `` only; nothing run, nothing expanded | R-041 |
+| the Node binary copied to `<tmp>/inst dir/node bin/node`, the repo copied to `<tmp>/inst dir/repo copy`, run from there | 0 | empty | empty | one line in `<home>/events`; the command's first two words hold the spaces | R-041 |
+| stdin `not json`, a home argument | 1 | empty | stack, `SyntaxError: … is not valid JSON` | nothing | revised |
+| a home argument naming a missing dir | 1 | empty | `Error: ENOENT … open '<dir>/missing/events'` | nothing | revised |
+| wall time, 20 calls through `spawnSync('sh', ['-c', …])` | — | — | — | ≈ 50 ms per call | revised |
+
+Before R-041 the unquoted command split a home with a space: with `<tmp>/my` absent the
+hook failed with `ENOENT`, with it present the hook exited 0 and wrote `<tmp>/my/events`,
+outside the home (pinned in the revision against R-032; this file's history holds the
+rows).
 
 `appendFileSync` with concurrent appenders (first draft; `recordEvent`'s write is
 unchanged): 16 Node processes appending to one file at once, each line a JSON object:
@@ -406,15 +444,16 @@ unchanged): 16 Node processes appending to one file at once, each line a JSON ob
 | 64 KiB | 1 600 | 0 |
 | 1 MiB | 160 | 0 |
 
-Not pinned: Linux (CI runs the tests, not the concurrency probe); a live session; how
-Claude Code merges `env` across scopes (documented only).
+Not pinned: Linux (CI runs the tests, not the concurrency probe or the entry matrix); a
+live session; how Claude Code merges `env` across scopes (documented only); a non-POSIX
+hook shell.
 
 ### Suggested parts
 
 | Part | Files | Context block |
 |---|---|---|
-| 1 | `src/recorder.ts`, `test/recorder.test.ts` | new exports `type HookPayload`, `type RecordedEvent`, `recordEvent(home: string \| undefined, payload: string): void` (throws `the craftory home argument is missing` on `undefined`, first line), `readEvents(home: string): readonly RecordedEvent[]`; the message constant stays unexported; copy the shape of `src/journal.ts` (`appendEvent`, `readJournal`, `LINE_END`) and of `test/journal.test.ts` (fake timers, `EARLIER_BYTES`, ENOENT tests); fixtures `docs/probes/PB2/events-manual.jsonl` and `events-auto.jsonl` read with `join(import.meta.dirname, '..', 'docs', 'probes', 'PB2', file)` |
-| 2 | `record-event.ts` (root), `src/session-settings.ts`, `test/session-settings.test.ts` | new exports `STATE_DIR_VARIABLE`, `type SessionSettings`, `sessionSettings(home: string, stateDir: string): SessionSettings`, built through a private `recorderGroup(home)`; `record-event.ts` is the one-statement entry above (`HOME_ARGUMENT = 2`, `STDIN = 0`, `recordEvent(process.argv[HOME_ARGUMENT], readFileSync(STDIN, 'utf8'))`); spawn with `spawnSync('sh', ['-c', command], { input, env: { ...settings.env }, encoding: 'utf8' })` from `node:child_process`; the no-home command is `` `${process.execPath} ${join(import.meta.dirname, '..', 'record-event.ts')}` `` run with `cwd: home`; assert with `readEvents` (part 1) and `readdirSync(home)` |
+| 1 | `src/recorder.ts`, `test/recorder.test.ts` | new exports `type HookPayload`, `type RecordedEvent`, `recordEvent(home: string \| undefined, payload: string): void` (throws `the craftory home argument is missing` on `undefined` or `''`: `if (!home)`, first line), `readEvents(home: string): readonly RecordedEvent[]`; the message constant stays unexported; copy the shape of `src/journal.ts` (`appendEvent`, `readJournal`, `LINE_END`) and of `test/journal.test.ts` (fake timers, `EARLIER_BYTES`, ENOENT tests); fixtures `docs/probes/PB2/events-manual.jsonl` and `events-auto.jsonl` read with `join(import.meta.dirname, '..', 'docs', 'probes', 'PB2', file)` |
+| 2 | `record-event.ts` (root), `src/session-settings.ts`, `test/session-settings.test.ts` | new exports `STATE_DIR_VARIABLE`, `type SessionSettings`, `sessionSettings(home: string, stateDir: string): SessionSettings`, built through a private `recorderGroup(home)` that maps `[process.execPath, RECORDER_ENTRY, home]` through a private `shellWord(word)` and joins with `WORD_SEPARATOR` (constants `QUOTE`, `ESCAPED_QUOTE`, `WORD_SEPARATOR`, unexported); `record-event.ts` is the one-statement entry above (`HOME_ARGUMENT = 2`, `STDIN = 0`, `recordEvent(process.argv[HOME_ARGUMENT], readFileSync(STDIN, 'utf8'))`); spawn with `spawnSync('sh', ['-c', command], { input, env: { ...settings.env }, encoding: 'utf8' })` from `node:child_process`; the no-home and empty-home commands are `` `'${process.execPath}' '${ENTRY}'` `` and the same plus `` ` ''` ``, run with `cwd: root`; assert with `readEvents` (part 1) and `readdirSync` |
 
 Each part's gate: `npm test`, then `npx stryker run --mutate src/recorder.ts` (part 1) or
 `npx stryker run --mutate src/session-settings.ts` (part 2). If the dry run dies with
@@ -425,7 +464,7 @@ as `settings.hooks.SessionStart?.[0]?.hooks[0]?.command ?? ''`.
 
 ## Decision candidates
 
-None open. All twelve are settled by R-029..R-040; eleven follow the recommendation, one
+None open. All thirteen are settled by R-029..R-041; twelve follow the recommendation, one
 (candidate 4) went against it. The earlier alternatives and their reasons are in this
 file's history.
 
@@ -443,10 +482,13 @@ file's history.
 | 10 | What `recordEvent` and `readEvents` take | the home, joining `events` inside | the events file path plus an `eventsFile(home)` query | R-038 |
 | 11 | A reader in `src/` | `readEvents(home)`, lines typed with no runtime check | no reader | R-039 |
 | 12 | What `sessionSettings` answers | the object; F-005 serialises it | the JSON string | R-040 |
+| 13 | Quoting the words of the hook command | the Node path, the entry path and the home each in POSIX single quotes, a quote inside closed, escaped and reopened | leaving the words unquoted until a home with a space is used; refusing a home that holds whitespace or a shell metacharacter | R-041 |
 
-Shape inside those rulings (R-032 with D-4): the missing-home check sits in `recordEvent`,
+Shapes inside those rulings. R-032 with D-4: the missing-home check sits in `recordEvent`,
 which takes `home: string | undefined`, so the entry stays one branch-free statement (see
-`src/recorder.ts`, notes).
+`src/recorder.ts`, notes). R-041 with R3: quoting keeps an empty home as an empty
+argument, so the check is `!home` and refuses `''` with `undefined`; a relative non-empty
+home stays out (D-1).
 
 Settled before this design, never candidates: flat `src/` (R-002); plain strings (R-003);
 sync `node:fs` (R-009); writer-stamped time (R-012, applied by analogy); no file mode
@@ -470,9 +512,14 @@ literal mutants die.
     line is added" (exact bytes: `EARLIER_BYTES + STOP_LINE`, as `test/journal.test.ts`).
   - "Given a payload spread over several lines, When it is recorded, Then it is one line"
     (`'{\n  "session_id": "s-1",\n  "hook_event_name": "Stop"\n}'` gives `STOP_LINE`).
-  - "Given no home, When a payload is recorded, Then it throws an error naming the home
-    argument": `sut(undefined, STOP_PAYLOAD)` throws
-    `new Error('the craftory home argument is missing')`. This is R3.
+  - `it.each` table `ABSENT_HOMES`: `{ name: 'no home', home: undefined }`,
+    `{ name: 'an empty home', home: '' }`: "Given $name, When stdin that is not JSON is
+    recorded, Then it throws an error naming the home argument": `sut(home, 'not json')`
+    throws `new Error('the craftory home argument is missing')`. This is R3. The stdin is
+    not JSON on purpose: a regressed check then throws `SyntaxError` (the test fails)
+    instead of writing `events` in the test runner's cwd, and the order "check before
+    parse" is proved. `process.chdir` is not an option: Stryker runs vitest in worker
+    threads.
   - "Given a missing home, When a payload is recorded, Then it throws ENOENT".
   - "Given a payload that is not JSON, When it is recorded, Then it throws and nothing is
     written" (`lstatSync(events, { throwIfNoEntry: false })` is `undefined`).
@@ -492,9 +539,15 @@ literal mutants die.
   - "Given a home and a state directory, When the settings are built, Then they register
     the recorder with the home on each recorded event": `toEqual({ env: {
     CRAFTORY_STATE_DIR: '/h/run-a1' }, hooks: Object.fromEntries(EVENTS.map((event) =>
-    [event, [{ hooks: [{ type: 'command', command: expect.stringMatching(/ \S*record-event\.ts \/h$/),
-    timeout: 10 }] }]])) })`, with `EVENTS` the test's own list of the 11 names. Kills the
-    event-name, timeout, variable-name and home-word mutants.
+    [event, [{ hooks: [{ type: 'command', command: `'${process.execPath}' '${ENTRY}' '/h'`,
+    timeout: 10 }] }]])) })`, with `EVENTS` the test's own list of the 11 names and `ENTRY`
+    the test's own `join(import.meta.dirname, '..', 'record-event.ts')`. Kills the
+    event-name, timeout, variable-name, quote and separator mutants.
+  - `it.each` table `HOME_WORDS`: `{ name: 'a plain home', home: '/h', word: "'/h'" }`,
+    `{ name: 'a home with a single quote', home: "/it's h", word: "'/it'\\''s h'" }`:
+    "Given $name, When the settings are built, Then the command holds each word in single
+    quotes": `sut.hooks.Stop?.[0]?.hooks[0]?.command` is
+    `` `'${process.execPath}' '${ENTRY}' ${word}` ``. Kills the `ESCAPED_QUOTE` mutants.
   - "Given a home and a state directory, When the settings are built, Then they hold
     craftory's additions only": three assertions on the value: `Object.keys(sut)` equals
     `['env', 'hooks']`; every `Object.keys(sut.env)` starts with `CRAFTORY_`; every handler
@@ -502,23 +555,34 @@ literal mutants die.
     evidence (R-036); the merge itself is the stated limit of R-037.
   - "Given the settings, When the worktree events are looked up, Then neither is
     registered": `sut.hooks` has no `WorktreeCreate` and no `WorktreeRemove` key.
-- `describe('the recorder command')` (spawned; `home = mkdtempSync(…)`, the command taken
-  from `sessionSettings(home, join(home, 'run-a1')).hooks.SessionStart[0].hooks[0].command`)
+- `describe('the recorder command')` (spawned; `root = mkdtempSync(…)` in `beforeEach`,
+  every spawn with `cwd: root`; the command taken from
+  `sessionSettings(home, join(home, 'run-a1')).hooks.SessionStart[0].hooks[0].command`)
   - `it.each` table `CONTEXT_EVENTS`: manual line 4 (`SessionStart`) and manual line 5
     (`UserPromptSubmit`), the events whose stdout enters the model's context: "Given the
     $name payload on stdin, When the recorder command runs, Then it exits 0, prints
     nothing and the payload is recorded". `spawnSync('sh', ['-c', command], { input:
     JSON.stringify(payload), env: { ...settings.env }, encoding: 'utf8' })`; assert
-    `toMatchObject({ status: 0, stdout: '' })` and `readEvents(home).map(({ payload }) =>
-    payload)` equals `[payload]`. Proves R4, the `command` string, `process.execPath`,
-    `import.meta.dirname` and the entry together.
-  - "Given a command with no home argument, When it runs, Then it exits 1, names the
-    missing argument and writes nothing": the command is `` `${process.execPath}
-    ${join(import.meta.dirname, '..', 'record-event.ts')}` ``, spawned with
-    `env: { CRAFTORY_STATE_DIR: join(home, 'run-a1') }` and `cwd: home`; assert
+    `toMatchObject({ status: 0, stdout: '' })` and `readEvents(root).map(({ payload }) =>
+    payload)` equals `[payload]` (the home is `root`). Proves R4, the `command` string,
+    `process.execPath`, `import.meta.dirname` and the entry together.
+  - `it.each` table `ODD_HOMES`: `{ name: 'a space', dir: 'my home' }`,
+    `{ name: 'a single quote', dir: "my'home" }`: "Given a home holding $name, When the
+    recorder command runs, Then the payload lands in that home and nowhere else". Arrange:
+    `home = join(root, dir)` and a decoy `join(root, 'my')`, both made with `mkdirSync`;
+    the payload is manual line 4. Assert: `toMatchObject({ status: 0, stdout: '' })`,
+    `readEvents(home)` payloads equal `[payload]`, `readdirSync(root)` sorted equals
+    `['my', dir]` sorted, and `readdirSync(join(root, 'my'))` is `[]`. The decoy is the
+    shorter path an unquoted space would write to (pinned before R-041).
+  - `it.each` table `ABSENT_HOME_WORDS`: `{ name: 'no home argument', suffix: '' }`,
+    `{ name: 'an empty home argument', suffix: " ''" }`: "Given a command with $name, When
+    it runs, Then it exits 1, names the missing argument and writes nothing": the command
+    is `` `'${process.execPath}' '${ENTRY}'${suffix}` ``, spawned with
+    `env: { CRAFTORY_STATE_DIR: join(root, 'run-a1') }`; assert
     `toMatchObject({ status: 1, stdout: '' })` (`1`, not `2`), `stderr` contains
-    `Error: the craftory home argument is missing`, and `readdirSync(home)` is `[]`. The
-    `cwd` makes "nothing written" checkable: a relative write would land there.
+    `Error: the craftory home argument is missing`, and `readdirSync(root)` is `[]`. The
+    `cwd` makes "nothing written" checkable: a relative write, `events` from an empty home
+    included, would land there.
 
 What coverage and Stryker see: the child runs `record-event.ts` and its own copy of
 `src/recorder.ts`. Coverage counts neither for the child; `record-event.ts` is outside
@@ -526,8 +590,9 @@ What coverage and Stryker see: the child runs `record-event.ts` and its own copy
 worker, not the child, so the spawn tests kill no `recorder.ts` mutant; the in-process
 tests above do (pinned 100 %, the missing-home check included). For
 `session-settings.ts` the spawn tests do kill mutants: a wrong entry path, Node path or
-home word fails the spawn. Each spawn costs ≈ 50 ms (pinned); three spawns keep the file
-well under a second.
+home word fails the spawn. Each spawn costs ≈ 50 ms (pinned); six spawns (two context
+events, two odd homes, two absent homes) keep the file well under a second (the whole
+suite ran in 572 ms, pinned).
 
 No property test: the round trip is `JSON.parse` / `JSON.stringify`, the platform's, and
 the 48 real payloads cover the input space PB2 observed.
@@ -544,6 +609,7 @@ the 48 real payloads cover the input space PB2 observed.
   SES-7's preflight.
 - The 18 never-fired and 4 unpinned events: no payload observed (R-034).
 - Rotation or size limits on `events`: not observed.
-- Shell quoting of the command (the Node path, the entry path, the home), a relative home:
-  not observed (D-1); the limit is accepted with R-032.
+- A non-POSIX hook shell (PowerShell, Windows): the quoting is POSIX `sh` only; not
+  observed (D-1).
+- A relative home: not observed (D-1).
 - Widening the additions-only name rule for `CRAFT_DRIVER_STATE`: F-006.
