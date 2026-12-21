@@ -14,3 +14,9 @@ Principles distilled from the owner's rulings. The decisions phase cites an entr
 - **Rule:** Split it. The command returns void; a query returns the value. Both stay in the concept's file.
 - **Evidence:** R-025
 - **Counter-cases:** R-007 — a command that makes a thing returns its handle (createStateDir returns the path mkdtemp chose), since the caller cannot learn it otherwise
+
+## D-3 — A value reaches a process as an argument, not through the environment
+- **Trigger:** A design, a plan or a review proposes that craftory's code read a path or a setting from an environment variable.
+- **Rule:** The caller passes it as an argument. The settings env carries only a value another program must read there.
+- **Evidence:** R-032
+- **Counter-cases:** R-035 — the run's state directory goes through the settings env, since the engine and the session's commands can read it nowhere else
