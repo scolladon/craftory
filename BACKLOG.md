@@ -71,7 +71,7 @@
   - engine: craft
   - Delivers: an append-only journal, one event per transition, in UTC, and a reader that rebuilds craftory's state from it.
   - Evidence: unit tests: an event is only ever appended; the state rebuilt from a journal equals the state that wrote it; a launch event holds its prompt, its flags and its approvals.
-- [ ] **F-003** craftory home, project registry and `init`
+- [x] **F-003** craftory home, project registry and `init` — [design](docs/design/home-project-registry-init.md)
   - covers: PRJ-1, PRJ-2, PRJ-3
   - size: M
   - deps: F-002
