@@ -138,10 +138,13 @@ const lookAtMerge = async (
 };
 
 const mergeDecided = async (run: Start): Promise<void> => {
-  const merge = awaitedIn(run); // awaitedMerge on the journal as it is now
+  let merge = awaitedIn(run); // awaitedMerge on the journal as it is now
   if (merge === undefined) return;
   console.log(`${merge.item} waits for the merge of ${merge.url}`);
-  while (awaitedIn(run)?.url === merge.url) await lookAtMerge(run, merge);
+  while (merge !== undefined) {
+    await lookAtMerge(run, merge);
+    merge = awaitedIn(run);
+  }
 };
 ```
 
