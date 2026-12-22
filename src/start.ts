@@ -26,7 +26,9 @@ const nextPoll = (): Promise<void> =>
 
 const openRun = (home: string): OpenRun | undefined => {
   const events = readJournalSoFar(journalPath(home));
-  const last = events.at(-1);
+  const last = events.findLast(
+    (event) => event.kind === 'session' || event.kind === 'status',
+  );
   const launch = events.findLast((event) => event.kind === 'launch');
   if (last?.kind !== 'session' || launch === undefined) return undefined;
   return { ...last, stateDir: launch.stateDir };
