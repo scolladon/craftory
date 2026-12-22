@@ -1,7 +1,6 @@
 import { execFileSync } from 'node:child_process';
-import { lstatSync } from 'node:fs';
 import { journalPath } from './home.ts';
-import { appendEvent, readJournal } from './journal.ts';
+import { appendEvent, readJournalSoFar } from './journal.ts';
 import type { Project } from './registry.ts';
 import type { SessionSettings } from './session-settings.ts';
 
@@ -21,14 +20,9 @@ const NAME_SEPARATOR = '-';
 const BACKGROUNDED = /backgrounded · (\S+)/;
 const LISTING = ['agents', '--json', '--all'];
 
-const nextSequence = (journal: string): number => {
-  if (lstatSync(journal, { throwIfNoEntry: false }) === undefined)
-    return FIRST_SEQUENCE;
-  return (
-    readJournal(journal).filter(({ kind }) => kind === 'session').length +
-    FIRST_SEQUENCE
-  );
-};
+const nextSequence = (journal: string): number =>
+  readJournalSoFar(journal).filter(({ kind }) => kind === 'session').length +
+  FIRST_SEQUENCE;
 
 const runClaude = (launch: Launch, args: readonly string[]): string =>
   execFileSync(launch.claude, args, {

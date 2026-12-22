@@ -40,6 +40,7 @@ export const launchCraft = (launch: CraftLaunch): void => {
     prompt,
     flags,
     approvals: project.policy,
+    stateDir,
   });
   launchSession({
     claude,

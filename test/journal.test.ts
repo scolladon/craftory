@@ -2,7 +2,12 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { appendEvent, readJournal, type Transition } from '../src/journal.ts';
+import {
+  appendEvent,
+  readJournal,
+  readJournalSoFar,
+  type Transition,
+} from '../src/journal.ts';
 
 const FIRST_INSTANT = '2026-12-21T09:30:00.000Z';
 const CRAFT_LAUNCH: Transition = {
@@ -10,6 +15,7 @@ const CRAFT_LAUNCH: Transition = {
   prompt: '/craft:run --policy push=always --policy integrate=never F-013',
   flags: ['--policy', 'push=always', '--policy', 'integrate=never'],
   approvals: { push: 'always', integrate: 'never' },
+  stateDir: '/runs/run-a1B2c3',
 };
 const SECOND_INSTANT = '2026-12-21T09:31:05.250Z';
 const PLAIN_LAUNCH: Transition = {
@@ -17,10 +23,11 @@ const PLAIN_LAUNCH: Transition = {
   prompt: 'Brief: é 😀\n\nProtocol:\n\treport when done\u2028',
   flags: [],
   approvals: {},
+  stateDir: '/runs/run-d4E5f6',
 };
 const EARLIER_BYTES = 'earlier bytes\n';
 const CRAFT_LAUNCH_LINE =
-  '{"kind":"launch","prompt":"/craft:run --policy push=always --policy integrate=never F-013","flags":["--policy","push=always","--policy","integrate=never"],"approvals":{"push":"always","integrate":"never"},"at":"2026-12-21T09:30:00.000Z"}\n';
+  '{"kind":"launch","prompt":"/craft:run --policy push=always --policy integrate=never F-013","flags":["--policy","push=always","--policy","integrate=never"],"approvals":{"push":"always","integrate":"never"},"stateDir":"/runs/run-a1B2c3","at":"2026-12-21T09:30:00.000Z"}\n';
 
 describe('journal', () => {
   let dir: string;
@@ -111,6 +118,32 @@ describe('journal', () => {
       expect(() => sut(journal)).toThrow(
         expect.objectContaining({ code: 'ENOENT' }),
       );
+    });
+  });
+
+  describe('readJournalSoFar', () => {
+    it('Given a missing journal, When it is read so far, Then it holds no event', () => {
+      // Arrange
+      const sut = readJournalSoFar;
+
+      // Act
+      const result = sut(journal);
+
+      // Assert
+      expect(result).toEqual([]);
+    });
+
+    it('Given a journal with a launch, When it is read so far, Then it holds that launch', () => {
+      // Arrange
+      const sut = readJournalSoFar;
+      vi.setSystemTime(FIRST_INSTANT);
+      appendEvent(journal, CRAFT_LAUNCH);
+
+      // Act
+      const result = sut(journal);
+
+      // Assert
+      expect(result).toEqual([{ ...CRAFT_LAUNCH, at: FIRST_INSTANT }]);
     });
   });
 });

@@ -142,6 +142,7 @@ describe('craft', () => {
             prompt,
             flags,
             approvals: settled.policy,
+            stateDir: launch.stateDir,
             at: INSTANT,
           },
           {

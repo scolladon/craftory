@@ -1,4 +1,5 @@
-import { appendFileSync, readFileSync } from 'node:fs';
+import { appendFileSync, lstatSync, readFileSync } from 'node:fs';
+import type { Status } from './status.ts';
 
 export type Transition =
   | {
@@ -6,6 +7,7 @@ export type Transition =
       readonly prompt: string;
       readonly flags: readonly string[];
       readonly approvals: Readonly<Record<string, string>>;
+      readonly stateDir: string;
     }
   | {
       readonly kind: 'session';
@@ -13,7 +15,8 @@ export type Transition =
       readonly shortId: string;
       readonly fullId: string;
     }
-  | { readonly kind: 'run'; readonly runId: string };
+  | { readonly kind: 'run'; readonly runId: string }
+  | { readonly kind: 'status'; readonly status: Status };
 
 export type JournalEvent = Transition & { readonly at: string };
 
@@ -29,3 +32,8 @@ export const readJournal = (journal: string): readonly JournalEvent[] =>
     .split(LINE_END)
     .filter((line) => line !== '')
     .map((line): JournalEvent => JSON.parse(line));
+
+export const readJournalSoFar = (journal: string): readonly JournalEvent[] => {
+  if (lstatSync(journal, { throwIfNoEntry: false }) === undefined) return [];
+  return readJournal(journal);
+};
