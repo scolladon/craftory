@@ -134,13 +134,14 @@
   - Delivers: a record of what a stop, then a resume by full id with a message, does on the installed CLI, and of what a supervisor restart does.
   - Evidence: the resume keeps the session id; after that resume and after a supervisor restart a deny hook still denies, events are still recorded and the state directory is still active. A point that fails is named. The record lands by PR.
   - Record: `docs/probes/PB3.md`, on CLI 2.1.356: pass, on one condition. The resume must wait until the session's process has exited; sent earlier, it starts a copy with no guard, no recorder and no state directory. The evidence is in `docs/probes/PB3/`.
-- [ ] **PB12** Probe: a retry of a blocked item
+- [x] **PB12** Probe: a retry of a blocked item
   - covers: HND-7
   - size: M
   - deps: PB3, PB7
   - engine: plain
   - Delivers: a record of the two retries of a blocked toy craft run.
   - Evidence: continued: `status` removed, session resumed, the run goes on. Fresh: what is left of the old run and of its worktree. The record lands by PR.
+  - Record: `docs/probes/PB12.md`, on CLI 2.1.356: pass. Continued: the run went on to `FINISHED` under the same session id and run key. Fresh: the ledger, the worktree and the branch are left, and a new run of the item stops on the open ledger. The evidence is in `docs/probes/PB12/`.
 - [x] **F-009** Backlog: parse, lint, read from the default branch — [design](docs/design/backlog-reader-and-lint.md)
   - covers: BKL-1, BKL-2, BKL-3
   - size: M
