@@ -15,6 +15,7 @@ import { readProjects } from '../src/registry.ts';
 import { calls, stubClaude } from './claude.ts';
 
 const ENTRY = join(import.meta.dirname, '..', 'craftory.ts');
+const ENTRY_TIMEOUT_MS = 4000;
 const FULL_ID = '92888960-5d0c-4b7e-9f43-0c7a3f1f5b11';
 const DECLARATION = [
   '.claude/workflow.md',
@@ -37,6 +38,14 @@ describe('craftory', () => {
       claude: stubClaude(root, 'finished', FULL_ID),
       directory: checkout,
       userHome: root,
+    });
+
+  const runEntry = (...args: readonly string[]): string =>
+    execFileSync(process.execPath, [ENTRY, ...args], {
+      cwd: checkout,
+      encoding: 'utf8',
+      env: { HOME: root, PATH: root },
+      timeout: ENTRY_TIMEOUT_MS,
     });
 
   beforeEach(() => {
@@ -175,12 +184,7 @@ describe('craftory', () => {
 
   it('Given a shell, When the entry initialises a project then starts an item, Then the run is journaled to its end', () => {
     // Arrange
-    const sut = (...args: readonly string[]): string =>
-      execFileSync(process.execPath, [ENTRY, ...args], {
-        cwd: checkout,
-        encoding: 'utf8',
-        env: { HOME: root, PATH: root },
-      });
+    const sut = runEntry;
     stubClaude(root, 'finished', FULL_ID);
 
     // Act
@@ -195,5 +199,18 @@ describe('craftory', () => {
       'status',
       'run',
     ]);
+  });
+
+  it('Given a directory that is not registered, When the entry starts an item, Then the command exits 1', () => {
+    // Arrange
+    const sut = runEntry;
+
+    // Act / Assert
+    expect(() => sut('start', 'T-001')).toThrow(
+      expect.objectContaining({
+        status: 1,
+        stderr: expect.stringContaining('no project is registered at'),
+      }),
+    );
   });
 });

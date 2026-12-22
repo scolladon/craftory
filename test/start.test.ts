@@ -93,24 +93,32 @@ describe('start', () => {
     ]);
   });
 
-  it('Given an item that is building, When a second start is asked, Then it throws and nothing starts', async () => {
-    // Arrange
-    const sut = start;
-    const ended = sut(run);
+  it.each(['toy', 'other'])(
+    'Given an item of toy that is building, When a second start is asked for the project %s, Then it throws and nothing starts',
+    async (name) => {
+      // Arrange
+      const sut = start;
+      const ended = sut(run);
+      const second = {
+        ...run,
+        project: { ...run.project, name },
+        item: 'T-002',
+      };
 
-    // Act / Assert
-    await expect(sut({ ...run, item: 'T-002' })).rejects.toThrow(
-      `an item is building: toy-T-001-1, no status in ${join(root, 'home-runs', runs()[0] ?? '')}`,
-    );
-    expect(calls(root)).toHaveLength(2);
-    expect(kinds()).toEqual(['launch', 'session']);
-    expect(runs()).toHaveLength(1);
+      // Act / Assert
+      await expect(sut(second)).rejects.toThrow(
+        `an item is building: toy-T-001-1, no status in ${join(root, 'home-runs', runs()[0] ?? '')}`,
+      );
+      expect(calls(root)).toHaveLength(2);
+      expect(kinds()).toEqual(['launch', 'session']);
+      expect(runs()).toHaveLength(1);
 
-    endTurn(launchArgs(), FULL_ID);
-    writeStatus(launchArgs(), `FINISHED ${URL}\n`);
-    await nextPoll();
-    await ended;
-  });
+      endTurn(launchArgs(), FULL_ID);
+      writeStatus(launchArgs(), `FINISHED ${URL}\n`);
+      await nextPoll();
+      await ended;
+    },
+  );
 
   it('Given a run that ended, When another item is started, Then it is launched', async () => {
     // Arrange
