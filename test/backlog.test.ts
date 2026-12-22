@@ -11,14 +11,14 @@ describe('readItems', () => {
   it('Given an open item among prose, When the backlog is read, Then its id and title are given and it is not done', () => {
     // Arrange
     const sut = readItems;
-    const text = textOf('# Backlog', '', '- [ ] **F-7** Count the words');
+    const text = textOf('# Backlog', '', '- [ ] **F-7** Quote - [x]');
 
     // Act
     const items = sut(text);
 
     // Assert
     expect(items).toMatchObject([
-      { id: 'F-7', done: false, title: 'Count the words' },
+      { id: 'F-7', done: false, title: 'Quote - [x]' },
     ]);
   });
 
@@ -92,15 +92,21 @@ describe('readItems', () => {
       '- [ ] **F-1** First',
       '  - size: S',
       '  - deps: F-2',
+      '  - engine: craft',
+      '  - Evidence: first',
       '  - size: L',
       '  - deps: F-3',
+      '  - engine: plain',
+      '  - Evidence: last',
     );
 
     // Act
     const items = sut(text);
 
     // Assert
-    expect(items).toMatchObject([{ size: 'L', deps: ['F-3'] }]);
+    expect(items).toMatchObject([
+      { size: 'L', deps: ['F-3'], engine: 'plain', doneCheck: 'last' },
+    ]);
   });
 
   it('Given a faulty item line with fields, When the backlog is read, Then they do not reach the item before it', () => {
@@ -157,6 +163,11 @@ describe('findFaults', () => {
       '  - deps: F-1 F-2',
       '- [ ] **F-21** Empty dependencies',
       '  - deps:',
+      '- [ ] **F-12** ',
+      '- [ ] **F-13**Glued title',
+      '- [ ]**F-14** Glued id',
+      '- size: XL',
+      '  - deps: none, F-99',
     );
 
     // Act
@@ -183,6 +194,11 @@ describe('findFaults', () => {
       { line: 26, reason: 'unknown engine: Craft' },
       { line: 29, reason: 'unknown dependency: F-1 F-2' },
       { line: 31, reason: 'unknown dependency: ' },
+      { line: 32, reason: 'not an item line: - [ ] **F-12** ' },
+      { line: 33, reason: 'not an item line: - [ ] **F-13**Glued title' },
+      { line: 34, reason: 'not an item line: - [ ]**F-14** Glued id' },
+      { line: 36, reason: 'unknown dependency: none' },
+      { line: 36, reason: 'unknown dependency: F-99' },
     ]);
   });
 

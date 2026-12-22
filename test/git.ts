@@ -2,13 +2,10 @@ import { execFileSync } from 'node:child_process';
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-const OWN_SETTINGS = [
-  ...['-c', 'user.name=Test', '-c', 'user.email=test@example.com'],
-  ...['-c', 'commit.gpgsign=false'],
-];
+const IDENTITY = ['-c', 'user.name=Test', '-c', 'user.email=test@example.com'];
 
 export const git = (directory: string, ...args: readonly string[]): string =>
-  execFileSync('git', [...OWN_SETTINGS, ...args], {
+  execFileSync('git', [...IDENTITY, ...args], {
     cwd: directory,
     encoding: 'utf8',
     stdio: 'pipe',
