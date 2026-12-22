@@ -79,3 +79,4 @@ What is settled, what was refused, for which paths. One line per ruling, append-
 - R-075 [src/backlog.ts, BACKLOG.md] The done-check of an item is its Evidence line. Refused: A new done-check field. Adopted: no trade-off.
 - R-076 [src/cli.ts] The path of the backlog file is the backlog value of the registered project, not the ref of the craft manifest. Refused: Reading backlog.ref from the manifest at the fetched commit.
 - R-077 [src/default-branch.ts] The default branch is read by fetching HEAD of origin into refs/craftory/default, a ref of craftory's own in the project repository, then reading the file at that ref. Refused: git fetch origin HEAD then FETCH_HEAD · git fetch origin then origin/HEAD.
+- R-078 [src/cli.ts] craftory backlog lint reads the default branch only; a test of this repository lints its own working BACKLOG.md. Refused: A working file named as an argument · The working tree. Adopted: DOCTRINE(D-1).
