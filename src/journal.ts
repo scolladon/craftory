@@ -20,9 +20,15 @@ export type Transition =
   | { readonly kind: 'run'; readonly runId: string }
   | { readonly kind: 'status'; readonly status: Status }
   | {
-      readonly kind: 'accept' | 'park' | 'done' | 'awaiting-merge' | 'blocked';
+      readonly kind: 'accept' | 'park' | 'done' | 'blocked';
       readonly path: string;
       readonly item: string;
+    }
+  | {
+      readonly kind: 'awaiting-merge';
+      readonly path: string;
+      readonly item: string;
+      readonly url: string;
     }
   | {
       readonly kind: 'election';

@@ -171,7 +171,7 @@
   - engine: craft
   - Delivers: the VcsHost port and its `gh` adapter. On `FINISHED <url>` craftory checks the PR: merged makes the item done, open makes it `awaiting-merge`, closed makes it `blocked`. After a done item it stops the session, elects, and starts the next item in a fresh session with a new state directory. A state directory that holds a `status` before launch refuses the launch.
   - Evidence: a hermetic end-to-end test: a three-item backlog is built with no input between two items; a `FINISHED` whose PR is open or closed never marks its item done; a stale state directory refuses the launch.
-- [ ] **F-013** Awaiting merge: hold the PR and watch it
+- [x] **F-013** Awaiting merge: hold the PR and watch it — [design](docs/design/awaiting-merge-watch-pr.md)
   - covers: H4, HND-9
   - size: S
   - deps: F-012

@@ -12,6 +12,8 @@ export type Status =
 const LINE_END = '\n';
 const SPACE = ' ';
 const REASON_SEPARATOR = ': ';
+const MERGE_PHASE = 'integrate';
+const NOT_MERGED = 'not merged ';
 
 const URL_PATTERN = /^https?:\/\/[\x21-\x7e]+$/;
 const RUN_ID_PATTERN = /^[a-z0-9][a-z0-9-]*$/;
@@ -70,4 +72,12 @@ export const parseStatus = (content: string): Status => {
   const line = content.slice(0, -LINE_END.length);
   const [verb, rest] = splitOnce(line, SPACE);
   return parseVerb(verb, rest, line) ?? { kind: 'malformed', content };
+};
+
+export const deliveryOf = (status: Status): string | undefined => {
+  if (status.kind === 'finished') return status.url;
+  if (status.kind !== 'blocked' || status.phase !== MERGE_PHASE)
+    return undefined;
+  const [before, delivery] = splitOnce(status.reason, NOT_MERGED);
+  return before === '' ? delivery : undefined;
 };

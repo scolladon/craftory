@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { readItems } from '../src/backlog.ts';
 import type { JournalEvent } from '../src/journal.ts';
-import { openItems, standingOf } from '../src/scope.ts';
+import { awaitedMerge, openItems, standingOf } from '../src/scope.ts';
 
 const TOY = '/work/toy';
 
@@ -9,13 +9,26 @@ const order = (
   kind: 'accept' | 'park' | 'done' | 'awaiting-merge' | 'blocked',
   item: string,
   path = TOY,
-): JournalEvent => ({ kind, path, item, at: '2026-01-01T00:00:00.000Z' });
+  url = 'https://example.test/toy/pull/1',
+): JournalEvent => ({
+  kind,
+  path,
+  item,
+  url,
+  at: '2026-01-01T00:00:00.000Z',
+});
 
 const accept = order('accept', 'T-001');
 const park = order('park', 'T-001');
 const done = order('done', 'T-001');
 const awaitingMerge = order('awaiting-merge', 'T-001');
 const blocked = order('blocked', 'T-001');
+const awaitingAnotherMerge = order(
+  'awaiting-merge',
+  'T-001',
+  TOY,
+  'https://example.test/toy/pull/2',
+);
 
 describe('standingOf', () => {
   it.each([
@@ -114,4 +127,68 @@ describe('openItems', () => {
     // Assert
     expect(open.map(({ id }) => id)).toEqual(['T-001', 'T-003']);
   });
+});
+
+describe('awaitedMerge', () => {
+  it.each([
+    { given: 'no event', events: [], awaited: undefined },
+    { given: 'an accept', events: [accept], awaited: undefined },
+    {
+      given: 'an awaiting-merge',
+      events: [accept, awaitingMerge],
+      awaited: awaitingMerge,
+    },
+    {
+      given: 'two awaiting-merge',
+      events: [awaitingMerge, accept, awaitingAnotherMerge],
+      awaited: awaitingAnotherMerge,
+    },
+    {
+      given: 'an awaiting-merge, then a park of another item',
+      events: [awaitingMerge, order('park', 'T-002')],
+      awaited: awaitingMerge,
+    },
+    {
+      given: 'an awaiting-merge, then one in another project',
+      events: [awaitingMerge, order('awaiting-merge', 'T-001', '/work/other')],
+      awaited: awaitingMerge,
+    },
+    {
+      given: 'an awaiting-merge in another project',
+      events: [order('awaiting-merge', 'T-001', '/work/other')],
+      awaited: undefined,
+    },
+    {
+      given: 'an awaiting-merge then a done',
+      events: [awaitingMerge, done],
+      awaited: undefined,
+    },
+    {
+      given: 'an awaiting-merge then a blocked',
+      events: [awaitingMerge, blocked],
+      awaited: undefined,
+    },
+    {
+      given: 'an awaiting-merge then a park',
+      events: [awaitingMerge, park],
+      awaited: undefined,
+    },
+    {
+      given: 'an awaiting-merge then an accept',
+      events: [awaitingMerge, accept],
+      awaited: undefined,
+    },
+  ])(
+    'Given $given, When the awaited merge is asked, Then it is the last one that still stands, if any',
+    ({ events, awaited }) => {
+      // Arrange
+      const sut = awaitedMerge;
+
+      // Act
+      const result = sut(events, TOY);
+
+      // Assert
+      expect(result).toBe(awaited);
+    },
+  );
 });

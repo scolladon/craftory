@@ -11,16 +11,18 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { appendEvent, readJournal } from '../src/journal.ts';
 import { type Start, start } from '../src/start.ts';
 import { calls, stubClaude } from './claude.ts';
-import { breakGh, stubGh } from './gh.ts';
+import { breakGh, ghCalls, stubGh } from './gh.ts';
 import { createAuthor, git, publish, remoteIn } from './git.ts';
 import { endTurn, writeElection, writeStatus } from './session.ts';
 
 const POLL_MS = 1000;
+const MERGE_POLL_MS = 60_000;
 const ITEMS = [
   { id: 'T-001', deps: 'none' },
   { id: 'T-002', deps: 'none' },
   { id: 'T-003', deps: 'T-001' },
 ];
+const OTHER_PULL_REQUEST = 'https://example.test/other/pull/1';
 const FINISHED_KINDS = ['launch', 'session', 'status', 'done', 'run'];
 
 const shortIdOf = (session: number): string => `aaaaaaa${session}`;
@@ -28,6 +30,9 @@ const fullIdOf = (session: number): string =>
   `${shortIdOf(session)}-5d0c-4b7e-9f43-0c7a3f1f5b11`;
 const pullRequest = (session: number): string =>
   `https://example.test/toy/pull/${session}`;
+const finished = (delivery: string): string => `FINISHED ${delivery}\n`;
+const notMerged = (delivery: string): string =>
+  `BLOCKED integrate: not merged ${delivery}\n`;
 const backlogWith = (...ticked: readonly string[]): string =>
   ITEMS.map(
     ({ id, deps }) =>
@@ -56,10 +61,12 @@ describe('the loop', () => {
   const publishTicked = (...ticked: readonly string[]) =>
     publish(author, 'BACKLOG.md', backlogWith(...ticked));
 
+  const launched = () => vi.advanceTimersByTimeAsync(0);
   const endSession = async (
     session: number,
     content: string,
   ): Promise<void> => {
+    await launched();
     endTurn(launchArgs(session), fullIdOf(session));
     answerAs(session + 1);
     writeStatus(launchArgs(session), content);
@@ -67,7 +74,11 @@ describe('the loop', () => {
   };
   const finish = (session: number, state: string): Promise<void> => {
     stubGh(root, { state, url: pullRequest(session) });
-    return endSession(session, `FINISHED ${pullRequest(session)}\n`);
+    return endSession(session, finished(pullRequest(session)));
+  };
+  const decide = async (state: string): Promise<void> => {
+    stubGh(root, { state, url: pullRequest(1) });
+    await vi.advanceTimersByTimeAsync(MERGE_POLL_MS);
   };
 
   beforeEach(() => {
@@ -79,6 +90,7 @@ describe('the loop', () => {
     const path = join(root, 'toy');
     git(root, 'clone', remoteIn(root), path);
     vi.useFakeTimers({ toFake: ['Date', 'setTimeout'] });
+    vi.spyOn(console, 'log').mockReturnValue();
     run = {
       claude: answerAs(1),
       gh: stubGh(root),
@@ -99,6 +111,7 @@ describe('the loop', () => {
 
   afterEach(() => {
     vi.useRealTimers();
+    vi.restoreAllMocks();
     rmSync(root, { recursive: true, force: true });
   });
 
@@ -108,6 +121,7 @@ describe('the loop', () => {
 
     // Act
     const ended = sut(run);
+    await launched();
     writeElection(launchArgs(1), 'It is unblocked.\n', '/craft:run T-003\n');
     publishTicked('T-001');
     await finish(1, 'MERGED');
@@ -146,37 +160,237 @@ describe('the loop', () => {
   });
 
   it.each([
-    { state: 'OPEN', url: pullRequest(1), standing: 'awaiting-merge' },
-    { state: 'CLOSED', url: pullRequest(1), standing: 'blocked' },
+    {
+      state: 'CLOSED',
+      end: 'finished with its url',
+      content: finished(pullRequest(1)),
+    },
     {
       state: 'MERGED',
-      url: 'https://example.test/other/pull/1',
-      standing: 'blocked',
+      end: 'finished with the url of another project',
+      content: finished(OTHER_PULL_REQUEST),
+    },
+    {
+      state: 'CLOSED',
+      end: 'not merged with its url',
+      content: notMerged(pullRequest(1)),
+    },
+    {
+      state: 'MERGED',
+      end: 'not merged with the url of another project',
+      content: notMerged(OTHER_PULL_REQUEST),
+    },
+    {
+      state: 'MERGED',
+      end: 'not merged with a branch',
+      content: notMerged('feat/x'),
     },
   ])(
-    'Given a pull request of the project that is $state, When the run finishes with $url, Then start throws that the item is $standing and the next start builds another item',
-    async ({ state, url, standing }) => {
+    'Given a pull request of the project that is $state, When the run ends as $end, Then start throws that the item is blocked and the next start builds another item',
+    async ({ state, content }) => {
       // Arrange
       const sut = start;
       stubGh(root, { state, url: pullRequest(1) });
 
       // Act
       const refusal = expect(sut(run)).rejects.toThrow(
-        `T-001 is ${standing}: FINISHED ${url}`,
+        `T-001 is blocked: ${content}`,
       );
-      await endSession(1, `FINISHED ${url}\n`);
+      await endSession(1, content);
       await refusal;
-      const next = expect(sut(run)).rejects.toThrow('T-002 is awaiting-merge');
-      await finish(2, 'OPEN');
+      const next = expect(sut(run)).rejects.toThrow('T-002 is blocked');
+      await finish(2, 'CLOSED');
       await next;
 
       // Assert
       expect(prompts()).toEqual(['/craft:run T-001', '/craft:run T-002']);
-      expect(kinds()).toContain(standing);
       expect(kinds()).not.toContain('done');
       expect(callsOf('stop')).toHaveLength(2);
     },
   );
+
+  it.each([
+    { end: 'finished', content: finished(pullRequest(1)) },
+    { end: 'not merged', content: notMerged(pullRequest(1)) },
+  ])(
+    'Given a run that ended as $end and its pull request open, When the pull request is merged, Then the item is done and the item that depends on it is launched',
+    async ({ content }) => {
+      // Arrange
+      const sut = start;
+      stubGh(root, { state: 'OPEN', url: pullRequest(1) });
+
+      // Act
+      const refusal = expect(sut(run)).rejects.toThrow('T-003 is blocked');
+      await endSession(1, content);
+      publishTicked('T-001', 'T-002');
+      await decide('MERGED');
+      const kindsAfter = kinds().slice(ITEMS.length);
+      await finish(2, 'CLOSED');
+      await refusal;
+
+      // Assert
+      expect(kindsAfter).toEqual([
+        'launch',
+        'session',
+        'status',
+        'awaiting-merge',
+        'run',
+        'done',
+        'launch',
+        'session',
+      ]);
+      expect(prompts()).toEqual(['/craft:run T-001', '/craft:run T-003']);
+      expect(journal()).toContainEqual(
+        expect.objectContaining({
+          kind: 'awaiting-merge',
+          path: run.project.path,
+          item: 'T-001',
+          url: pullRequest(1),
+        }),
+      );
+      expect(console.log).toHaveBeenCalledExactlyOnceWith(
+        `T-001 waits for the merge of ${pullRequest(1)}`,
+      );
+      expect(callsOf('stop').map(({ args }) => args[1])).toEqual([
+        shortIdOf(1),
+        shortIdOf(2),
+      ]);
+    },
+  );
+
+  it.each([
+    { end: 'finished', content: finished(pullRequest(1)) },
+    { end: 'not merged', content: notMerged(pullRequest(1)) },
+  ])(
+    'Given a run that ended as $end and its pull request open, When the pull request is closed, Then start throws that the item is blocked',
+    async ({ content }) => {
+      // Arrange
+      const sut = start;
+      stubGh(root, { state: 'OPEN', url: pullRequest(1) });
+
+      // Act
+      const refusal = expect(sut(run)).rejects.toThrow(
+        `T-001 is blocked: ${content}`,
+      );
+      await endSession(1, content);
+      await decide('CLOSED');
+      await refusal;
+
+      // Assert
+      expect(kinds().slice(-3)).toEqual(['awaiting-merge', 'run', 'blocked']);
+      expect(prompts()).toEqual(['/craft:run T-001']);
+      expect(callsOf('stop')).toHaveLength(1);
+    },
+  );
+
+  it('Given start waits for a merge, When time goes by, Then gh is asked again every 60 seconds', async () => {
+    // Arrange
+    const sut = start;
+    const refusal = expect(sut(run)).rejects.toThrow('T-001 is blocked');
+    await finish(1, 'OPEN');
+    const asked = ghCalls(root).length;
+
+    // Act / Assert
+    await vi.advanceTimersByTimeAsync(MERGE_POLL_MS - 1);
+    expect(ghCalls(root)).toHaveLength(asked);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(ghCalls(root)).toHaveLength(asked + 1);
+
+    await decide('CLOSED');
+    await refusal;
+  });
+
+  it.each([
+    { state: 'MERGED', outcome: 'done' },
+    { state: 'CLOSED', outcome: 'blocked' },
+  ])(
+    'Given a wait that a failing gh cut, When start is asked again and the pull request is $state, Then the item is $outcome at once and the next one is launched',
+    async ({ state, outcome }) => {
+      // Arrange
+      const sut = start;
+      const cut = expect(sut(run)).rejects.toThrow('Command failed');
+      await finish(1, 'OPEN');
+      breakGh(root);
+      await vi.advanceTimersByTimeAsync(MERGE_POLL_MS);
+      await cut;
+      const kindsBefore = kinds();
+      stubGh(root, { state, url: pullRequest(1) });
+
+      // Act
+      const refusal = expect(sut(run)).rejects.toThrow('T-002 is blocked');
+      await launched();
+      const kindsAfter = kinds();
+      await finish(2, 'CLOSED');
+      await refusal;
+
+      // Assert
+      expect(kindsBefore.slice(-2)).toEqual(['awaiting-merge', 'run']);
+      expect(kindsAfter.slice(kindsBefore.length)).toEqual([
+        outcome,
+        'launch',
+        'session',
+      ]);
+      expect(prompts()).toEqual(['/craft:run T-001', '/craft:run T-002']);
+    },
+  );
+
+  it('Given start waits for a merge, When the item is parked, Then start throws that it is parked and gh is not asked again', async () => {
+    // Arrange
+    const sut = start;
+    const refusal = expect(sut(run)).rejects.toThrow('T-001 is parked');
+    await finish(1, 'OPEN');
+    const asked = ghCalls(root).length;
+
+    // Act
+    appendEvent(join(home, 'journal'), {
+      kind: 'park',
+      path: run.project.path,
+      item: 'T-001',
+    });
+    await vi.advanceTimersByTimeAsync(MERGE_POLL_MS);
+    await refusal;
+
+    // Assert
+    expect(ghCalls(root)).toHaveLength(asked);
+    expect(prompts()).toEqual(['/craft:run T-001']);
+  });
+
+  it('Given two starts that wait for the same merge, When the pull request is merged, Then one launches the next item and the other throws that it is building', async () => {
+    // Arrange
+    const sut = start;
+    const first = expect(sut(run)).rejects.toThrow('T-002 is blocked');
+    await finish(1, 'OPEN');
+    const second = expect(sut(run)).rejects.toThrow(
+      'an item is building: toy-T-002-2',
+    );
+
+    // Act
+    await decide('MERGED');
+    await second;
+    await finish(2, 'CLOSED');
+    await first;
+
+    // Assert
+    expect(prompts()).toEqual(['/craft:run T-001', '/craft:run T-002']);
+  });
+
+  it('Given a pull request that was merged meanwhile, When the run ends as not merged, Then the item is done and the next one is launched', async () => {
+    // Arrange
+    const sut = start;
+    stubGh(root, { state: 'MERGED', url: pullRequest(1) });
+
+    // Act
+    const refusal = expect(sut(run)).rejects.toThrow('T-002 is blocked');
+    await endSession(1, notMerged(pullRequest(1)));
+    await finish(2, 'CLOSED');
+    await refusal;
+
+    // Assert
+    expect(prompts()).toEqual(['/craft:run T-001', '/craft:run T-002']);
+    expect(journal()).toContainEqual(
+      expect.objectContaining({ kind: 'done', item: 'T-001' }),
+    );
+  });
 
   it.each([
     { asked: 'no item', item: undefined, first: 'T-001', second: 'T-002' },
@@ -208,20 +422,21 @@ describe('the loop', () => {
 
     // Act
     const refusal = expect(sut(run)).rejects.toThrow('Command failed');
-    await endSession(1, `FINISHED ${pullRequest(1)}\n`);
+    await endSession(1, finished(pullRequest(1)));
     await refusal;
     const kindsBefore = kinds();
-    stubGh(root, { state: 'OPEN', url: pullRequest(1) });
-    const next = expect(sut(run)).rejects.toThrow('T-002 is awaiting-merge');
+    stubGh(root, { state: 'CLOSED', url: pullRequest(1) });
+    const next = expect(sut(run)).rejects.toThrow('T-002 is blocked');
+    await launched();
     const kindsAfter = kinds();
-    await finish(2, 'OPEN');
+    await finish(2, 'CLOSED');
     await next;
 
     // Assert
     expect(kindsBefore.at(-1)).toBe('session');
     expect(kindsAfter.slice(kindsBefore.length)).toEqual([
       'status',
-      'awaiting-merge',
+      'blocked',
       'run',
       'launch',
       'session',
@@ -236,9 +451,10 @@ describe('the loop', () => {
 
     // Act
     const refusal = expect(sut(run)).rejects.toThrow('Command failed');
+    await launched();
     endTurn(launchArgs(1), fullIdOf(1));
     stubClaude(root, 'unstoppable', fullIdOf(1));
-    writeStatus(launchArgs(1), `FINISHED ${pullRequest(1)}\n`);
+    writeStatus(launchArgs(1), finished(pullRequest(1)));
     await vi.advanceTimersByTimeAsync(POLL_MS);
     await refusal;
 
@@ -259,8 +475,8 @@ describe('the loop', () => {
     const refusal = expect(sut(run)).rejects.toThrow('the run did not finish');
     await endSession(1, 'BLOCKED build: tests are red\n');
     await refusal;
-    const next = expect(sut(run)).rejects.toThrow('T-001 is awaiting-merge');
-    await finish(2, 'OPEN');
+    const next = expect(sut(run)).rejects.toThrow('T-001 is blocked');
+    await finish(2, 'CLOSED');
     await next;
 
     // Assert
