@@ -4,8 +4,11 @@ import { dirname, join } from 'node:path';
 const GIT_ENTRY = '.git';
 const OWNER_ONLY_DIR = 0o700;
 const JOURNAL_FILE = 'journal';
+const RUNS_SUFFIX = '-runs';
 
 export const journalPath = (home: string): string => join(home, JOURNAL_FILE);
+
+export const runsPath = (home: string): string => `${home}${RUNS_SUFFIX}`;
 
 const holdsGitEntry = (dir: string): boolean =>
   lstatSync(join(dir, GIT_ENTRY), { throwIfNoEntry: false }) !== undefined;

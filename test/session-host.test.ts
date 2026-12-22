@@ -43,6 +43,7 @@ const LAUNCH: Transition = {
   prompt: '/craft:run F-004',
   flags: [],
   approvals: {},
+  stateDir: '/runs/run-a1B2c3',
 };
 const SESSION: Transition = {
   kind: 'session',

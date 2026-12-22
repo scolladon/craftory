@@ -103,12 +103,12 @@
   - Delivers: the craft adapter, `launchCraft` and `recordRunId`, two functions in `src/craft.ts` (no Engine port until a second engine calls for one). It launches `/craft:run` with the `--policy` flags of the project's registered policy, `--config` when the project has a craft config name, and the item id. It passes `CRAFT_DRIVER_STATE` through the settings env, never through an exported variable. It records the run id from the run key craft prints in the session's transcript.
   - Evidence: tests against the stub: the prompt and the settings of a launch are the expected ones; the environment of the launch holds no `CRAFT_DRIVER_STATE`; a transcript fixture taken from PB7's run gives its run id.
   - Not here: `--boundaries` and the join prompt (M5); the approvals asked at `init` and the `=never` flags (F-022).
-- [ ] **F-007** `start`: one craft item from launch to a read `FINISHED`
+- [x] **F-007** `start`: one craft item from launch to a read `FINISHED` — [design](docs/design/start-one-craft-item.md)
   - covers: PRJ-3, HND-1, HND-2, OBS-2
   - size: M
   - deps: F-003, F-006
   - engine: craft
-  - Delivers: `craftory start` for one project and one item: it launches the item, waits for the `status` file, reads it, and journals each transition. A turn end or an idle session is never read as the end of the run. The first `bin`: it wires `start`, and `init`, which F-003 left a function, and prints the lines to commit.
+  - Delivers: `craftory start <item>` for the project registered at the current directory: it launches the item, waits for the `status` file, reads it, and journals each transition. When craftory was stopped during a wait, the next `start` journals the `status` it missed, then launches. A turn end or an idle session is never read as the end of the run. The first `bin`: it wires `start`, and `init`, which F-003 left a function, and prints the lines to commit.
   - Evidence: a hermetic end-to-end test against the stub: a launch, several turn ends with no `status`, then `FINISHED <url>` read and journaled; a second `start` on the same project while an item builds starts nothing.
   - Not here: several projects building in parallel (F-043).
 - [ ] **F-008** M1 exit: one live toy craft item, from launch to a read `FINISHED`

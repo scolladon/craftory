@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { openHome } from '../src/home.ts';
+import { openHome, runsPath } from '../src/home.ts';
 
 const OWNER_ONLY_MODE = 0o700;
 const PERMISSION_BITS = 0o777;
@@ -84,4 +84,17 @@ describe('openHome', () => {
       expect(statSync(home, { throwIfNoEntry: false })).toBeUndefined();
     },
   );
+});
+
+describe('runsPath', () => {
+  it('Given a home, When the path of its runs is asked, Then it sits beside the home', () => {
+    // Arrange
+    const sut = runsPath;
+
+    // Act
+    const result = sut('/user/.craftory');
+
+    // Assert
+    expect(result).toBe('/user/.craftory-runs');
+  });
 });

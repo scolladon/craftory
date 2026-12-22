@@ -1,6 +1,8 @@
 import { appendFileSync } from 'node:fs';
+import { endTurn, writeStatus } from './session.ts';
 
 const [record = '', mode = '', fullId = '', ...args] = process.argv.slice(2);
+const FINISHED = 'FINISHED https://example.test/toy/pull/1\n';
 const SHORT_ID_LENGTH = 8;
 const shortId = fullId.slice(0, SHORT_ID_LENGTH);
 const INTERACTIVE_DECOY = {
@@ -61,3 +63,7 @@ if (mode === 'untrusted') {
 }
 if (args[0] === 'agents') process.stdout.write(listing());
 else if (mode !== 'silent') process.stdout.write(launched(args[2] ?? ''));
+if (mode === 'finished' && args[0] === '--bg') {
+  endTurn(args, fullId);
+  writeStatus(args, FINISHED);
+}
