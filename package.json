@@ -4,6 +4,9 @@
   "description": "Keeps a project's build going until its backlog is done.",
   "private": true,
   "type": "module",
+  "bin": {
+    "craftory": "craftory.ts"
+  },
   "engines": {
     "node": "^22.18 || >=24.2"
   },
