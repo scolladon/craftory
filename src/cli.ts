@@ -1,5 +1,7 @@
 import { basename, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
+import { findFaults } from './backlog.ts';
+import { fetchDefaultBranch, readFromDefaultBranch } from './default-branch.ts';
 import { init, linesToCommit } from './init.ts';
 import { type Project, readProjects } from './registry.ts';
 import { start } from './start.ts';
@@ -12,12 +14,15 @@ export type Invocation = {
 };
 
 const HOME_DIRECTORY = '.craftory';
+const BACKLOG_LINT = 'backlog lint';
+const WORD_SEPARATOR = ' ';
 const LINE_END = '\n';
 const USAGE = [
   'usage: craftory init [--name <name>] [--path <dir>] [--backlog <file>] [--prd <file>]',
   '                     [--engine <engine>] [--config <name>] [--channel <channel>]',
   '                     [--policy <action>=<verdict>]...',
   '       craftory start <item>',
+  '       craftory backlog lint',
 ].join(LINE_END);
 const PROJECT_OPTIONS = {
   name: { type: 'string' },
@@ -73,6 +78,14 @@ const runInit = (home: string, project: Project): void => {
   for (const line of linesToCommit(project)) console.log(line);
 };
 
+const lintBacklog = ({ path, backlog }: Project): void => {
+  fetchDefaultBranch(path);
+  const faults = findFaults(readFromDefaultBranch(path, backlog));
+  for (const { line, reason } of faults)
+    console.log(`${backlog}:${line}: ${reason}`);
+  if (faults.length > 0) throw new Error(`${backlog} has faulty lines`);
+};
+
 export const craftory = async (invocation: Invocation): Promise<void> => {
   const { claude, directory, userHome } = invocation;
   const home = join(userHome, HOME_DIRECTORY);
@@ -82,5 +95,7 @@ export const craftory = async (invocation: Invocation): Promise<void> => {
     const item = itemFrom(args);
     return start({ claude, home, project: projectAt(home, directory), item });
   }
+  if (invocation.args.join(WORD_SEPARATOR) === BACKLOG_LINT)
+    return lintBacklog(projectAt(home, directory));
   throw new Error(USAGE);
 };

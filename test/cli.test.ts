@@ -5,6 +5,7 @@ import {
   readdirSync,
   realpathSync,
   rmSync,
+  writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -13,6 +14,7 @@ import { craftory } from '../src/cli.ts';
 import { readJournal } from '../src/journal.ts';
 import { readProjects } from '../src/registry.ts';
 import { calls, stubClaude } from './claude.ts';
+import { createAuthor, git, publish, remoteIn } from './git.ts';
 
 const ENTRY = join(import.meta.dirname, '..', 'craftory.ts');
 const ENTRY_TIMEOUT_MS = 4000;
@@ -166,11 +168,57 @@ describe('craftory', () => {
     });
   });
 
+  describe('backlog lint', () => {
+    const publishBacklog = (file: string, text: string): void => {
+      publish(createAuthor(root, 'main'), file, text);
+      git(checkout, 'init');
+      git(checkout, 'remote', 'add', 'origin', remoteIn(root));
+    };
+
+    it('Given a faulty backlog on the remote and a sound one in the checkout, When it is linted, Then each faulty line is printed and it throws', async () => {
+      // Arrange
+      const sut = invoke;
+      publishBacklog(
+        'TODO.md',
+        '- [ ] No id\n- [ ] **F-1** One\n  - size: XL\n',
+      );
+      writeFileSync(join(checkout, 'TODO.md'), '- [ ] **F-1** One\n');
+      await sut('init', '--backlog', 'TODO.md');
+      print.mockClear();
+
+      // Act / Assert
+      await expect(sut('backlog', 'lint')).rejects.toThrow(
+        'TODO.md has faulty lines',
+      );
+      expect(print.mock.calls).toEqual([
+        ['TODO.md:1: not an item line: - [ ] No id'],
+        ['TODO.md:3: unknown size: XL'],
+      ]);
+    });
+
+    it('Given a sound backlog on the remote, When it is linted, Then nothing is printed', async () => {
+      // Arrange
+      const sut = invoke;
+      publishBacklog('BACKLOG.md', '- [ ] **F-1** One\n');
+      await sut('init');
+      print.mockClear();
+
+      // Act
+      await sut('backlog', 'lint');
+
+      // Assert
+      expect(print).not.toHaveBeenCalled();
+    });
+  });
+
   it.each([
     [[]],
     [['begin', 'T-001']],
     [['start']],
     [['start', 'toy', 'T-001']],
+    [['backlog']],
+    [['backlog', 'show']],
+    [['backlog', 'lint', 'extra']],
   ])(
     'Given the arguments %j, When craftory runs, Then it throws its usage',
     async (args) => {
@@ -178,7 +226,9 @@ describe('craftory', () => {
       const sut = invoke;
 
       // Act / Assert
-      await expect(sut(...args)).rejects.toThrow('usage: craftory init');
+      await expect(sut(...args)).rejects.toThrow(
+        /^usage: craftory init [\s\S]+\n {7}craftory backlog lint$/,
+      );
     },
   );
 
