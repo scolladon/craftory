@@ -12,6 +12,7 @@ export type Invocation = {
   readonly args: readonly string[];
   readonly claude: string;
   readonly directory: string;
+  readonly gh: string;
   readonly userHome: string;
 };
 
@@ -23,7 +24,7 @@ const USAGE = [
   'usage: craftory init [--name <name>] [--path <dir>] [--backlog <file>] [--prd <file>]',
   '                     [--engine <engine>] [--config <name>] [--channel <channel>]',
   '                     [--policy <action>=<verdict>]...',
-  '       craftory start <item>',
+  '       craftory start [<item>]',
   '       craftory accept <item>',
   '       craftory park <item>',
   '       craftory backlog lint',
@@ -91,13 +92,14 @@ const lintBacklog = ({ path, backlog }: Project): void => {
 };
 
 export const craftory = async (invocation: Invocation): Promise<void> => {
-  const { claude, directory, userHome } = invocation;
+  const { claude, directory, gh, userHome } = invocation;
   const home = join(userHome, HOME_DIRECTORY);
   const [command, ...args] = invocation.args;
   if (command === 'init') return runInit(home, projectFrom(args, directory));
   if (command === 'start') {
-    const item = itemFrom(args);
-    return start({ claude, home, project: projectAt(home, directory), item });
+    const item = args.length === 0 ? undefined : itemFrom(args);
+    const project = projectAt(home, directory);
+    return start({ claude, gh, home, project, item });
   }
   if (command === 'accept' || command === 'park') {
     const item = itemFrom(args);

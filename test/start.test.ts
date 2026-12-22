@@ -14,16 +14,19 @@ import { readEvents } from '../src/recorder.ts';
 import { type Start, start } from '../src/start.ts';
 import { createStateDir } from '../src/state-dir.ts';
 import { calls, stubClaude } from './claude.ts';
+import { ghCalls, stubGh } from './gh.ts';
+import { createAuthor, git, publish, remoteIn } from './git.ts';
 import { endTurn, writeStatus } from './session.ts';
 
 const FULL_ID = '92888960-5d0c-4b7e-9f43-0c7a3f1f5b11';
+const SHORT_ID = '92888960';
 const URL = 'https://example.test/toy/pull/1';
 const POLL_MS = 1000;
 
 describe('start', () => {
   let root: string;
   let home: string;
-  let run: Start;
+  let run: Start & { readonly item: string };
 
   const journal = () => readJournal(join(home, 'journal'));
   const kinds = () => journal().map(({ kind }) => kind);
@@ -50,10 +53,20 @@ describe('start', () => {
     home = join(root, 'home');
     const checkout = join(root, 'checkout');
     mkdirSync(home);
-    mkdirSync(checkout);
+    publish(
+      createAuthor(root, 'main'),
+      'BACKLOG.md',
+      '- [x] **T-000** Ticked\n',
+    );
+    git(root, 'clone', remoteIn(root), checkout);
     vi.useFakeTimers({ toFake: ['Date', 'setTimeout'] });
     run = {
       claude: stubClaude(root, 'ok', FULL_ID),
+      gh: stubGh(
+        root,
+        { state: 'MERGED', url: `${URL}0` },
+        { state: 'MERGED', url: URL },
+      ),
       home,
       project: {
         name: 'toy',
@@ -102,6 +115,7 @@ describe('start', () => {
         kind: 'status',
         status: { kind: 'finished', url: URL },
       }),
+      expect.objectContaining({ kind: 'done', item: 'T-001' }),
       expect.objectContaining({ kind: 'run', runId: 'reverse-text' }),
     ]);
   });
@@ -146,7 +160,14 @@ describe('start', () => {
     await ended;
 
     // Assert
-    expect(kinds()).toEqual(['launch', 'session', 'accept', 'status', 'run']);
+    expect(kinds()).toEqual([
+      'launch',
+      'session',
+      'accept',
+      'status',
+      'done',
+      'run',
+    ]);
   });
 
   it('Given an item accepted while another builds, When it is started, Then it throws and nothing starts', async () => {
@@ -217,10 +238,12 @@ describe('start', () => {
   describe('a run nobody waits for', () => {
     let next: Start;
     let missedArgs: readonly string[];
+    let earlier: number;
 
     beforeEach(async () => {
       stubClaude(root, 'finished', FULL_ID);
       await start({ ...run, item: 'T-000' });
+      earlier = journal().length;
       stubClaude(root, 'ok', FULL_ID);
       const stateDir = createStateDir(join(root, 'home-runs'));
       launchCraft({ ...run, stateDir });
@@ -233,14 +256,16 @@ describe('start', () => {
       {
         content: `FINISHED ${URL}0\n`,
         status: { kind: 'finished', url: `${URL}0` },
+        outcomes: [{ kind: 'done', item: 'T-001' }],
       },
       {
         content: 'BLOCKED build: tests are red\n',
         status: { kind: 'blocked', phase: 'build', reason: 'tests are red' },
+        outcomes: [],
       },
     ])(
       'Given its status is $content, When another item is started, Then that end is journaled and the item is launched',
-      async ({ content, status }) => {
+      async ({ content, status, outcomes }) => {
         // Arrange
         const sut = start;
         writeStatus(missedArgs, content);
@@ -249,14 +274,16 @@ describe('start', () => {
         await sut(next);
 
         // Assert
-        expect(journal().slice(-8)).toEqual([
+        expect(journal().slice(earlier)).toEqual([
           expect.objectContaining({ kind: 'launch' }),
           expect.objectContaining({ kind: 'session', name: 'toy-T-001-2' }),
           expect.objectContaining({ kind: 'status', status }),
+          ...outcomes.map((outcome) => expect.objectContaining(outcome)),
           expect.objectContaining({ kind: 'run', runId: 'reverse-text' }),
           expect.objectContaining({ kind: 'launch' }),
           expect.objectContaining({ kind: 'session', name: 'toy-T-002-3' }),
           expect.objectContaining({ kind: 'status' }),
+          expect.objectContaining({ kind: 'done', item: 'T-002' }),
           expect.objectContaining({ kind: 'run' }),
         ]);
       },
@@ -274,7 +301,7 @@ describe('start', () => {
       expect(runs()).toHaveLength(2);
     });
 
-    it('Given its events are gone, When another item is started twice, Then the first throws after the status is journaled and the second launches', async () => {
+    it('Given its events are gone, When another item is started twice, Then the first throws after the outcome is journaled and the second launches', async () => {
       // Arrange
       const sut = start;
       writeStatus(missedArgs, `FINISHED ${URL}\n`);
@@ -282,11 +309,41 @@ describe('start', () => {
 
       // Act / Assert
       await expect(sut(next)).rejects.toThrow('ENOENT');
-      expect(kinds().at(-1)).toBe('status');
+      expect(kinds().at(-1)).toBe('done');
       expect(sessions()).toHaveLength(2);
       await sut(next);
       expect(sessions()).toHaveLength(3);
     });
+  });
+
+  it('Given a run of another project nobody waited for, When an item is started, Then the outcome of each is journaled, asked and its session stopped in its own project', async () => {
+    // Arrange
+    const sut = start;
+    const project = {
+      ...run.project,
+      name: 'other',
+      path: join(root, 'other'),
+    };
+    mkdirSync(project.path);
+    launchCraft({ ...run, project, stateDir: createStateDir(root) });
+    endTurn(launchArgs(), FULL_ID);
+    writeStatus(launchArgs(), `FINISHED ${URL}\n`);
+    stubClaude(root, 'finished', FULL_ID);
+
+    // Act
+    await sut({ ...run, item: 'T-002' });
+
+    // Assert
+    const paths = [project.path, run.project.path];
+    const [missed, built] = journal().filter(({ kind }) => kind === 'done');
+    expect(missed).toMatchObject({ path: project.path, item: 'T-001' });
+    expect(built).toMatchObject({ path: run.project.path, item: 'T-002' });
+    expect(ghCalls(root).map((call) => call.split(' ')[0])).toEqual(paths);
+    expect(
+      calls(root)
+        .filter(({ args }) => args[0] === 'stop')
+        .map(({ args, cwd }) => ({ args, cwd })),
+    ).toEqual(paths.map((cwd) => ({ args: ['stop', SHORT_ID], cwd })));
   });
 
   it('Given a launch that was refused, When the item is started again, Then it is launched', async () => {
@@ -301,7 +358,14 @@ describe('start', () => {
     await sut({ ...run, claude: stubClaude(root, 'finished', FULL_ID) });
 
     // Assert
-    expect(kinds()).toEqual(['launch', 'launch', 'session', 'status', 'run']);
+    expect(kinds()).toEqual([
+      'launch',
+      'launch',
+      'session',
+      'status',
+      'done',
+      'run',
+    ]);
   });
 
   it.each([
@@ -339,6 +403,7 @@ describe('start', () => {
         expect.objectContaining({ kind: 'status', status }),
       );
       expect(kinds().at(-1)).toBe('run');
+      expect(calls(root)).toHaveLength(2);
     },
   );
 });

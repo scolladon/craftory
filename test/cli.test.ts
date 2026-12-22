@@ -1,6 +1,5 @@
 import { execFileSync } from 'node:child_process';
 import {
-  mkdirSync,
   mkdtempSync,
   readdirSync,
   realpathSync,
@@ -14,11 +13,13 @@ import { craftory } from '../src/cli.ts';
 import { readJournal } from '../src/journal.ts';
 import { readProjects } from '../src/registry.ts';
 import { calls, stubClaude } from './claude.ts';
+import { stubGh } from './gh.ts';
 import { createAuthor, git, publish, remoteIn } from './git.ts';
 
 const ENTRY = join(import.meta.dirname, '..', 'craftory.ts');
 const ENTRY_TIMEOUT_MS = 4000;
 const FULL_ID = '92888960-5d0c-4b7e-9f43-0c7a3f1f5b11';
+const MERGED = { state: 'MERGED', url: 'https://example.test/toy/pull/1' };
 const DECLARATION = [
   '.claude/workflow.md',
   '---',
@@ -32,6 +33,7 @@ describe('craftory', () => {
   let root: string;
   let home: string;
   let checkout: string;
+  let author: string;
   let print: ReturnType<typeof vi.spyOn>;
 
   const invoke = (...args: readonly string[]): Promise<void> =>
@@ -39,6 +41,7 @@ describe('craftory', () => {
       args,
       claude: stubClaude(root, 'finished', FULL_ID),
       directory: checkout,
+      gh: stubGh(root, MERGED),
       userHome: root,
     });
 
@@ -46,7 +49,7 @@ describe('craftory', () => {
     execFileSync(process.execPath, [ENTRY, ...args], {
       cwd: checkout,
       encoding: 'utf8',
-      env: { HOME: root, PATH: root },
+      env: { HOME: root, PATH: `${root}:${process.env.PATH}` },
       timeout: ENTRY_TIMEOUT_MS,
     });
 
@@ -54,7 +57,9 @@ describe('craftory', () => {
     root = realpathSync(mkdtempSync(join(tmpdir(), 'craftory-test-')));
     home = join(root, '.craftory');
     checkout = join(root, 'toy');
-    mkdirSync(checkout);
+    author = createAuthor(root, 'main');
+    publish(author, 'BACKLOG.md', '- [x] **T-000** Ticked\n');
+    git(root, 'clone', remoteIn(root), checkout);
     print = vi.spyOn(console, 'log').mockReturnValue(undefined);
   });
 
@@ -156,6 +161,24 @@ describe('craftory', () => {
       expect(calls(root)[0]?.args).toContain('cheap-T-001-1');
     });
 
+    it('Given a second item is accepted, When start is given no item, Then craft is launched on that item', async () => {
+      // Arrange
+      const sut = invoke;
+      publish(
+        author,
+        'BACKLOG.md',
+        '- [ ] **T-001** In no order\n- [ ] **T-002** Accepted\n',
+      );
+      await sut('init');
+      await sut('accept', 'T-002');
+
+      // Act
+      await sut('start');
+
+      // Assert
+      expect(calls(root)[0]?.args.at(-1)).toBe('/craft:run T-002');
+    });
+
     it('Given only the parent directory is registered, When an item is started, Then it throws and names the directory', async () => {
       // Arrange
       const sut = invoke;
@@ -202,16 +225,11 @@ describe('craftory', () => {
   });
 
   describe('backlog lint', () => {
-    const publishBacklog = (file: string, text: string): void => {
-      publish(createAuthor(root, 'main'), file, text);
-      git(checkout, 'init');
-      git(checkout, 'remote', 'add', 'origin', remoteIn(root));
-    };
-
     it('Given a faulty backlog on the remote and a sound one in the checkout, When it is linted, Then each faulty line is printed and it throws', async () => {
       // Arrange
       const sut = invoke;
-      publishBacklog(
+      publish(
+        author,
         'TODO.md',
         '- [ ] No id\n- [ ] **F-1** One\n  - size: XL\n',
       );
@@ -232,7 +250,7 @@ describe('craftory', () => {
     it('Given a sound backlog on the remote, When it is linted, Then nothing is printed', async () => {
       // Arrange
       const sut = invoke;
-      publishBacklog('BACKLOG.md', '- [ ] **F-1** One\n');
+      publish(author, 'BACKLOG.md', '- [ ] **F-1** One\n');
       await sut('init');
       print.mockClear();
 
@@ -247,7 +265,6 @@ describe('craftory', () => {
   it.each([
     [[]],
     [['begin', 'T-001']],
-    [['start']],
     [['start', 'toy', 'T-001']],
     [['accept']],
     [['accept', 'T-001', 'T-002']],
@@ -264,7 +281,7 @@ describe('craftory', () => {
 
       // Act / Assert
       await expect(sut(...args)).rejects.toThrow(
-        /^usage: craftory init [\s\S]+\n {7}craftory accept <item>\n {7}craftory park <item>\n {7}craftory backlog lint$/,
+        /^usage: craftory init [\s\S]+\n {7}craftory start \[<item>\]\n {7}craftory accept <item>\n {7}craftory park <item>\n {7}craftory backlog lint$/,
       );
     },
   );
@@ -273,6 +290,7 @@ describe('craftory', () => {
     // Arrange
     const sut = runEntry;
     stubClaude(root, 'finished', FULL_ID);
+    stubGh(root, MERGED);
 
     // Act
     const printed = sut('init');
@@ -284,6 +302,7 @@ describe('craftory', () => {
       'launch',
       'session',
       'status',
+      'done',
       'run',
     ]);
   });
