@@ -4,6 +4,8 @@ import type { Status } from './status.ts';
 export type Transition =
   | {
       readonly kind: 'launch';
+      readonly path: string;
+      readonly item: string;
       readonly prompt: string;
       readonly flags: readonly string[];
       readonly approvals: Readonly<Record<string, string>>;

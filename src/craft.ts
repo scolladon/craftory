@@ -5,6 +5,7 @@ import { readEvents } from './recorder.ts';
 import type { Project } from './registry.ts';
 import { launchSession } from './session-host.ts';
 import { sessionSettings } from './session-settings.ts';
+import { holdsStatus } from './state-dir.ts';
 
 export type CraftLaunch = {
   readonly claude: string;
@@ -33,10 +34,14 @@ const flagsOf = ({ policy, config }: Project): readonly string[] => [
 
 export const launchCraft = (launch: CraftLaunch): void => {
   const { claude, home, project, item, stateDir } = launch;
+  if (holdsStatus(stateDir))
+    throw new Error(`the state directory already holds a status: ${stateDir}`);
   const flags = flagsOf(project);
   const prompt = [RUN_COMMAND, ...flags, item].join(WORD_SEPARATOR);
   appendEvent(journalPath(home), {
     kind: 'launch',
+    path: project.path,
+    item,
     prompt,
     flags,
     approvals: project.policy,

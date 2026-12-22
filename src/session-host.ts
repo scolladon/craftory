@@ -48,6 +48,14 @@ const fullIdOf = (launch: Launch, shortId: string): string => {
   return fullId;
 };
 
+export const stopSession = (
+  claude: string,
+  checkout: string,
+  shortId: string,
+): void => {
+  execFileSync(claude, ['stop', shortId], { cwd: checkout });
+};
+
 export const launchSession = (launch: Launch): void => {
   const journal = journalPath(launch.home);
   const name = [
