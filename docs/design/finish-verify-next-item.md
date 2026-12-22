@@ -271,7 +271,7 @@ from the arguments of this `start`.
 
 | What fails | The journal ends with | The next `start` |
 |---|---|---|
-| `gh` (host, login) | `session` | Reads the same `status`, asks again, then goes on |
+| `gh` (host, login) | `session` | Reads the same `status`, asks again, then goes on. A `start <item>` that names the item just settled as `done` builds it again (R-100: the item given picks the first) |
 | `claude stop` | `status`, `done` | Goes on. The session may still be listed, idle |
 | The run id (no recorded event) | `status`, `done` | Goes on, as today |
 | `git fetch`, or the backlog read | `status`, `done`, `run` | Goes on with the first ready item. The engine's election is lost |
