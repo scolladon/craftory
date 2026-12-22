@@ -2,7 +2,9 @@ import { basename, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { findFaults } from './backlog.ts';
 import { fetchDefaultBranch, readFromDefaultBranch } from './default-branch.ts';
+import { journalPath } from './home.ts';
 import { init, linesToCommit } from './init.ts';
+import { appendEvent } from './journal.ts';
 import { type Project, readProjects } from './registry.ts';
 import { start } from './start.ts';
 
@@ -22,6 +24,8 @@ const USAGE = [
   '                     [--engine <engine>] [--config <name>] [--channel <channel>]',
   '                     [--policy <action>=<verdict>]...',
   '       craftory start <item>',
+  '       craftory accept <item>',
+  '       craftory park <item>',
   '       craftory backlog lint',
 ].join(LINE_END);
 const PROJECT_OPTIONS = {
@@ -94,6 +98,11 @@ export const craftory = async (invocation: Invocation): Promise<void> => {
   if (command === 'start') {
     const item = itemFrom(args);
     return start({ claude, home, project: projectAt(home, directory), item });
+  }
+  if (command === 'accept' || command === 'park') {
+    const item = itemFrom(args);
+    const { path } = projectAt(home, directory);
+    return appendEvent(journalPath(home), { kind: command, path, item });
   }
   if (invocation.args.join(WORD_SEPARATOR) === BACKLOG_LINT)
     return lintBacklog(projectAt(home, directory));

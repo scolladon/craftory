@@ -148,7 +148,7 @@
   - Delivers: a reader of the backlog file the craft manifest declares, with no model: per item line a stable id, a checkbox and a title, and the optional fields: dependencies, engine, size, done-check. `craftory backlog lint` names each faulty line. The backlog is read from the default branch as the VCS host has it, after a fetch.
   - Evidence: tests: each faulty line of a fixture is named; a line ticked by craft, with its reference suffix, still parses; an edit that sits in a working tree and not on the default branch is not seen; this file passes the lint.
   - Not here: nothing. This item settles the syntax of the fields, which the PRD leaves to design; this file follows it when the item ends.
-- [ ] **F-010** Scope ledger: `accept` and `park`
+- [x] **F-010** Scope ledger: `accept` and `park` — [design](docs/design/scope-ledger-accept-park.md)
   - covers: BKL-4
   - size: S
   - deps: F-009

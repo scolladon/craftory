@@ -16,7 +16,12 @@ export type Transition =
       readonly fullId: string;
     }
   | { readonly kind: 'run'; readonly runId: string }
-  | { readonly kind: 'status'; readonly status: Status };
+  | { readonly kind: 'status'; readonly status: Status }
+  | {
+      readonly kind: 'accept' | 'park';
+      readonly path: string;
+      readonly item: string;
+    };
 
 export type JournalEvent = Transition & { readonly at: string };
 

@@ -168,6 +168,39 @@ describe('craftory', () => {
     });
   });
 
+  describe('accept and park', () => {
+    it('Given a registered project, When an item is accepted then parked, Then the journal holds both orders with the path of the project', async () => {
+      // Arrange
+      const sut = invoke;
+      await sut('init');
+      print.mockClear();
+
+      // Act
+      await sut('accept', 'T-001');
+      await sut('park', 'T-001');
+
+      // Assert
+      const at = expect.any(String);
+      expect(readJournal(join(home, 'journal'))).toEqual([
+        { kind: 'accept', path: checkout, item: 'T-001', at },
+        { kind: 'park', path: checkout, item: 'T-001', at },
+      ]);
+      expect(print).not.toHaveBeenCalled();
+    });
+
+    it('Given a directory that is not registered, When an item is accepted, Then it throws and nothing is journaled', async () => {
+      // Arrange
+      const sut = invoke;
+      await sut('init', '--path', root);
+
+      // Act / Assert
+      await expect(sut('accept', 'T-001')).rejects.toThrow(
+        `no project is registered at ${checkout}`,
+      );
+      expect(readdirSync(home)).not.toContain('journal');
+    });
+  });
+
   describe('backlog lint', () => {
     const publishBacklog = (file: string, text: string): void => {
       publish(createAuthor(root, 'main'), file, text);
@@ -216,6 +249,10 @@ describe('craftory', () => {
     [['begin', 'T-001']],
     [['start']],
     [['start', 'toy', 'T-001']],
+    [['accept']],
+    [['accept', 'T-001', 'T-002']],
+    [['park']],
+    [['park', 'T-001', 'T-002']],
     [['backlog']],
     [['backlog', 'show']],
     [['backlog', 'lint', 'extra']],
@@ -227,7 +264,7 @@ describe('craftory', () => {
 
       // Act / Assert
       await expect(sut(...args)).rejects.toThrow(
-        /^usage: craftory init [\s\S]+\n {7}craftory backlog lint$/,
+        /^usage: craftory init [\s\S]+\n {7}craftory accept <item>\n {7}craftory park <item>\n {7}craftory backlog lint$/,
       );
     },
   );

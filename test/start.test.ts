@@ -9,7 +9,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { launchCraft } from '../src/craft.ts';
-import { readJournal } from '../src/journal.ts';
+import { appendEvent, readJournal } from '../src/journal.ts';
 import { readEvents } from '../src/recorder.ts';
 import { type Start, start } from '../src/start.ts';
 import { createStateDir } from '../src/state-dir.ts';
@@ -31,6 +31,12 @@ describe('start', () => {
   const runs = () => readdirSync(join(root, 'home-runs'));
   const sessions = () => kinds().filter((kind) => kind === 'session');
   const nextPoll = () => vi.advanceTimersByTimeAsync(POLL_MS);
+  const acceptAnother = () =>
+    appendEvent(join(home, 'journal'), {
+      kind: 'accept',
+      path: run.project.path,
+      item: 'T-002',
+    });
 
   beforeEach(() => {
     root = realpathSync(mkdtempSync(join(tmpdir(), 'craftory-test-')));
@@ -119,6 +125,41 @@ describe('start', () => {
       await ended;
     },
   );
+
+  it('Given an item accepted while another builds, When the status is written, Then the end of the run is journaled', async () => {
+    // Arrange
+    const sut = start;
+
+    // Act
+    const ended = sut(run);
+    acceptAnother();
+    endTurn(launchArgs(), FULL_ID);
+    writeStatus(launchArgs(), `FINISHED ${URL}\n`);
+    await nextPoll();
+    await ended;
+
+    // Assert
+    expect(kinds()).toEqual(['launch', 'session', 'accept', 'status', 'run']);
+  });
+
+  it('Given an item accepted while another builds, When it is started, Then it throws and nothing starts', async () => {
+    // Arrange
+    const sut = start;
+    const ended = sut(run);
+    acceptAnother();
+
+    // Act / Assert
+    await expect(sut({ ...run, item: 'T-002' })).rejects.toThrow(
+      'an item is building: toy-T-001-1',
+    );
+    expect(kinds()).toEqual(['launch', 'session', 'accept']);
+    expect(runs()).toHaveLength(1);
+
+    endTurn(launchArgs(), FULL_ID);
+    writeStatus(launchArgs(), `FINISHED ${URL}\n`);
+    await nextPoll();
+    await ended;
+  });
 
   it('Given a run that ended, When another item is started, Then it is launched', async () => {
     // Arrange
