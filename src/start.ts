@@ -6,7 +6,7 @@ import { journalPath, runsPath } from './home.ts';
 import { appendEvent, readJournalSoFar } from './journal.ts';
 import type { Project } from './registry.ts';
 import { nextItem, recordElection, type Scope } from './scheduler.ts';
-import { standingOf } from './scope.ts';
+import { type AwaitingMerge, awaitedMerge, standingOf } from './scope.ts';
 import { stopSession } from './session-host.ts';
 import {
   createStateDir,
@@ -41,9 +41,10 @@ type End = {
 };
 
 const POLL_INTERVAL_MS = 1000;
+const MERGE_POLL_INTERVAL_MS = 60_000;
 
-const nextPoll = (): Promise<void> =>
-  new Promise((resolve) => setTimeout(resolve, POLL_INTERVAL_MS));
+const pause = (duration: number): Promise<void> =>
+  new Promise((resolve) => setTimeout(resolve, duration));
 
 const openRun = (home: string): OpenRun | undefined => {
   const events = readJournalSoFar(journalPath(home));
@@ -78,6 +79,31 @@ const recordEnd = ({ claude, gh, home }: Start): void => {
   recordRunId(home, fullId);
 };
 
+const awaitedIn = ({ home, project }: Start): AwaitingMerge | undefined =>
+  awaitedMerge(readJournalSoFar(journalPath(home)), project.path);
+
+const lookAtMerge = async (
+  run: Start,
+  { path, item, url }: AwaitingMerge,
+): Promise<void> => {
+  const outcome = outcomeOf(run.gh, path, url);
+  if (outcome !== 'awaiting-merge')
+    return appendEvent(journalPath(run.home), { kind: outcome, path, item });
+  await pause(MERGE_POLL_INTERVAL_MS);
+  // Another start may have launched an item during the pause: this throws then.
+  recordEnd(run);
+};
+
+const mergeDecided = async (run: Start): Promise<void> => {
+  let merge = awaitedIn(run);
+  if (merge === undefined) return;
+  console.log(`${merge.item} waits for the merge of ${merge.url}`);
+  while (merge !== undefined) {
+    await lookAtMerge(run, merge);
+    merge = awaitedIn(run);
+  }
+};
+
 const newStateDir = (home: string): string => {
   const runs = runsPath(home);
   mkdirSync(runs, { recursive: true });
@@ -85,7 +111,7 @@ const newStateDir = (home: string): string => {
 };
 
 const statusWritten = async (stateDir: string): Promise<void> => {
-  while (!holdsStatus(stateDir)) await nextPoll();
+  while (!holdsStatus(stateDir)) await pause(POLL_INTERVAL_MS);
 };
 
 const refuseUndone = (
@@ -122,11 +148,13 @@ const build = async (
   launchCraft({ ...run, item, stateDir });
   await statusWritten(stateDir);
   recordEnd(run);
+  await mergeDecided(run);
   refuseUndone(run, item, readStatus(stateDir));
 };
 
 export const start = async (run: Start): Promise<void> => {
   recordEnd(run);
+  await mergeDecided(run);
   let item = run.item ?? elect(run);
   while (item !== undefined) {
     const stateDir = newStateDir(run.home);

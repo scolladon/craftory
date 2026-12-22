@@ -44,6 +44,7 @@ describe('start', () => {
   const launchArgs = () => calls(root)[0]?.args ?? [];
   const runs = () => readdirSync(join(root, 'home-runs'));
   const sessions = () => kinds().filter((kind) => kind === 'session');
+  const launched = () => vi.advanceTimersByTimeAsync(0);
   const nextPoll = () => vi.advanceTimersByTimeAsync(POLL_MS);
   const acceptAnother = () =>
     appendEvent(join(home, 'journal'), {
@@ -111,6 +112,7 @@ describe('start', () => {
 
     // Act
     const ended = sut(run);
+    await launched();
     for (const turn of [1, 2, 3]) {
       endTurn(launchArgs(), FULL_ID);
       await nextPoll();
@@ -146,6 +148,7 @@ describe('start', () => {
       // Arrange
       const sut = start;
       const ended = sut(run);
+      await launched();
       const second = {
         ...run,
         project: { ...run.project, name },
@@ -173,6 +176,7 @@ describe('start', () => {
 
     // Act
     const ended = sut(run);
+    await launched();
     acceptAnother();
     endTurn(launchArgs(), FULL_ID);
     writeStatus(launchArgs(), `FINISHED ${URL}\n`);
@@ -194,6 +198,7 @@ describe('start', () => {
     // Arrange
     const sut = start;
     const ended = sut(run);
+    await launched();
     acceptAnother();
 
     // Act / Assert
@@ -240,6 +245,7 @@ describe('start', () => {
     // Arrange
     const sut = start;
     const ended = sut(run);
+    await launched();
     elect();
 
     // Act / Assert
@@ -413,6 +419,7 @@ describe('start', () => {
       const refusal = expect(ended).rejects.toThrow(
         `the run did not finish: ${content}`,
       );
+      await launched();
       endTurn(launchArgs(), FULL_ID);
       writeStatus(launchArgs(), content);
       await nextPoll();
