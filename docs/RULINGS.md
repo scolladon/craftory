@@ -93,3 +93,4 @@ What is settled, what was refused, for which paths. One line per ruling, append-
 - R-089 [src/scheduler.ts] The scheduler is a query for the next item and a command that journals the election; no craftory command calls them before the hand-off does. Refused: start with no item launching the next one · A next command that prints it.
 - R-090 [src/scheduler.ts] An open item whose engine is plain is elected as any other. Refused: Passing it over until the plain engine exists. Adopted: DOCTRINE(D-1).
 - R-091 [src/scheduler.ts] A dependency is done when its line is ticked on the default branch. Refused: Ticked and its PR seen merged by craftory. Adopted: DOCTRINE(D-1).
+- R-092 [src/vcs-host.ts] The VcsHost is one function, outcomeOf, given the path of the gh executable; the tests run a stub gh. Refused: A VcsHost type with a gh adapter and an in-memory fake. Adopted: R-002, R-042.
