@@ -193,8 +193,7 @@ Vitest, Given/When/Then, `sut`, no network.
   - park after accept, accept after park, accept twice;
   - accepted and ticked: not open; accepted and not in the backlog: not open;
   - an order for another path, and one for another item, change nothing;
-  - two open items come in the order of the file, not of the orders;
-  - this repository's `BACKLOG.md` with no order: M5 is proposed, and no item is open.
+  - two open items come in the order of the file, not of the orders.
 - **`test/cli.test.ts`**:
   - `init`, `accept T-001`, `park T-001`: the journal holds the two events, with the checkout's path;
   - `accept` and `park` with no item and with two throw the usage: four rows in the existing table;

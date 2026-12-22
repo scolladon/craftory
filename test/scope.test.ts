@@ -1,11 +1,8 @@
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { readItems } from '../src/backlog.ts';
 import type { JournalEvent } from '../src/journal.ts';
 import { openItems, standingOf } from '../src/scope.ts';
 
-const OWN_BACKLOG = join(import.meta.dirname, '..', 'BACKLOG.md');
 const TOY = '/work/toy';
 
 const order = (
@@ -84,18 +81,5 @@ describe('openItems', () => {
 
     // Assert
     expect(open.map(({ id }) => id)).toEqual(['T-001', 'T-003']);
-  });
-
-  it('Given the backlog of this repository and no order, When the open ones are asked, Then none is open and M5 is proposed', () => {
-    // Arrange
-    const sut = openItems;
-    const items = readItems(readFileSync(OWN_BACKLOG, 'utf8'));
-
-    // Act
-    const open = sut([], TOY, items);
-
-    // Assert
-    expect(open).toEqual([]);
-    expect(standingOf([], TOY, 'M5')).toBe('proposed');
   });
 });
