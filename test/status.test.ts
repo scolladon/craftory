@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseStatus } from '../src/status.ts';
+import { deliveryOf, parseStatus } from '../src/status.ts';
 
 const LONG_REASON = '😀'.repeat(241);
 const malformed = (input: string) => ({ kind: 'malformed', content: input });
@@ -147,6 +147,36 @@ describe('parseStatus', () => {
       const result = sut(input);
 
       expect(result).toEqual(malformed(input));
+    },
+  );
+});
+
+describe('deliveryOf', () => {
+  it.each([
+    { content: 'FINISHED https://x.test/a\n', delivery: 'https://x.test/a' },
+    {
+      content: 'BLOCKED integrate: not merged https://x.test/a\n',
+      delivery: 'https://x.test/a',
+    },
+    { content: 'BLOCKED integrate: not merged feat/x\n', delivery: 'feat/x' },
+    { content: 'BLOCKED build: not merged feat/x\n', delivery: undefined },
+    { content: 'BLOCKED integrate: tests are red\n', delivery: undefined },
+    {
+      content: 'BLOCKED integrate: still not merged feat/x\n',
+      delivery: undefined,
+    },
+    { content: 'YIELDED r-1 integrate\n', delivery: undefined },
+  ])(
+    'Given a status read from $content, When its delivery is asked, Then it is $delivery',
+    ({ content, delivery }) => {
+      // Arrange
+      const sut = deliveryOf;
+
+      // Act
+      const result = sut(parseStatus(content));
+
+      // Assert
+      expect(result).toBe(delivery);
     },
   );
 });

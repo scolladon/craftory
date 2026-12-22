@@ -21,6 +21,7 @@ const ITEMS = [
   { id: 'T-002', deps: 'none' },
   { id: 'T-003', deps: 'T-001' },
 ];
+const OTHER_PULL_REQUEST = 'https://example.test/other/pull/1';
 const FINISHED_KINDS = ['launch', 'session', 'status', 'done', 'run'];
 
 const shortIdOf = (session: number): string => `aaaaaaa${session}`;
@@ -28,6 +29,9 @@ const fullIdOf = (session: number): string =>
   `${shortIdOf(session)}-5d0c-4b7e-9f43-0c7a3f1f5b11`;
 const pullRequest = (session: number): string =>
   `https://example.test/toy/pull/${session}`;
+const finished = (delivery: string): string => `FINISHED ${delivery}\n`;
+const notMerged = (delivery: string): string =>
+  `BLOCKED integrate: not merged ${delivery}\n`;
 const backlogWith = (...ticked: readonly string[]): string =>
   ITEMS.map(
     ({ id, deps }) =>
@@ -67,7 +71,7 @@ describe('the loop', () => {
   };
   const finish = (session: number, state: string): Promise<void> => {
     stubGh(root, { state, url: pullRequest(session) });
-    return endSession(session, `FINISHED ${pullRequest(session)}\n`);
+    return endSession(session, finished(pullRequest(session)));
   };
 
   beforeEach(() => {
@@ -146,37 +150,82 @@ describe('the loop', () => {
   });
 
   it.each([
-    { state: 'OPEN', url: pullRequest(1), standing: 'awaiting-merge' },
-    { state: 'CLOSED', url: pullRequest(1), standing: 'blocked' },
-    {
-      state: 'MERGED',
-      url: 'https://example.test/other/pull/1',
-      standing: 'blocked',
-    },
+    { state: 'CLOSED', content: finished(pullRequest(1)) },
+    { state: 'MERGED', content: finished(OTHER_PULL_REQUEST) },
+    { state: 'CLOSED', content: notMerged(pullRequest(1)) },
+    { state: 'MERGED', content: notMerged(OTHER_PULL_REQUEST) },
+    { state: 'MERGED', content: notMerged('feat/x') },
   ])(
-    'Given a pull request of the project that is $state, When the run finishes with $url, Then start throws that the item is $standing and the next start builds another item',
-    async ({ state, url, standing }) => {
+    'Given a pull request of the project that is $state, When the run ends with $content, Then start throws that the item is blocked and the next start builds another item',
+    async ({ state, content }) => {
       // Arrange
       const sut = start;
       stubGh(root, { state, url: pullRequest(1) });
 
       // Act
       const refusal = expect(sut(run)).rejects.toThrow(
-        `T-001 is ${standing}: FINISHED ${url}`,
+        `T-001 is blocked: ${content}`,
       );
-      await endSession(1, `FINISHED ${url}\n`);
+      await endSession(1, content);
       await refusal;
-      const next = expect(sut(run)).rejects.toThrow('T-002 is awaiting-merge');
-      await finish(2, 'OPEN');
+      const next = expect(sut(run)).rejects.toThrow('T-002 is blocked');
+      await finish(2, 'CLOSED');
       await next;
 
       // Assert
       expect(prompts()).toEqual(['/craft:run T-001', '/craft:run T-002']);
-      expect(kinds()).toContain(standing);
       expect(kinds()).not.toContain('done');
       expect(callsOf('stop')).toHaveLength(2);
     },
   );
+
+  it.each([
+    { content: finished(pullRequest(1)) },
+    { content: notMerged(pullRequest(1)) },
+  ])(
+    'Given a pull request that is open, When the run ends with $content, Then the item awaits the merge of that pull request',
+    async ({ content }) => {
+      // Arrange
+      const sut = start;
+      stubGh(root, { state: 'OPEN', url: pullRequest(1) });
+
+      // Act
+      const refusal = expect(sut(run)).rejects.toThrow(
+        `T-001 is awaiting-merge: ${content}`,
+      );
+      await endSession(1, content);
+      await refusal;
+
+      // Assert
+      expect(journal()).toContainEqual(
+        expect.objectContaining({
+          kind: 'awaiting-merge',
+          path: run.project.path,
+          item: 'T-001',
+          url: pullRequest(1),
+        }),
+      );
+      expect(callsOf('stop')).toHaveLength(1);
+    },
+  );
+
+  it('Given a pull request that was merged meanwhile, When the run ends as not merged, Then the item is done and the next one is launched', async () => {
+    // Arrange
+    const sut = start;
+    stubGh(root, { state: 'MERGED', url: pullRequest(1) });
+
+    // Act
+    const refusal = expect(sut(run)).rejects.toThrow('T-002 is blocked');
+    await endSession(1, notMerged(pullRequest(1)));
+    await finish(2, 'CLOSED');
+    await refusal;
+
+    // Assert
+    expect(prompts()).toEqual(['/craft:run T-001', '/craft:run T-002']);
+    expect(journal()).toContainEqual(
+      expect.objectContaining({ kind: 'done', item: 'T-001' }),
+    );
+  });
 
   it.each([
     { asked: 'no item', item: undefined, first: 'T-001', second: 'T-002' },

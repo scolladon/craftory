@@ -15,7 +15,7 @@ import {
   readElection,
   readStatus,
 } from './state-dir.ts';
-import { parseStatus, type Status } from './status.ts';
+import { deliveryOf, parseStatus, type Status } from './status.ts';
 import { type Outcome, outcomeOf } from './vcs-host.ts';
 
 export type Start = {
@@ -35,7 +35,10 @@ type OpenRun = {
   readonly stateDir: string;
 };
 
-type End = { readonly status: Status; readonly outcome: Outcome | undefined };
+type End = {
+  readonly status: Status;
+  readonly delivery?: { readonly kind: Outcome; readonly url: string };
+};
 
 const POLL_INTERVAL_MS = 1000;
 
@@ -56,20 +59,20 @@ const endOf = (gh: string, { name, path, stateDir }: OpenRun): End => {
   if (!holdsStatus(stateDir))
     throw new Error(`an item is building: ${name}, no status in ${stateDir}`);
   const status = parseStatus(readStatus(stateDir));
-  const outcome =
-    status.kind === 'finished' ? outcomeOf(gh, path, status.url) : undefined;
-  return { status, outcome };
+  const url = deliveryOf(status);
+  if (url === undefined) return { status };
+  return { status, delivery: { kind: outcomeOf(gh, path, url), url } };
 };
 
 const recordEnd = ({ claude, gh, home }: Start): void => {
   const run = openRun(home);
   if (run === undefined) return;
   const { path, item, shortId, fullId } = run;
-  const { status, outcome } = endOf(gh, run);
+  const { status, delivery } = endOf(gh, run);
   const journal = journalPath(home);
   appendEvent(journal, { kind: 'status', status });
-  if (outcome !== undefined) {
-    appendEvent(journal, { kind: outcome, path, item });
+  if (delivery !== undefined) {
+    appendEvent(journal, { ...delivery, path, item });
     stopSession(claude, path, shortId);
   }
   recordRunId(home, fullId);
@@ -90,7 +93,7 @@ const refuseUndone = (
   item: string,
   content: string,
 ): void => {
-  if (parseStatus(content).kind !== 'finished')
+  if (deliveryOf(parseStatus(content)) === undefined)
     throw new Error(`the run did not finish: ${content}`);
   const events = readJournalSoFar(journalPath(home));
   const standing = standingOf(events, project.path, item);

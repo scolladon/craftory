@@ -9,7 +9,13 @@ const order = (
   kind: 'accept' | 'park' | 'done' | 'awaiting-merge' | 'blocked',
   item: string,
   path = TOY,
-): JournalEvent => ({ kind, path, item, at: '2026-01-01T00:00:00.000Z' });
+): JournalEvent => ({
+  kind,
+  path,
+  item,
+  url: 'https://example.test/toy/pull/1',
+  at: '2026-01-01T00:00:00.000Z',
+});
 
 const accept = order('accept', 'T-001');
 const park = order('park', 'T-001');
