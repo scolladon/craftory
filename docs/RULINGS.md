@@ -94,3 +94,4 @@ What is settled, what was refused, for which paths. One line per ruling, append-
 - R-090 [src/scheduler.ts] An open item whose engine is plain is elected as any other. Refused: Passing it over until the plain engine exists. Adopted: DOCTRINE(D-1).
 - R-091 [src/scheduler.ts] A dependency is done when its line is ticked on the default branch. Refused: Ticked and its PR seen merged by craftory. Adopted: DOCTRINE(D-1).
 - R-092 [src/vcs-host.ts] The VcsHost is one function, outcomeOf, given the path of the gh executable; the tests run a stub gh. Refused: A VcsHost type with a gh adapter and an in-memory fake. Adopted: R-002, R-042.
+- R-093 [src/vcs-host.ts] A finished url is a PR of the project when it equals the url of one of the 100 newest PRs that gh pr list gives in the project's checkout. Refused: gh pr view of the number, then its url compared · gh pr view of the url, then its repository compared.
