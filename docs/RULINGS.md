@@ -89,3 +89,4 @@ What is settled, what was refused, for which paths. One line per ruling, append-
 - R-085 [src/start.ts] An item is building when the last event of kind session or status is a session event. Refused: The last event that is neither accept nor park · Refusing an order while an item builds.
 - R-086 [src/start.ts, src/cli.ts] start takes an item that is not open, as before. Refused: Refusing it, with a fetch on each start. Adopted: DOCTRINE(D-1).
 - R-087 [src/scheduler.ts] An election names one backlog id when the first line of next.prompt holds exactly one id of the backlog; the other lines are not read. Refused: The whole text holds one id · The first line is /craft:run and the id, nothing else.
+- R-088 [src/journal.ts, src/scheduler.ts] An election is a journal event of kind election that holds the rationale, the whole prompt, and the item elected or the reason it is ignored. Refused: Fields on the status event · Fields on the next launch event.
