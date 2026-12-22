@@ -156,7 +156,7 @@
   - Delivers: the scope ledger in the craftory home. `accept` adds ids; `park` records a refusal. An unticked item is accepted, parked or proposed. Only an open item is scheduled.
   - Evidence: tests: an unticked item that is in no ledger is proposed and is never given to the scheduler; an accepted one is open; a parked one is not; both orders are journaled.
   - Not here: the owner's confirmation of `accept` (F-026).
-- [ ] **F-011** Scheduler: next item, election check, prompts built from ids
+- [x] **F-011** Scheduler: next item, election check, prompts built from ids — [design](docs/design/next-item-election.md)
   - covers: SCH-1, SCH-2, SCH-3, HND-6
   - size: M
   - deps: F-006, F-010
