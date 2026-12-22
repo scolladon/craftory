@@ -6,13 +6,13 @@
 > SoT — *intent:* `docs/PRD.md` (v0.5) · *architecture:* `docs/PRD.md` §10, a sketch, until a design doc lands
 > · *decisions:* `docs/PRD.md` §16, every row ruled · *spikes:* the two reports named in `docs/PRD.md` §2
 
-## Status — M0 done, M1 next
+## Status — M1 done, M2 next
 
 | Phase | What | State |
 |---|---|---|
 | M0 | Bootstrap: repository, test command, CI | ✅ done |
-| M1 | Walking skeleton, on a toy repository | ⏭️ next |
-| M2 | The loop, on a toy repository | ⬜ planned |
+| M1 | Walking skeleton, on a toy repository | ✅ done |
+| M2 | The loop, on a toy repository | ⏭️ next |
 | M3 | Safety and budget, on a toy repository | ⬜ planned |
 | M4 | Asks and messages over Remote Control | ⬜ planned |
 | Gate | I1 to I8 shown on the toy repository; the first real project starts here: craftory itself (D6) | ⬜ planned |
@@ -111,13 +111,14 @@
   - Delivers: `craftory start <item>` for the project registered at the current directory: it launches the item, waits for the `status` file, reads it, and journals each transition. When craftory was stopped during a wait, the next `start` journals the `status` it missed, then launches. A turn end or an idle session is never read as the end of the run. The first `bin`: it wires `start`, and `init`, which F-003 left a function, and prints the lines to commit.
   - Evidence: a hermetic end-to-end test against the stub: a launch, several turn ends with no `status`, then `FINISHED <url>` read and journaled; a second `start` on the same project while an item builds starts nothing.
   - Not here: several projects building in parallel (F-043).
-- [ ] **F-008** M1 exit: one live toy craft item, from launch to a read `FINISHED`
+- [x] **F-008** M1 exit: one live toy craft item, from launch to a read `FINISHED`
   - covers: PRJ-1, SES-1, SES-2, HND-1, HND-2, HND-8, SAF-7, OBS-2
   - size: S
   - deps: F-007
   - engine: plain
   - Delivers: the live run that ends M1, on the toy repository, with the real CLI.
   - Evidence: the journal of the run, from the launch to the read `FINISHED`; the merged toy PR; the session's name as `claude agents` shows it. The record lands by PR.
+  - Record: `docs/probes/F-008.md`, on CLI 2.1.355: done. `start` read `FINISHED` and journaled it with the run id; the toy PR is <https://github.com/scolladon/craftory-toy/pull/2>. The journal is in `docs/probes/F-008/`.
 
 **Surface gate:** one toy craft item goes from launch to a read `FINISHED`.
 

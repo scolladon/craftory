@@ -1,0 +1,4 @@
+{"kind":"launch","prompt":"/craft:run --policy push=always --policy propose=always --policy integrate=always --policy teardown=always --policy external-send=never T-002","flags":["--policy","push=always","--policy","propose=always","--policy","integrate=always","--policy","teardown=always","--policy","external-send=never"],"approvals":{"push":"always","propose":"always","integrate":"always","teardown":"always","external-send":"never"},"stateDir":"~/.craftory-runs/run-6WAtbM","at":"2026-12-22T09:09:20.464Z"}
+{"kind":"session","name":"craftory-toy-T-002-1","shortId":"d3d2b2b5","fullId":"d3d2b2b5-69bd-4bc4-b614-9aaa73ee9a61","at":"2026-12-22T09:09:21.155Z"}
+{"kind":"status","status":{"kind":"finished","url":"https://github.com/scolladon/craftory-toy/pull/2"},"at":"2026-12-22T09:14:26.827Z"}
+{"kind":"run","runId":"count-words","at":"2026-12-22T09:14:26.834Z"}
