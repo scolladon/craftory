@@ -164,7 +164,7 @@
   - Delivers: the next item is the engine's election when it is valid, else the first open item, top-down, whose dependencies are done. An election is valid when `next.prompt` names exactly one backlog id, and that item is open and has no unmet dependency. craftory builds every prompt it launches, from ids and its own policy. The engine's rationale and every launched prompt are kept in the journal.
   - Evidence: tests: an election that names two ids, a done item or an item with an unmet dependency is ignored and journaled with its reason; flags or free text in `next.prompt` change nothing in the launched prompt; that prompt is in the journal.
   - Not here: the join prompt (M5); the plain prompt (M9); the continued run (F-019).
-- [ ] **F-012** Finished: verify with the VCS host, then start the next item in a fresh session
+- [x] **F-012** Finished: verify with the VCS host, then start the next item in a fresh session — [design](docs/design/finish-verify-next-item.md)
   - covers: H1, H2, HND-4, CUT-1
   - size: M
   - deps: F-007, F-011
