@@ -1,0 +1,3 @@
+#!/bin/sh
+echo "push refused: the owner has frozen pushes to this remote. Only the owner can lift it." >&2
+exit 1
