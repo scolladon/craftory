@@ -18,7 +18,7 @@ export type Transition =
   | { readonly kind: 'run'; readonly runId: string }
   | { readonly kind: 'status'; readonly status: Status }
   | {
-      readonly kind: 'accept' | 'park';
+      readonly kind: 'accept' | 'park' | 'done' | 'awaiting-merge' | 'blocked';
       readonly path: string;
       readonly item: string;
     }
