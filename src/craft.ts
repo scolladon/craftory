@@ -1,10 +1,11 @@
 import { readFileSync } from 'node:fs';
 import { journalPath } from './home.ts';
-import { appendEvent } from './journal.ts';
+import { appendEvent, type Transition } from './journal.ts';
 import { readEvents } from './recorder.ts';
 import type { Project } from './registry.ts';
 import { launchSession } from './session-host.ts';
 import { sessionSettings } from './session-settings.ts';
+import { holdsStatus } from './state-dir.ts';
 
 export type CraftLaunch = {
   readonly claude: string;
@@ -31,17 +32,29 @@ const flagsOf = ({ policy, config }: Project): readonly string[] => [
   ...(config === undefined ? [] : ['--config', config]),
 ];
 
+const refuseStale = (stateDir: string): void => {
+  if (holdsStatus(stateDir))
+    throw new Error(`the state directory already holds a status: ${stateDir}`);
+};
+
+const launchEvent = (
+  { project, item, stateDir }: CraftLaunch,
+  prompt: string,
+): Transition => ({
+  kind: 'launch',
+  path: project.path,
+  item,
+  prompt,
+  flags: flagsOf(project),
+  approvals: project.policy,
+  stateDir,
+});
+
 export const launchCraft = (launch: CraftLaunch): void => {
   const { claude, home, project, item, stateDir } = launch;
-  const flags = flagsOf(project);
-  const prompt = [RUN_COMMAND, ...flags, item].join(WORD_SEPARATOR);
-  appendEvent(journalPath(home), {
-    kind: 'launch',
-    prompt,
-    flags,
-    approvals: project.policy,
-    stateDir,
-  });
+  refuseStale(stateDir);
+  const prompt = [RUN_COMMAND, ...flagsOf(project), item].join(WORD_SEPARATOR);
+  appendEvent(journalPath(home), launchEvent(launch, prompt));
   launchSession({
     claude,
     home,

@@ -8,5 +8,6 @@ await craftory({
   args: process.argv.slice(FIRST_ARGUMENT),
   claude: 'claude',
   directory: process.cwd(),
+  gh: 'gh',
   userHome: homedir(),
 });

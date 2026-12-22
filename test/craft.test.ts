@@ -2,6 +2,7 @@ import {
   lstatSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   realpathSync,
   rmSync,
@@ -139,6 +140,8 @@ describe('craft', () => {
         expect(readJournal(join(home, 'journal'))).toEqual([
           {
             kind: 'launch',
+            path: launch.project.path,
+            item: ITEM,
             prompt,
             flags,
             approvals: settled.policy,
@@ -182,6 +185,21 @@ describe('craft', () => {
       expect(
         readJournal(join(home, 'journal')).map(({ kind }) => kind),
       ).toEqual(['launch']);
+    });
+
+    it('Given a state directory that holds a status, When craft is launched, Then it throws, nothing is journaled and claude is not called', () => {
+      // Arrange
+      const sut = launchCraft;
+      const { stateDir } = launch;
+      mkdirSync(stateDir);
+      writeFileSync(join(stateDir, 'status'), 'BLOCKED build: tests are red\n');
+
+      // Act / Assert
+      expect(() => sut(launch)).toThrow(
+        `the state directory already holds a status: ${stateDir}`,
+      );
+      expect(readdirSync(home)).toEqual(['run-a1']);
+      expect(readdirSync(root)).not.toContain('calls');
     });
 
     it('Given an environment with no state directory, When craft is launched, Then the environment of claude holds none', () => {

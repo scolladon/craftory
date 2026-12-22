@@ -6,13 +6,16 @@ import { openItems, standingOf } from '../src/scope.ts';
 const TOY = '/work/toy';
 
 const order = (
-  kind: 'accept' | 'park',
+  kind: 'accept' | 'park' | 'done' | 'awaiting-merge' | 'blocked',
   item: string,
   path = TOY,
 ): JournalEvent => ({ kind, path, item, at: '2026-01-01T00:00:00.000Z' });
 
 const accept = order('accept', 'T-001');
 const park = order('park', 'T-001');
+const done = order('done', 'T-001');
+const awaitingMerge = order('awaiting-merge', 'T-001');
+const blocked = order('blocked', 'T-001');
 
 describe('standingOf', () => {
   it.each([
@@ -30,6 +33,26 @@ describe('standingOf', () => {
       standing: 'accepted',
     },
     { given: 'two accepts', events: [accept, accept], standing: 'accepted' },
+    {
+      given: 'an accept then a done',
+      events: [accept, done],
+      standing: 'done',
+    },
+    {
+      given: 'an accept then an awaiting-merge',
+      events: [accept, awaitingMerge],
+      standing: 'awaiting-merge',
+    },
+    {
+      given: 'an accept then a blocked',
+      events: [accept, blocked],
+      standing: 'blocked',
+    },
+    {
+      given: 'a blocked then an accept',
+      events: [accept, blocked, accept],
+      standing: 'accepted',
+    },
     {
       given: 'an accept, then a park of another item',
       events: [accept, order('park', 'T-002')],
@@ -66,6 +89,9 @@ describe('openItems', () => {
         '- [ ] **T-002** Parked',
         '- [ ] **T-003** Accepted first',
         '- [ ] **T-004** In no order',
+        '- [ ] **T-005** Done and not ticked',
+        '- [ ] **T-006** Awaiting its merge',
+        '- [ ] **T-007** Blocked',
       ].join('\n'),
     );
     const events = [
@@ -73,6 +99,12 @@ describe('openItems', () => {
       order('accept', 'T-000'),
       order('park', 'T-002'),
       order('accept', 'T-999'),
+      order('accept', 'T-005'),
+      order('accept', 'T-006'),
+      order('accept', 'T-007'),
+      order('done', 'T-005'),
+      order('awaiting-merge', 'T-006'),
+      order('blocked', 'T-007'),
       accept,
     ];
 

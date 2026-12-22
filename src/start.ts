@@ -1,23 +1,41 @@
 import { mkdirSync } from 'node:fs';
+import { readItems } from './backlog.ts';
 import { launchCraft, recordRunId } from './craft.ts';
+import { fetchDefaultBranch, readFromDefaultBranch } from './default-branch.ts';
 import { journalPath, runsPath } from './home.ts';
 import { appendEvent, readJournalSoFar } from './journal.ts';
 import type { Project } from './registry.ts';
-import { createStateDir, holdsStatus, readStatus } from './state-dir.ts';
-import { parseStatus } from './status.ts';
+import { nextItem, recordElection, type Scope } from './scheduler.ts';
+import { standingOf } from './scope.ts';
+import { stopSession } from './session-host.ts';
+import {
+  createStateDir,
+  type Election,
+  holdsStatus,
+  readElection,
+  readStatus,
+} from './state-dir.ts';
+import { parseStatus, type Status } from './status.ts';
+import { type Outcome, outcomeOf } from './vcs-host.ts';
 
 export type Start = {
   readonly claude: string;
+  readonly gh: string;
   readonly home: string;
   readonly project: Project;
-  readonly item: string;
+  readonly item: string | undefined;
 };
 
 type OpenRun = {
   readonly name: string;
+  readonly shortId: string;
   readonly fullId: string;
+  readonly path: string;
+  readonly item: string;
   readonly stateDir: string;
 };
+
+type End = { readonly status: Status; readonly outcome: Outcome | undefined };
 
 const POLL_INTERVAL_MS = 1000;
 
@@ -31,17 +49,29 @@ const openRun = (home: string): OpenRun | undefined => {
   );
   const launch = events.findLast((event) => event.kind === 'launch');
   if (last?.kind !== 'session' || launch === undefined) return undefined;
-  return { ...last, stateDir: launch.stateDir };
+  return { ...last, ...launch };
 };
 
-const recordEnd = (home: string): void => {
-  const run = openRun(home);
-  if (run === undefined) return;
-  const { name, fullId, stateDir } = run;
+const endOf = (gh: string, { name, path, stateDir }: OpenRun): End => {
   if (!holdsStatus(stateDir))
     throw new Error(`an item is building: ${name}, no status in ${stateDir}`);
   const status = parseStatus(readStatus(stateDir));
-  appendEvent(journalPath(home), { kind: 'status', status });
+  const outcome =
+    status.kind === 'finished' ? outcomeOf(gh, path, status.url) : undefined;
+  return { status, outcome };
+};
+
+const recordEnd = ({ claude, gh, home }: Start): void => {
+  const run = openRun(home);
+  if (run === undefined) return;
+  const { path, item, shortId, fullId } = run;
+  const { status, outcome } = endOf(gh, run);
+  const journal = journalPath(home);
+  appendEvent(journal, { kind: 'status', status });
+  if (outcome !== undefined) {
+    appendEvent(journal, { kind: outcome, path, item });
+    stopSession(claude, path, shortId);
+  }
   recordRunId(home, fullId);
 };
 
@@ -55,17 +85,49 @@ const statusWritten = async (stateDir: string): Promise<void> => {
   while (!holdsStatus(stateDir)) await nextPoll();
 };
 
-const refuseUnfinished = (content: string): void => {
+const refuseUndone = (
+  { home, project }: Start,
+  item: string,
+  content: string,
+): void => {
   if (parseStatus(content).kind !== 'finished')
     throw new Error(`the run did not finish: ${content}`);
+  const events = readJournalSoFar(journalPath(home));
+  const standing = standingOf(events, project.path, item);
+  if (standing !== 'done')
+    throw new Error(`${item} is ${standing}: ${content}`);
+};
+
+const freshScope = ({ home, project }: Start): Scope => {
+  const { path, backlog } = project;
+  fetchDefaultBranch(path);
+  const items = readItems(readFromDefaultBranch(path, backlog));
+  return { events: readJournalSoFar(journalPath(home)), path, items };
+};
+
+const elect = (run: Start, election?: Election): string | undefined => {
+  const scope = freshScope(run);
+  if (election !== undefined) recordElection(run.home, scope, election);
+  return nextItem(scope, election?.prompt);
+};
+
+const build = async (
+  run: Start,
+  item: string,
+  stateDir: string,
+): Promise<void> => {
+  launchCraft({ ...run, item, stateDir });
+  await statusWritten(stateDir);
+  recordEnd(run);
+  refuseUndone(run, item, readStatus(stateDir));
 };
 
 export const start = async (run: Start): Promise<void> => {
-  const { home } = run;
-  recordEnd(home);
-  const stateDir = newStateDir(home);
-  launchCraft({ ...run, stateDir });
-  await statusWritten(stateDir);
-  recordEnd(home);
-  refuseUnfinished(readStatus(stateDir));
+  recordEnd(run);
+  let item = run.item ?? elect(run);
+  while (item !== undefined) {
+    const stateDir = newStateDir(run.home);
+    await build(run, item, stateDir);
+    item = elect(run, readElection(stateDir));
+  }
 };

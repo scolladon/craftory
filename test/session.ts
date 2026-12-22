@@ -28,10 +28,18 @@ export const endTurn = (launch: readonly string[], fullId: string): void => {
       });
 };
 
-export const writeStatus = (
+const stateDirIn = (launch: readonly string[]): string =>
+  settingsIn(launch).env.CRAFT_DRIVER_STATE ?? '';
+
+export const writeStatus = (launch: readonly string[], content: string): void =>
+  writeFileSync(join(stateDirIn(launch), 'status'), content);
+
+export const writeElection = (
   launch: readonly string[],
-  content: string,
+  rationale: string,
+  prompt: string,
 ): void => {
-  const stateDir = settingsIn(launch).env.CRAFT_DRIVER_STATE ?? '';
-  writeFileSync(join(stateDir, 'status'), content);
+  const stateDir = stateDirIn(launch);
+  writeFileSync(join(stateDir, 'next.md'), rationale);
+  writeFileSync(join(stateDir, 'next.prompt'), prompt);
 };

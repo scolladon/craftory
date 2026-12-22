@@ -10,7 +10,11 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { appendEvent, readJournal, type Transition } from '../src/journal.ts';
 import type { Project } from '../src/registry.ts';
-import { type Launch, launchSession } from '../src/session-host.ts';
+import {
+  type Launch,
+  launchSession,
+  stopSession,
+} from '../src/session-host.ts';
 import { sessionSettings } from '../src/session-settings.ts';
 import { calls, stubClaude } from './claude.ts';
 
@@ -40,6 +44,8 @@ const FAILED_LAUNCHES = [
 ];
 const LAUNCH: Transition = {
   kind: 'launch',
+  path: '/work/toy',
+  item: 'F-004',
   prompt: '/craft:run F-004',
   flags: [],
   approvals: {},
@@ -187,5 +193,33 @@ describe('launchSession', () => {
     expect(() => sut(launch(join(root, 'missing')))).toThrow(
       expect.objectContaining({ code: 'ENOENT' }),
     );
+  });
+});
+
+describe('stopSession', () => {
+  let root: string;
+  let checkout: string;
+
+  beforeEach(() => {
+    root = realpathSync(mkdtempSync(join(tmpdir(), 'craftory-test-')));
+    checkout = join(root, 'checkout');
+    mkdirSync(checkout);
+  });
+
+  afterEach(() => {
+    rmSync(root, { recursive: true, force: true });
+  });
+
+  it('Given the short id of a session, When it is stopped, Then claude stops that session in the checkout', () => {
+    // Arrange
+    const sut = stopSession;
+
+    // Act
+    sut(stubClaude(root, 'ok', FULL_ID), checkout, SHORT_ID);
+
+    // Assert
+    expect(calls(root).map(({ args, cwd }) => ({ args, cwd }))).toEqual([
+      { args: ['stop', SHORT_ID], cwd: checkout },
+    ]);
   });
 });

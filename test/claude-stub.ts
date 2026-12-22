@@ -61,6 +61,7 @@ if (mode === 'untrusted') {
   );
   process.exit(1);
 }
+if (mode === 'unstoppable' && args[0] === 'stop') process.exit(1);
 if (args[0] === 'agents') process.stdout.write(listing());
 else if (mode !== 'silent') process.stdout.write(launched(args[2] ?? ''));
 if (mode === 'finished' && args[0] === '--bg') {

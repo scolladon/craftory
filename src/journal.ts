@@ -4,6 +4,8 @@ import type { Status } from './status.ts';
 export type Transition =
   | {
       readonly kind: 'launch';
+      readonly path: string;
+      readonly item: string;
       readonly prompt: string;
       readonly flags: readonly string[];
       readonly approvals: Readonly<Record<string, string>>;
@@ -18,7 +20,7 @@ export type Transition =
   | { readonly kind: 'run'; readonly runId: string }
   | { readonly kind: 'status'; readonly status: Status }
   | {
-      readonly kind: 'accept' | 'park';
+      readonly kind: 'accept' | 'park' | 'done' | 'awaiting-merge' | 'blocked';
       readonly path: string;
       readonly item: string;
     }
