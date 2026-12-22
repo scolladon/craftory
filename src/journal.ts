@@ -21,6 +21,13 @@ export type Transition =
       readonly kind: 'accept' | 'park';
       readonly path: string;
       readonly item: string;
+    }
+  | {
+      readonly kind: 'election';
+      readonly rationale: string;
+      readonly prompt: string;
+      readonly item?: string;
+      readonly ignored?: string;
     };
 
 export type JournalEvent = Transition & { readonly at: string };

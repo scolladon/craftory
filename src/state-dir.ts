@@ -3,13 +3,30 @@ import { join } from 'node:path';
 
 const RUN_DIR_PREFIX = 'run-';
 const STATUS_FILE = 'status';
+const RATIONALE_FILE = 'next.md';
+const PROMPT_FILE = 'next.prompt';
+
+export type Election = { readonly rationale: string; readonly prompt: string };
+
+const holds = (stateDir: string, file: string): boolean =>
+  lstatSync(join(stateDir, file), { throwIfNoEntry: false }) !== undefined;
+
+const read = (stateDir: string, file: string): string =>
+  readFileSync(join(stateDir, file), 'utf8');
 
 export const createStateDir = (parent: string): string =>
   mkdtempSync(join(parent, RUN_DIR_PREFIX));
 
 export const holdsStatus = (stateDir: string): boolean =>
-  lstatSync(join(stateDir, STATUS_FILE), { throwIfNoEntry: false }) !==
-  undefined;
+  holds(stateDir, STATUS_FILE);
 
 export const readStatus = (stateDir: string): string =>
-  readFileSync(join(stateDir, STATUS_FILE), 'utf8');
+  read(stateDir, STATUS_FILE);
+
+export const readElection = (stateDir: string): Election | undefined => {
+  if (!holds(stateDir, PROMPT_FILE)) return undefined;
+  return {
+    rationale: read(stateDir, RATIONALE_FILE),
+    prompt: read(stateDir, PROMPT_FILE),
+  };
+};

@@ -9,10 +9,23 @@ import {
 import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { createStateDir, holdsStatus, readStatus } from '../src/state-dir.ts';
+import {
+  createStateDir,
+  holdsStatus,
+  readElection,
+  readStatus,
+} from '../src/state-dir.ts';
 
 const OWNER_ONLY_MODE = 0o700;
 const PERMISSION_BITS = 0o777;
+const REAL_STATE_DIR = join(
+  import.meta.dirname,
+  '..',
+  'docs',
+  'probes',
+  'PB7',
+  'state',
+);
 
 describe('state dir', () => {
   let parent: string;
@@ -150,6 +163,37 @@ describe('state dir', () => {
 
       // Assert
       expect(result).toBe('BLOCKED build: é\n');
+    });
+  });
+
+  describe('readElection', () => {
+    it('Given the state dir of a real run that elected an item, When its election is read, Then the rationale and the prompt are returned as written', () => {
+      // Arrange
+      const sut = readElection;
+
+      // Act
+      const result = sut(REAL_STATE_DIR);
+
+      // Assert
+      expect(result).toEqual({
+        rationale: expect.stringMatching(
+          /^# Next: T-002 `countWords`\n[\s\S]+ in the main checkout\.\n$/,
+        ),
+        prompt: '/craft:run T-002\n',
+      });
+    });
+
+    it('Given a state dir with a status alone, When its election is read, Then there is none', () => {
+      // Arrange
+      const sut = readElection;
+      const stateDir = createStateDir(parent);
+      writeFileSync(join(stateDir, 'status'), 'FINISHED\n');
+
+      // Act
+      const result = sut(stateDir);
+
+      // Assert
+      expect(result).toBeUndefined();
     });
   });
 });
