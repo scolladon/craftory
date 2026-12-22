@@ -102,3 +102,4 @@ What is settled, what was refused, for which paths. One line per ruling, append-
 - R-098 [src/start.ts] gh is asked before the status is journaled; when gh fails nothing is journaled and the next start asks again. Refused: Asking after the status is journaled.
 - R-099 [src/start.ts, src/session-host.ts] craftory stops the session on every finished status, whatever the state of the PR, once the outcome is journaled. Refused: Stopping it after a done item only · Stopping it on every status.
 - R-100 [src/start.ts, src/cli.ts] start loops until it ends; the item is optional and only picks the first one to build. Refused: start with an item builds that one and returns · An item is required, then the loop.
+- R-101 [src/start.ts] The loop ends in silence with exit 0 when no item is ready, and throws when the item it built is not done. Refused: Throwing too when open items remain · Going on with the next ready item after an open or a closed PR.
