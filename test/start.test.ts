@@ -1,4 +1,5 @@
 import {
+  cpSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
@@ -7,7 +8,16 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest';
 import { launchCraft } from '../src/craft.ts';
 import { appendEvent, readJournal } from '../src/journal.ts';
 import { readEvents } from '../src/recorder.ts';
@@ -24,6 +34,7 @@ const URL = 'https://example.test/toy/pull/1';
 const POLL_MS = 1000;
 
 describe('start', () => {
+  let template: string;
   let root: string;
   let home: string;
   let run: Start & { readonly item: string };
@@ -48,17 +59,26 @@ describe('start', () => {
       item: 'T-002',
     });
 
+  beforeAll(() => {
+    template = mkdtempSync(join(tmpdir(), 'craftory-test-'));
+    publish(
+      createAuthor(template, 'main'),
+      'BACKLOG.md',
+      '- [x] **T-000** Ticked\n',
+    );
+    git(template, 'clone', remoteIn(template), join(template, 'checkout'));
+  });
+
+  afterAll(() => {
+    rmSync(template, { recursive: true, force: true });
+  });
+
   beforeEach(() => {
     root = realpathSync(mkdtempSync(join(tmpdir(), 'craftory-test-')));
     home = join(root, 'home');
     const checkout = join(root, 'checkout');
     mkdirSync(home);
-    publish(
-      createAuthor(root, 'main'),
-      'BACKLOG.md',
-      '- [x] **T-000** Ticked\n',
-    );
-    git(root, 'clone', remoteIn(root), checkout);
+    cpSync(join(template, 'checkout'), checkout, { recursive: true });
     vi.useFakeTimers({ toFake: ['Date', 'setTimeout'] });
     run = {
       claude: stubClaude(root, 'ok', FULL_ID),

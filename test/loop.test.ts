@@ -4,7 +4,6 @@ import {
   readdirSync,
   realpathSync,
   rmSync,
-  writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -14,7 +13,7 @@ import { type Start, start } from '../src/start.ts';
 import { calls, stubClaude } from './claude.ts';
 import { breakGh, stubGh } from './gh.ts';
 import { createAuthor, git, publish, remoteIn } from './git.ts';
-import { endTurn, writeStatus } from './session.ts';
+import { endTurn, writeElection, writeStatus } from './session.ts';
 
 const POLL_MS = 1000;
 const ITEMS = [
@@ -109,9 +108,7 @@ describe('the loop', () => {
 
     // Act
     const ended = sut(run);
-    const [stateDir = ''] = stateDirs();
-    writeFileSync(join(stateDir, 'next.md'), 'It is unblocked.\n');
-    writeFileSync(join(stateDir, 'next.prompt'), '/craft:run T-003\n');
+    writeElection(launchArgs(1), 'It is unblocked.\n', '/craft:run T-003\n');
     publishTicked('T-001');
     await finish(1, 'MERGED');
     publishTicked('T-001', 'T-003');
@@ -182,11 +179,11 @@ describe('the loop', () => {
   );
 
   it.each([
-    { item: undefined, built: ['/craft:run T-001', '/craft:run T-002'] },
-    { item: 'T-002', built: ['/craft:run T-002', '/craft:run T-001'] },
+    { asked: 'no item', item: undefined, first: 'T-001', second: 'T-002' },
+    { asked: 'T-002', item: 'T-002', first: 'T-002', second: 'T-001' },
   ])(
-    'Given the first item asked is $item and no line is ticked, When each pull request is merged, Then $built are built once and the dependent item waits',
-    async ({ item, built }) => {
+    'Given start is asked for $asked and no line is ticked, When each pull request is merged, Then $first then $second are built once and the dependent item waits',
+    async ({ item, first, second }) => {
       // Arrange
       const sut = start;
 
@@ -197,7 +194,10 @@ describe('the loop', () => {
       await ended;
 
       // Assert
-      expect(prompts()).toEqual(built);
+      expect(prompts()).toEqual([
+        `/craft:run ${first}`,
+        `/craft:run ${second}`,
+      ]);
     },
   );
 
@@ -227,6 +227,28 @@ describe('the loop', () => {
       'session',
     ]);
     expect(prompts()).toEqual(['/craft:run T-001', '/craft:run T-002']);
+  });
+
+  it('Given a session that cannot be stopped, When its pull request is merged, Then start throws after the outcome is journaled', async () => {
+    // Arrange
+    const sut = start;
+    stubGh(root, { state: 'MERGED', url: pullRequest(1) });
+
+    // Act
+    const refusal = expect(sut(run)).rejects.toThrow('Command failed');
+    endTurn(launchArgs(1), fullIdOf(1));
+    stubClaude(root, 'unstoppable', fullIdOf(1));
+    writeStatus(launchArgs(1), `FINISHED ${pullRequest(1)}\n`);
+    await vi.advanceTimersByTimeAsync(POLL_MS);
+    await refusal;
+
+    // Assert
+    expect(kinds().slice(ITEMS.length)).toEqual([
+      'launch',
+      'session',
+      'status',
+      'done',
+    ]);
   });
 
   it('Given a run that did not finish, When start is asked for no item again, Then its item is still open and is launched', async () => {
