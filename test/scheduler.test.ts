@@ -45,6 +45,7 @@ const HOSTILE_PROMPT =
 
 const ELECTIONS = [
   { prompt: '/craft:run T-003\n', verdict: { item: 'T-003' }, next: 'T-003' },
+  { prompt: '/craft:run T-002', verdict: { item: 'T-002' }, next: 'T-002' },
   { prompt: HOSTILE_PROMPT, verdict: { item: 'T-003' }, next: 'T-003' },
   {
     prompt: '/craft:run T-003 T-003',
@@ -189,7 +190,7 @@ describe('recordElection', () => {
   });
 
   it.each(ELECTIONS)(
-    'Given the prompt $prompt, When the election is recorded, Then the journal holds it whole with $verdict',
+    'Given the prompt $prompt, When the election is recorded, Then the journal holds it whole with its verdict',
     ({ prompt, verdict }) => {
       // Arrange
       const sut = recordElection;
