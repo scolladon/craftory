@@ -88,3 +88,8 @@ What is settled, what was refused, for which paths. One line per ruling, append-
 - R-084 [src/cli.ts] accept and park take one id per call, and each event holds one id. Refused: One or more ids per call, one event each. Adopted: DOCTRINE(D-1).
 - R-085 [src/start.ts] An item is building when the last event of kind session or status is a session event. Refused: The last event that is neither accept nor park · Refusing an order while an item builds.
 - R-086 [src/start.ts, src/cli.ts] start takes an item that is not open, as before. Refused: Refusing it, with a fetch on each start. Adopted: DOCTRINE(D-1).
+- R-087 [src/scheduler.ts] An election names one backlog id when the first line of next.prompt holds exactly one id of the backlog; the other lines are not read. Refused: The whole text holds one id · The first line is /craft:run and the id, nothing else.
+- R-088 [src/journal.ts, src/scheduler.ts] An election is a journal event of kind election that holds the rationale, the whole prompt, and the item elected or the reason it is ignored. Refused: Fields on the status event · Fields on the next launch event.
+- R-089 [src/scheduler.ts] The scheduler is a query for the next item and a command that journals the election; no craftory command calls them before the hand-off does. Refused: start with no item launching the next one · A next command that prints it.
+- R-090 [src/scheduler.ts] An open item whose engine is plain is elected as any other. Refused: Passing it over until the plain engine exists. Adopted: DOCTRINE(D-1).
+- R-091 [src/scheduler.ts] A dependency is done when its line is ticked on the default branch. Refused: Ticked and its PR seen merged by craftory. Adopted: DOCTRINE(D-1).

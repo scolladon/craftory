@@ -37,6 +37,13 @@ describe('start', () => {
       path: run.project.path,
       item: 'T-002',
     });
+  const elect = () =>
+    appendEvent(join(home, 'journal'), {
+      kind: 'election',
+      rationale: 'The first open item.\n',
+      prompt: '/craft:run T-002\n',
+      item: 'T-002',
+    });
 
   beforeEach(() => {
     root = realpathSync(mkdtempSync(join(tmpdir(), 'craftory-test-')));
@@ -172,6 +179,39 @@ describe('start', () => {
 
     // Assert
     expect(sessions()).toHaveLength(2);
+  });
+
+  it('Given a run that ended and its election, When another item is started, Then it is launched', async () => {
+    // Arrange
+    const sut = start;
+    const claude = stubClaude(root, 'finished', FULL_ID);
+    await sut({ ...run, claude });
+    elect();
+
+    // Act
+    await sut({ ...run, claude, item: 'T-002' });
+
+    // Assert
+    expect(sessions()).toHaveLength(2);
+  });
+
+  it('Given an election journaled while an item builds, When another item is started, Then it throws and nothing starts', async () => {
+    // Arrange
+    const sut = start;
+    const ended = sut(run);
+    elect();
+
+    // Act / Assert
+    await expect(sut({ ...run, item: 'T-002' })).rejects.toThrow(
+      'an item is building: toy-T-001-1',
+    );
+    expect(kinds()).toEqual(['launch', 'session', 'election']);
+    expect(runs()).toHaveLength(1);
+
+    endTurn(launchArgs(), FULL_ID);
+    writeStatus(launchArgs(), `FINISHED ${URL}\n`);
+    await nextPoll();
+    await ended;
   });
 
   describe('a run nobody waits for', () => {
