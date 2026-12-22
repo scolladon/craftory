@@ -84,3 +84,4 @@ What is settled, what was refused, for which paths. One line per ruling, append-
 - R-080 [src/backlog.ts] The reference suffix craft appends to a ticked line stays in the title. Refused: Cutting it off. Adopted: DOCTRINE(D-1).
 - R-081 [src/journal.ts, src/scope.ts] The scope ledger is the accept and park events of the journal; an item stands by the last order on it, and is proposed when there is none. Refused: A file in the home, beside the two events.
 - R-082 [src/journal.ts, src/scope.ts, src/cli.ts] An accept or park event names its project by the path of the registered project. Refused: The name of the project · Both, matched on the path.
+- R-083 [src/cli.ts] accept and park take an unknown or a ticked id as it is, with no fetch; such an id never makes an open item. Refused: Refusing it after a fetch of the default branch.
