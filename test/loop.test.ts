@@ -160,13 +160,33 @@ describe('the loop', () => {
   });
 
   it.each([
-    { state: 'CLOSED', content: finished(pullRequest(1)) },
-    { state: 'MERGED', content: finished(OTHER_PULL_REQUEST) },
-    { state: 'CLOSED', content: notMerged(pullRequest(1)) },
-    { state: 'MERGED', content: notMerged(OTHER_PULL_REQUEST) },
-    { state: 'MERGED', content: notMerged('feat/x') },
+    {
+      state: 'CLOSED',
+      end: 'finished with its url',
+      content: finished(pullRequest(1)),
+    },
+    {
+      state: 'MERGED',
+      end: 'finished with the url of another project',
+      content: finished(OTHER_PULL_REQUEST),
+    },
+    {
+      state: 'CLOSED',
+      end: 'not merged with its url',
+      content: notMerged(pullRequest(1)),
+    },
+    {
+      state: 'MERGED',
+      end: 'not merged with the url of another project',
+      content: notMerged(OTHER_PULL_REQUEST),
+    },
+    {
+      state: 'MERGED',
+      end: 'not merged with a branch',
+      content: notMerged('feat/x'),
+    },
   ])(
-    'Given a pull request of the project that is $state, When the run ends with $content, Then start throws that the item is blocked and the next start builds another item',
+    'Given a pull request of the project that is $state, When the run ends as $end, Then start throws that the item is blocked and the next start builds another item',
     async ({ state, content }) => {
       // Arrange
       const sut = start;
@@ -190,10 +210,10 @@ describe('the loop', () => {
   );
 
   it.each([
-    { content: finished(pullRequest(1)) },
-    { content: notMerged(pullRequest(1)) },
+    { end: 'finished', content: finished(pullRequest(1)) },
+    { end: 'not merged', content: notMerged(pullRequest(1)) },
   ])(
-    'Given a run that ended with $content and its pull request open, When the pull request is merged, Then the item is done and the item that depends on it is launched',
+    'Given a run that ended as $end and its pull request open, When the pull request is merged, Then the item is done and the item that depends on it is launched',
     async ({ content }) => {
       // Arrange
       const sut = start;
@@ -239,10 +259,10 @@ describe('the loop', () => {
   );
 
   it.each([
-    { content: finished(pullRequest(1)) },
-    { content: notMerged(pullRequest(1)) },
+    { end: 'finished', content: finished(pullRequest(1)) },
+    { end: 'not merged', content: notMerged(pullRequest(1)) },
   ])(
-    'Given a run that ended with $content and its pull request open, When the pull request is closed, Then start throws that the item is blocked',
+    'Given a run that ended as $end and its pull request open, When the pull request is closed, Then start throws that the item is blocked',
     async ({ content }) => {
       // Arrange
       const sut = start;
@@ -402,7 +422,7 @@ describe('the loop', () => {
 
     // Act
     const refusal = expect(sut(run)).rejects.toThrow('Command failed');
-    await endSession(1, `FINISHED ${pullRequest(1)}\n`);
+    await endSession(1, finished(pullRequest(1)));
     await refusal;
     const kindsBefore = kinds();
     stubGh(root, { state: 'CLOSED', url: pullRequest(1) });
@@ -434,7 +454,7 @@ describe('the loop', () => {
     await launched();
     endTurn(launchArgs(1), fullIdOf(1));
     stubClaude(root, 'unstoppable', fullIdOf(1));
-    writeStatus(launchArgs(1), `FINISHED ${pullRequest(1)}\n`);
+    writeStatus(launchArgs(1), finished(pullRequest(1)));
     await vi.advanceTimersByTimeAsync(POLL_MS);
     await refusal;
 
