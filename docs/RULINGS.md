@@ -87,3 +87,4 @@ What is settled, what was refused, for which paths. One line per ruling, append-
 - R-083 [src/cli.ts] accept and park take an unknown or a ticked id as it is, with no fetch; such an id never makes an open item. Refused: Refusing it after a fetch of the default branch.
 - R-084 [src/cli.ts] accept and park take one id per call, and each event holds one id. Refused: One or more ids per call, one event each. Adopted: DOCTRINE(D-1).
 - R-085 [src/start.ts] An item is building when the last event of kind session or status is a session event. Refused: The last event that is neither accept nor park · Refusing an order while an item builds.
+- R-086 [src/start.ts, src/cli.ts] start takes an item that is not open, as before. Refused: Refusing it, with a fetch on each start. Adopted: DOCTRINE(D-1).
