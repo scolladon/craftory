@@ -126,13 +126,14 @@
 
 ### M2 — The loop, on a toy repository
 
-- [ ] **PB3** Probe: continuing a session on the current CLI
+- [x] **PB3** Probe: continuing a session on the current CLI
   - covers: HND-7, SES-5, SAF-3
   - size: S
   - deps: PB2
   - engine: plain
   - Delivers: a record of what a stop, then a resume by full id with a message, does on the installed CLI, and of what a supervisor restart does.
   - Evidence: the resume keeps the session id; after that resume and after a supervisor restart a deny hook still denies, events are still recorded and the state directory is still active. A point that fails is named. The record lands by PR.
+  - Record: `docs/probes/PB3.md`, on CLI 2.1.356: pass, on one condition. The resume must wait until the session's process has exited; sent earlier, it starts a copy with no guard, no recorder and no state directory. The evidence is in `docs/probes/PB3/`.
 - [ ] **PB12** Probe: a retry of a blocked item
   - covers: HND-7
   - size: M

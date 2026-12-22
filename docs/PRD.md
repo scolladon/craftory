@@ -69,7 +69,7 @@ Every fact below was measured before this PRD. Sources:
 | E16 | A run filed a follow-up about a file it had itself edited, against a "fold, don't file" brief. | spike-1, PR #71 |
 | E17 | craft reads run flags anywhere in its input. It strips only `--policy` from an election. A join keeps `--policy` and drops every other flag. | craft `skills/run/SKILL.md:27-36`; `specs/driver.md`, Strip rule |
 | E18 | craft names a run by a topic slug and refuses a second run under a run id that is still open. | craft `skills/run/SKILL.md:173`, `:215` |
-| E19 | A stopped session resumed by its full id with a prompt goes on under the same id. Any resume of a live session starts a copy. | spike-1, probe (c) |
+| E19 | A stopped session resumed by its full id with a prompt goes on under the same id, with its launch settings. Any resume of a live session starts a copy, without them: no guard, no recorder, no state directory. `claude stop` returns, and the listing can drop the `pid`, before the process has exited; until then a resume starts a copy. | spike-1, probe (c); PB3 (CLI 2.1.356) |
 | E20 | A hook written to the repository's settings ran in the next fresh session and could answer its question. With user settings only it did not run. | spike-2 `evidence/Q1.6-self-answer.md` |
 | E21 | The CLI's session listing printed nothing 7 times during two runs while the session was alive. | spike-1 |
 | E22 | A 21 h wait outlived a closed lid and a network loss. Work pauses while the machine sleeps. | spike-2 |
@@ -388,8 +388,9 @@ Each requirement is one checkable statement. Ids are stable: the backlog traces 
 - **HND-6** craftory keeps the engine's rationale and every prompt it launched in its
   journal.
 - **HND-7** A retry, a raised cap and a reminder continue the same run. craftory removes the
-  old `status`, makes sure the session is stopped, and resumes it by its full id with a
-  message (E19). It never starts a second run of an item whose run is open (E18).
+  old `status`, stops the session, waits until its process has exited, and resumes it by its
+  full id with a message (E19). A resume that answers another id started a copy: craftory
+  stops it. It never starts a second run of an item whose run is open (E18).
   `retry --fresh` discards the old run first; the discard is done by a system session on
   the owner's order. When the engine already closed the run (H4), a retry is a fresh run in
   a new state directory, after a system session removed what the old run left.
