@@ -140,7 +140,7 @@
   - engine: plain
   - Delivers: a record of the two retries of a blocked toy craft run.
   - Evidence: continued: `status` removed, session resumed, the run goes on. Fresh: what is left of the old run and of its worktree. The record lands by PR.
-- [ ] **F-009** Backlog: parse, lint, read from the default branch
+- [x] **F-009** Backlog: parse, lint, read from the default branch — [design](docs/design/backlog-reader-and-lint.md)
   - covers: BKL-1, BKL-2, BKL-3
   - size: M
   - deps: F-003
