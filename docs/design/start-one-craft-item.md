@@ -519,7 +519,9 @@ writes the mode it needs just before each launch.
   arguments to `start`.
 - **The entry**, spawned with the running Node and an environment of `HOME` and `PATH` only, both
   the test's directory: `init`, then `start` in the mode `finished`; the printed lines, and the
-  four journal kinds. It proves the default home, the `claude` name and the `await`. R9.
+  four journal kinds. It proves the default home and the `claude` name. R9. Spawned in a directory
+  that is not registered: it exits 1. R7. Each spawn has a timeout, since vitest cannot interrupt a
+  synchronous call.
 
 ### Mutants of the wait
 
