@@ -9,7 +9,7 @@ import {
 import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { createStateDir, holdsStatus } from '../src/state-dir.ts';
+import { createStateDir, holdsStatus, readStatus } from '../src/state-dir.ts';
 
 const OWNER_ONLY_MODE = 0o700;
 const PERMISSION_BITS = 0o777;
@@ -135,6 +135,21 @@ describe('state dir', () => {
       expect(() => sut(filePath)).toThrow(
         expect.objectContaining({ code: 'ENOTDIR' }),
       );
+    });
+  });
+
+  describe('readStatus', () => {
+    it('Given a state dir with a status file, When it is read, Then its content is returned as written', () => {
+      // Arrange
+      const sut = readStatus;
+      const stateDir = createStateDir(parent);
+      writeFileSync(join(stateDir, 'status'), 'BLOCKED build: é\n');
+
+      // Act
+      const result = sut(stateDir);
+
+      // Assert
+      expect(result).toBe('BLOCKED build: é\n');
     });
   });
 });
