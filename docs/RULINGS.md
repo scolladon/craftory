@@ -110,3 +110,4 @@ What is settled, what was refused, for which paths. One line per ruling, append-
 - R-106 [src/journal.ts, src/scope.ts] The awaiting-merge event also holds the url of the pull request. Refused: Reading it back from the status event before it. Adopted: R-013, DOCTRINE(D-1).
 - R-107 [src/start.ts] gh failing during the watch throws; the item stays awaiting-merge and the next start watches again. Refused: Printing the error and looking again a minute later.
 - R-108 [src/start.ts] The watch asks gh every 60 seconds, a constant. Refused: Every second, with the poll of the status · A setting. Adopted: DOCTRINE(D-1).
+- R-109 [src/start.ts] start prints one line when a wait begins: the item and the url of the pull request it waits for. Refused: Printing nothing.
