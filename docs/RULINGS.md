@@ -82,3 +82,4 @@ What is settled, what was refused, for which paths. One line per ruling, append-
 - R-078 [src/cli.ts] craftory backlog lint reads the default branch only; a test of this repository lints its own working BACKLOG.md. Refused: A working file named as an argument · The working tree. Adopted: DOCTRINE(D-1).
 - R-079 [src/cli.ts] The lint prints one line per fault on stdout, file, line number and reason, then throws, so the command exits 1; a sound file prints nothing. Refused: One thrown error that holds every line. Adopted: R-067.
 - R-080 [src/backlog.ts] The reference suffix craft appends to a ticked line stays in the title. Refused: Cutting it off. Adopted: DOCTRINE(D-1).
+- R-081 [src/journal.ts, src/scope.ts] The scope ledger is the accept and park events of the journal; an item stands by the last order on it, and is proposed when there is none. Refused: A file in the home, beside the two events.
