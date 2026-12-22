@@ -108,3 +108,4 @@ What is settled, what was refused, for which paths. One line per ruling, append-
 - R-104 [src/start.ts] A finished status whose pull request is open is watched the same way as a not merged one. Refused: Throwing, with only a not merged status watched.
 - R-105 [src/status.ts, src/start.ts] A not merged status is journaled with an outcome and stops the session, as a finished one; its text that is not a PR of the project makes the item blocked. Refused: Journaling the status alone, with no stop. Adopted: R-094, R-099.
 - R-106 [src/journal.ts, src/scope.ts] The awaiting-merge event also holds the url of the pull request. Refused: Reading it back from the status event before it. Adopted: R-013, DOCTRINE(D-1).
+- R-107 [src/start.ts] gh failing during the watch throws; the item stays awaiting-merge and the next start watches again. Refused: Printing the error and looking again a minute later.
