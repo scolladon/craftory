@@ -81,3 +81,4 @@ What is settled, what was refused, for which paths. One line per ruling, append-
 - R-077 [src/default-branch.ts] The default branch is read by fetching HEAD of origin into refs/craftory/default, a ref of craftory's own in the project repository, then reading the file at that ref. Refused: git fetch origin HEAD then FETCH_HEAD · git fetch origin then origin/HEAD.
 - R-078 [src/cli.ts] craftory backlog lint reads the default branch only; a test of this repository lints its own working BACKLOG.md. Refused: A working file named as an argument · The working tree. Adopted: DOCTRINE(D-1).
 - R-079 [src/cli.ts] The lint prints one line per fault on stdout, file, line number and reason, then throws, so the command exits 1; a sound file prints nothing. Refused: One thrown error that holds every line. Adopted: R-067.
+- R-080 [src/backlog.ts] The reference suffix craft appends to a ticked line stays in the title. Refused: Cutting it off. Adopted: DOCTRINE(D-1).
