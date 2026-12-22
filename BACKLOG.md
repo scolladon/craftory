@@ -30,7 +30,9 @@
 ## How to read this file
 
 - An item is one line: `- [ ] **<id>** <title>`. craft ticks that line and nothing else.
-- Under it: `covers` (PRD requirement ids and hand-off rows), `size` (S, M or L), `deps`, `engine` (craft or plain), then the brief: what is delivered, the evidence that shows it done, and what is left to a later item.
+- Every list line that opens with a checkbox is read as an item, M5 to M12 included. An id holds letters, digits, `_` and `-`, does not start with `-`, and is used once.
+- Under it, one indented line each: `covers` (PRD requirement ids and hand-off rows), `size` (`S`, `M` or `L`), `deps` (`none`, or the ids of items of this file, separated by commas), `engine` (`craft` or `plain`), then the brief: what is delivered, the evidence that shows it done, and what is left to a later item.
+- `craftory backlog lint` reads the id, the checkbox, the title, `size`, `deps`, `engine` and `Evidence`, which is the done-check. Each field may be left out. Every other line is prose.
 - `F-nnn` is an item: one run, one PR. `PBn` is a probe of PRD §12: plain work, its record lands by PR. `Mn` is a parked milestone.
 - A probe heads its milestone. An item that needs its result names it in `deps`. An item with no probe in its `deps` can start before the probe ends: F-001 is the first craft run.
 - A clause that needs a later milestone lands with that one (PRD §13). Until then craftory journals the event and prints it on the CLI. The brief names it under "Not here".
@@ -138,7 +140,7 @@
   - engine: plain
   - Delivers: a record of the two retries of a blocked toy craft run.
   - Evidence: continued: `status` removed, session resumed, the run goes on. Fresh: what is left of the old run and of its worktree. The record lands by PR.
-- [ ] **F-009** Backlog: parse, lint, read from the default branch
+- [x] **F-009** Backlog: parse, lint, read from the default branch — [design](docs/design/backlog-reader-and-lint.md)
   - covers: BKL-1, BKL-2, BKL-3
   - size: M
   - deps: F-003
