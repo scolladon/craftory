@@ -163,7 +163,7 @@ describe('cutRun', () => {
     expect(kinds()).toEqual(['launch', 'session']);
   });
 
-  it('Given a start that waits for the hand-off, When the run is cut, Then start fails on the blocked item', async () => {
+  it('Given a start that waits for the hand-off, When the run is cut, Then start fails on the blocked item and looks at the session no more', async () => {
     // Arrange
     const sut = cutRun;
     const path = join(root, 'clone');
@@ -186,9 +186,19 @@ describe('cutRun', () => {
     // Act
     sut(claude, home, cloned);
     await vi.advanceTimersByTimeAsync(POLL_MS);
+    await ended;
+    stubClaude(root, 'exited', FULL_ID);
+    await vi.advanceTimersByTimeAsync(20 * POLL_MS);
 
     // Assert
-    await ended;
+    expect(calls(root).map(({ args }) => args[0])).toEqual([
+      '--bg',
+      'agents',
+      'stop',
+    ]);
+    expect(console.log).not.toHaveBeenCalledWith(
+      expect.stringContaining('is dead'),
+    );
     expect(stops()).toEqual([{ args: ['stop', '92888960'], cwd: path }]);
     expect(kinds()).toEqual(['start', 'launch', 'session', 'blocked', 'state']);
   });

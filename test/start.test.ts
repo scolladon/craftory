@@ -21,7 +21,7 @@ import {
 } from 'vitest';
 import { launchCraft } from '../src/craft.ts';
 import { appendEvent, readJournal } from '../src/journal.ts';
-import { readEvents } from '../src/recorder.ts';
+import { readEvents, recordEvent } from '../src/recorder.ts';
 import { type Start, start } from '../src/start.ts';
 import { createStateDir } from '../src/state-dir.ts';
 import { calls, stubClaude } from './claude.ts';
@@ -33,6 +33,10 @@ const FULL_ID = '92888960-5d0c-4b7e-9f43-0c7a3f1f5b11';
 const SHORT_ID = '92888960';
 const URL = 'https://example.test/toy/pull/1';
 const POLL_MS = 1000;
+const LOOK_MS = 10 * POLL_MS;
+const UNSEEN =
+  'toy-T-001-1 may be alive or dead: the session listing does not show it';
+const DEAD = 'toy-T-001-1 is dead, with no status';
 
 describe('start', () => {
   let template: string;
@@ -531,4 +535,109 @@ describe('start', () => {
       ]);
     },
   );
+
+  describe('a run with no status', () => {
+    const nextLook = () => vi.advanceTimersByTimeAsync(LOOK_MS);
+    const printed = () => vi.mocked(console.log).mock.calls.flat();
+    const commands = () => calls(root).map(({ args }) => args[0]);
+    const waitOn = (description: string) =>
+      recordEvent(
+        home,
+        JSON.stringify({
+          session_id: FULL_ID,
+          hook_event_name: 'Stop',
+          background_tasks: [{ description }],
+        }),
+      );
+    const finish = async (ended: Promise<void>) => {
+      endTurn(launchArgs(), FULL_ID);
+      writeStatus(launchArgs(), `FINISHED ${URL}\n`);
+      await nextPoll();
+      await ended;
+    };
+
+    it('Given a live session, When start polls for the status, Then it reads the listing at each tenth poll and prints nothing', async () => {
+      // Arrange
+      const sut = start;
+
+      // Act
+      const ended = sut(run);
+      await vi.advanceTimersByTimeAsync(LOOK_MS - 1);
+      const beforeTenth = commands();
+      await vi.advanceTimersByTimeAsync(1);
+      const atTenth = commands();
+      await nextLook();
+
+      // Assert
+      expect(beforeTenth).toEqual(['--bg', 'agents']);
+      expect(atTenth).toEqual(['--bg', 'agents', 'agents']);
+      expect(commands()).toEqual(['--bg', 'agents', 'agents', 'agents']);
+      expect(printed()).toEqual([]);
+      await finish(ended);
+    });
+
+    it.each([
+      { given: 'an empty listing', mode: 'gap', line: UNSEEN },
+      { given: 'a dead session', mode: 'exited', line: DEAD },
+    ])(
+      'Given $given for two looks, When start polls for the status, Then it says so once, only reads the listing, journals nothing and still ends the run at the next poll',
+      async ({ mode, line }) => {
+        // Arrange
+        const sut = start;
+        const ended = sut(run);
+        await launched();
+        stubClaude(root, mode, FULL_ID);
+
+        // Act
+        await nextLook();
+        await nextLook();
+
+        // Assert
+        expect(printed()).toEqual([line]);
+        expect(commands()).toEqual(['--bg', 'agents', 'agents', 'agents']);
+        expect(kinds()).toEqual(['start', 'launch', 'session']);
+        expect(vi.getTimerCount()).toBe(1);
+        await finish(ended);
+        expect(kinds()).toContain('done');
+      },
+    );
+
+    it('Given a session the listing shows again, When the listing is empty once more, Then start says it again and prints nothing between', async () => {
+      // Arrange
+      const sut = start;
+      const ended = sut(run);
+      await launched();
+
+      // Act
+      for (const mode of ['gap', 'ok', 'gap']) {
+        stubClaude(root, mode, FULL_ID);
+        await nextLook();
+      }
+
+      // Assert
+      expect(printed()).toEqual([UNSEEN, UNSEEN]);
+      await finish(ended);
+    });
+
+    it('Given a live session that waits on one task then on another, When start polls for the status, Then each task is said once', async () => {
+      // Arrange
+      const sut = start;
+      const ended = sut(run);
+      await launched();
+      endTurn(launchArgs(), FULL_ID);
+
+      // Act
+      for (const description of ['Design', 'Design', 'Plan']) {
+        waitOn(description);
+        await nextLook();
+      }
+
+      // Assert
+      expect(printed()).toEqual([
+        'toy-T-001-1 waits on a background task: Design',
+        'toy-T-001-1 waits on a background task: Plan',
+      ]);
+      await finish(ended);
+    });
+  });
 });

@@ -1,0 +1,161 @@
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+} from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { recordEvent } from '../src/recorder.ts';
+import { silenceOf } from '../src/silence.ts';
+import { stubClaude } from './claude.ts';
+
+const FULL_ID = '0a8cdda2-9f00-4096-a4be-0dbcfe47995b';
+const OTHER_ID = '12c837a3-f304-4644-9e1c-05cca156f1da';
+const NAME = 'toy-T-003-1';
+const SESSION = { name: NAME, fullId: FULL_ID };
+const WAIT = `${NAME} waits on a background task: Design capitalize function`;
+const EVENTS = join(
+  import.meta.dirname,
+  '..',
+  'docs',
+  'probes',
+  'PB12',
+  'events-t003.jsonl',
+);
+const PAYLOADS = readFileSync(EVENTS, 'utf8')
+  .split('\n')
+  .filter((line) => line !== '')
+  .map((line) => JSON.stringify(JSON.parse(line).payload));
+const LINE_OF = {
+  runningTurn: 6,
+  stopWithTask: 34,
+  toolOfSubagent: 35,
+  stopOfSubagent: 63,
+  answer: 65,
+  stopWithNoTask: 109,
+};
+
+describe('silenceOf', () => {
+  let root: string;
+  let home: string;
+
+  const recordUpTo = (line: number): void => {
+    for (const payload of PAYLOADS.slice(0, line)) recordEvent(home, payload);
+  };
+
+  const recordStop = (
+    fullId: string,
+    ...descriptions: readonly string[]
+  ): void =>
+    recordEvent(
+      home,
+      JSON.stringify({
+        session_id: fullId,
+        hook_event_name: 'Stop',
+        background_tasks: descriptions.map((description) => ({ description })),
+      }),
+    );
+
+  beforeEach(() => {
+    root = realpathSync(mkdtempSync(join(tmpdir(), 'craftory-test-')));
+    home = join(root, 'home');
+    mkdirSync(home);
+  });
+
+  afterEach(() => {
+    rmSync(root, { recursive: true, force: true });
+  });
+
+  it.each([
+    { given: 'a turn end with a live task', line: LINE_OF.stopWithTask },
+    { given: 'a tool of the sub-agent', line: LINE_OF.toolOfSubagent },
+    { given: 'the end of the sub-agent', line: LINE_OF.stopOfSubagent },
+  ])(
+    'Given a live session whose last event is $given, When its silence is read, Then it waits on that task',
+    ({ line }) => {
+      // Arrange
+      const sut = silenceOf;
+      recordUpTo(line);
+
+      // Act
+      const result = sut(stubClaude(root, 'ok', FULL_ID), home, SESSION);
+
+      // Assert
+      expect(result).toBe(WAIT);
+    },
+  );
+
+  it.each([
+    { given: 'a tool of a running turn', line: LINE_OF.runningTurn },
+    { given: 'the answer of the sub-agent', line: LINE_OF.answer },
+    { given: 'a turn end with no task', line: LINE_OF.stopWithNoTask },
+    { given: 'not recorded', line: 0 },
+  ])(
+    'Given a live session whose last event is $given, When its silence is read, Then nothing is said',
+    ({ line }) => {
+      // Arrange
+      const sut = silenceOf;
+      recordUpTo(line);
+
+      // Act
+      const result = sut(stubClaude(root, 'ok', FULL_ID), home, SESSION);
+
+      // Assert
+      expect(result).toBeUndefined();
+    },
+  );
+
+  it.each([
+    {
+      given: 'a dead session',
+      mode: 'exited',
+      expected: `${NAME} is dead, with no status`,
+    },
+    {
+      given: 'an empty listing',
+      mode: 'gap',
+      expected: `${NAME} may be alive or dead: the session listing does not show it`,
+    },
+  ])(
+    'Given $given whose last turn end holds a live task, When its silence is read, Then the task is not named',
+    ({ mode, expected }) => {
+      // Arrange
+      const sut = silenceOf;
+      recordUpTo(LINE_OF.stopWithTask);
+
+      // Act
+      const result = sut(stubClaude(root, mode, FULL_ID), home, SESSION);
+
+      // Assert
+      expect(result).toBe(expected);
+    },
+  );
+
+  it('Given a live task of another session, When the silence of a live session is read, Then nothing is said', () => {
+    // Arrange
+    const sut = silenceOf;
+    recordStop(FULL_ID);
+    recordStop(OTHER_ID, 'Design');
+
+    // Act
+    const result = sut(stubClaude(root, 'ok', FULL_ID), home, SESSION);
+
+    // Assert
+    expect(result).toBeUndefined();
+  });
+
+  it('Given two live tasks and control characters in the first, When the silence is read, Then the first is named on one line with none', () => {
+    // Arrange
+    const sut = silenceOf;
+    recordStop(FULL_ID, '\u001b[31mDesign\r\nit\u009b0m', 'Plan');
+
+    // Act
+    const result = sut(stubClaude(root, 'ok', FULL_ID), home, SESSION);
+
+    // Assert
+    expect(result).toBe(`${NAME} waits on a background task: [31mDesign it 0m`);
+  });
+});
