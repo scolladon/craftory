@@ -35,6 +35,11 @@ export type Transition =
       readonly pid: number;
       readonly command: string;
     }
+  | {
+      readonly kind: 'resume';
+      readonly path: string;
+      readonly fullId: string;
+    }
   | { readonly kind: 'run'; readonly runId: string }
   | {
       readonly kind: 'status';

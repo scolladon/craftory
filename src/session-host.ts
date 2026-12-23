@@ -16,6 +16,7 @@ export type Launch = {
 export type Liveness = 'alive' | 'dead' | 'unknown';
 
 type StoppedSession = { readonly path: string; readonly shortId: string };
+type DeadSession = StoppedSession & { readonly fullId: string };
 
 type ListedSession = {
   readonly id?: string;
@@ -28,6 +29,8 @@ const NAME_SEPARATOR = '-';
 const BACKGROUNDED = /backgrounded · (\S+)/;
 const LISTING = ['agents', '--json', '--all'];
 const EMPTY_LISTING = '[]';
+const RESUME_MESSAGE =
+  'Your session ended before the run did. Check the state of the work, then continue the same run to its end. If you were waiting for an answer from the owner, ask again: do not answer in their place.';
 
 const nextSequence = (journal: string): number =>
   readJournalSoFar(journal).filter(({ kind }) => kind === 'session').length +
@@ -88,6 +91,19 @@ export const stopSession = (
 ): void => {
   runClaude(claude, path, ['stop', shortId]);
   appendEvent(journalPath(home), { kind: 'stop', path, shortId, cause });
+};
+
+export const resumeSession = (
+  claude: string,
+  home: string,
+  { path, shortId, fullId }: DeadSession,
+): void => {
+  appendEvent(journalPath(home), { kind: 'resume', path, fullId });
+  const resume = ['--bg', '--resume', fullId, RESUME_MESSAGE];
+  const answered = shortIdOf(runClaude(claude, path, resume));
+  if (answered === shortId) return;
+  // Another id is a copy of the session, which runs beside it with no guard.
+  stopSession(claude, home, { path, shortId: answered }, 'copy');
 };
 
 export const launchSession = (launch: Launch): void => {

@@ -16,6 +16,7 @@ import {
   launchSession,
   livenessOf,
   pidOf,
+  resumeSession,
   stopSession,
 } from '../src/session-host.ts';
 import { sessionSettings } from '../src/session-settings.ts';
@@ -24,6 +25,9 @@ import { calls, stubClaude } from './claude.ts';
 const INSTANT = '2026-12-21T09:30:00.000Z';
 const SHORT_ID = '12c837a3';
 const FULL_ID = '12c837a3-f304-4644-9e1c-05cca156f1da';
+const COPY_ID = 'c0b1c0b1';
+const MESSAGE =
+  'Your session ended before the run did. Check the state of the work, then continue the same run to its end. If you were waiting for an answer from the owner, ask again: do not answer in their place.';
 const PURPOSE = 'F-005';
 const PROMPT = '/craft:run F-005';
 const FIRST_NAME = 'toy-F-005-1';
@@ -248,6 +252,74 @@ describe('stopSession', () => {
       sut(claude, root, { path: checkout, shortId: SHORT_ID }, 'pause'),
     ).toThrow('Command failed');
     expect(readdirSync(root)).not.toContain('journal');
+  });
+});
+
+describe('resumeSession', () => {
+  let root: string;
+  let checkout: string;
+
+  const session = () => ({
+    path: checkout,
+    shortId: SHORT_ID,
+    fullId: FULL_ID,
+  });
+  const lines = () => readJournal(join(root, 'journal'));
+  const at = expect.any(String);
+
+  beforeEach(() => {
+    root = realpathSync(mkdtempSync(join(tmpdir(), 'craftory-test-')));
+    checkout = join(root, 'checkout');
+    mkdirSync(checkout);
+  });
+
+  afterEach(() => {
+    rmSync(root, { recursive: true, force: true });
+  });
+
+  it('Given a dead session, When it is resumed, Then claude resumes its full id in the checkout with a message and no option, and the resume is journaled', () => {
+    // Arrange
+    const sut = resumeSession;
+
+    // Act
+    sut(stubClaude(root, 'exited', FULL_ID), root, session());
+
+    // Assert
+    expect(calls(root).map(({ args, cwd }) => ({ args, cwd }))).toEqual([
+      { args: ['--bg', '--resume', FULL_ID, MESSAGE], cwd: checkout },
+    ]);
+    expect(lines()).toEqual([
+      { kind: 'resume', path: checkout, fullId: FULL_ID, at },
+    ]);
+  });
+
+  it('Given a resume that starts a copy, When it answers, Then the copy is stopped and the stop is journaled with its cause', () => {
+    // Arrange
+    const sut = resumeSession;
+
+    // Act
+    sut(stubClaude(root, 'copied', FULL_ID), root, session());
+
+    // Assert
+    expect(calls(root).at(-1)).toMatchObject({
+      args: ['stop', COPY_ID],
+      cwd: checkout,
+    });
+    expect(lines()).toEqual([
+      expect.objectContaining({ kind: 'resume' }),
+      { kind: 'stop', path: checkout, shortId: COPY_ID, cause: 'copy', at },
+    ]);
+  });
+
+  it('Given a claude that refuses, When a session is resumed, Then it throws and the resume is journaled', () => {
+    // Arrange
+    const sut = resumeSession;
+
+    // Act / Assert
+    expect(() =>
+      sut(stubClaude(root, 'untrusted', FULL_ID), root, session()),
+    ).toThrow('Workspace not trusted.');
+    expect(lines().map(({ kind }) => kind)).toEqual(['resume']);
   });
 });
 
