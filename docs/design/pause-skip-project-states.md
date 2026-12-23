@@ -30,7 +30,8 @@
 ## Requirements
 
 1. R1. Every status that is not a delivery stops the session. The item is `halted` for an unknown verb,
-   else `blocked`, with its reason.
+   else `blocked`, with its reason. The reason is one line with no control character, since a session writes
+   the text and it is printed. The `status` event keeps the text as written.
 2. R2. While the project is halted, no `start` launches anything, named item or not.
 3. R3. When `start` ends or waits, the project is in one of the five states. It is printed with its reason
    and what ends it. The journal holds each change once, across restarts of `start`.
