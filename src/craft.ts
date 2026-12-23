@@ -3,7 +3,7 @@ import { journalPath } from './home.ts';
 import { appendEvent, type Transition } from './journal.ts';
 import { readEvents } from './recorder.ts';
 import type { Project } from './registry.ts';
-import { launchSession } from './session-host.ts';
+import { launchSession, nextName } from './session-host.ts';
 import { sessionSettings } from './session-settings.ts';
 import { holdsStatus } from './state-dir.ts';
 
@@ -59,7 +59,7 @@ export const launchCraft = (launch: CraftLaunch): void => {
     claude,
     home,
     project,
-    purpose: item,
+    name: nextName(home, project, item),
     prompt,
     settings: sessionSettings(home, stateDir),
   });

@@ -15,6 +15,7 @@ import {
   type Launch,
   launchSession,
   livenessOf,
+  nextName,
   pidOf,
   resumeSession,
   stopSession,
@@ -49,15 +50,7 @@ const FAILED_LAUNCHES = [
     message: 'no listed session has the short id 12c837a3',
   },
 ];
-const LAUNCH: Transition = {
-  kind: 'launch',
-  path: '/work/toy',
-  item: 'F-004',
-  prompt: '/craft:run F-004',
-  flags: [],
-  approvals: {},
-  stateDir: '/runs/run-a1B2c3',
-};
+const START: Transition = { kind: 'start', path: '/work/toy', origin: 'cli' };
 const SESSION: Transition = {
   kind: 'session',
   path: '/work/other',
@@ -66,10 +59,10 @@ const SESSION: Transition = {
   fullId: '544e751c-0357-4aa0-aa41-db1a822f8ee5',
 };
 const EARLIER_JOURNALS = [
-  { name: 'a launch event only', earlier: [LAUNCH], expected: 'toy-F-005-1' },
+  { name: 'a start event only', earlier: [START], expected: 'toy-F-005-1' },
   {
-    name: 'a session of another project, a launch',
-    earlier: [SESSION, LAUNCH],
+    name: 'a session of another project, a start',
+    earlier: [SESSION, START],
     expected: 'toy-F-005-2',
   },
   {
@@ -89,7 +82,7 @@ describe('launchSession', () => {
     claude,
     home,
     project,
-    purpose: PURPOSE,
+    name: FIRST_NAME,
     prompt: PROMPT,
     settings: sessionSettings(home, join(home, 'run-a1')),
   });
@@ -163,18 +156,18 @@ describe('launchSession', () => {
   });
 
   it.each(EARLIER_JOURNALS)(
-    'Given a journal holding $name, When a session is launched, Then its name is $expected',
+    'Given a journal holding $name, When the next session is named, Then its name is $expected',
     ({ earlier, expected }) => {
       // Arrange
-      const sut = launchSession;
+      const sut = nextName;
       const journal = join(home, 'journal');
       for (const transition of earlier) appendEvent(journal, transition);
 
       // Act
-      sut(launch(stubClaude(root, 'ok', FULL_ID)));
+      const result = sut(home, project, PURPOSE);
 
       // Assert
-      expect(readJournal(journal).at(-1)).toMatchObject({ name: expected });
+      expect(result).toBe(expected);
     },
   );
 

@@ -8,7 +8,7 @@ export type Launch = {
   readonly claude: string;
   readonly home: string;
   readonly project: Project;
-  readonly purpose: string;
+  readonly name: string;
   readonly prompt: string;
   readonly settings: SessionSettings;
 };
@@ -35,6 +35,13 @@ const RESUME_MESSAGE =
 const nextSequence = (journal: string): number =>
   readJournalSoFar(journal).filter(({ kind }) => kind === 'session').length +
   FIRST_SEQUENCE;
+
+export const nextName = (
+  home: string,
+  { name }: Project,
+  purpose: string,
+): string =>
+  [name, purpose, nextSequence(journalPath(home))].join(NAME_SEPARATOR);
 
 const runClaude = (
   claude: string,
@@ -107,23 +114,12 @@ export const resumeSession = (
 };
 
 export const launchSession = (launch: Launch): void => {
-  const journal = journalPath(launch.home);
-  const name = [
-    launch.project.name,
-    launch.purpose,
-    nextSequence(journal),
-  ].join(NAME_SEPARATOR);
-  const shortId = shortIdOf(
-    runClaude(launch.claude, launch.project.path, [
-      '--bg',
-      '--name',
-      name,
-      '--settings',
-      JSON.stringify(launch.settings),
-      launch.prompt,
-    ]),
-  );
-  const fullId = fullIdOf(launch, shortId);
+  const { claude, home, name, prompt } = launch;
   const { path } = launch.project;
+  const settings = JSON.stringify(launch.settings);
+  const args = ['--bg', '--name', name, '--settings', settings, prompt];
+  const shortId = shortIdOf(runClaude(claude, path, args));
+  const fullId = fullIdOf(launch, shortId);
+  const journal = journalPath(home);
   appendEvent(journal, { kind: 'session', path, name, shortId, fullId });
 };
