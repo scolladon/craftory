@@ -43,6 +43,7 @@ const launch: JournalEvent = {
   kind: 'launch',
   path: TOY,
   item: 'T-001',
+  name: 'toy-T-001-1',
   prompt: '/craft:run T-001',
   flags: [],
   approvals: {},

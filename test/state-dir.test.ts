@@ -176,6 +176,7 @@ describe('state dir', () => {
 
       // Assert
       expect(result).toEqual({
+        stateDir: REAL_STATE_DIR,
         rationale: expect.stringMatching(
           /^# Next: T-002 `countWords`\n[\s\S]+ in the main checkout\.\n$/,
         ),

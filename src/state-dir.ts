@@ -6,7 +6,11 @@ const STATUS_FILE = 'status';
 const RATIONALE_FILE = 'next.md';
 const PROMPT_FILE = 'next.prompt';
 
-export type Election = { readonly rationale: string; readonly prompt: string };
+export type Election = {
+  readonly stateDir: string;
+  readonly rationale: string;
+  readonly prompt: string;
+};
 
 const holds = (stateDir: string, file: string): boolean =>
   lstatSync(join(stateDir, file), { throwIfNoEntry: false }) !== undefined;
@@ -26,6 +30,7 @@ export const readStatus = (stateDir: string): string =>
 export const readElection = (stateDir: string): Election | undefined => {
   if (!holds(stateDir, PROMPT_FILE)) return undefined;
   return {
+    stateDir,
     rationale: read(stateDir, RATIONALE_FILE),
     prompt: read(stateDir, PROMPT_FILE),
   };

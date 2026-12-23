@@ -67,6 +67,7 @@ describe('start', () => {
   const elect = () =>
     appendEvent(join(home, 'journal'), {
       kind: 'election',
+      stateDir: '/home/runs/run-a1',
       rationale: 'The first open item.\n',
       prompt: '/craft:run T-002\n',
       item: 'T-002',
@@ -160,6 +161,7 @@ describe('start', () => {
         at: expect.any(String),
       },
       expect.objectContaining({ kind: 'stop', cause: 'status' }),
+      expect.objectContaining({ kind: 'settled' }),
       expect.objectContaining({ kind: 'run', runId: 'reverse-text' }),
       expect.objectContaining({ kind: 'state', state: 'done' }),
     ]);
@@ -215,6 +217,7 @@ describe('start', () => {
       'status',
       'done',
       'stop',
+      'settled',
       'run',
       'state',
     ]);
@@ -345,12 +348,14 @@ describe('start', () => {
           expect.objectContaining({ kind: 'status', status }),
           ...outcomes.map((outcome) => expect.objectContaining(outcome)),
           expect.objectContaining({ kind: 'stop' }),
+          expect.objectContaining({ kind: 'settled' }),
           expect.objectContaining({ kind: 'run', runId: 'reverse-text' }),
           expect.objectContaining({ kind: 'launch' }),
           expect.objectContaining({ kind: 'session', name: 'toy-T-002-3' }),
           expect.objectContaining({ kind: 'status' }),
           expect.objectContaining({ kind: 'done', item: 'T-002' }),
           expect.objectContaining({ kind: 'stop' }),
+          expect.objectContaining({ kind: 'settled' }),
           expect.objectContaining({ kind: 'run' }),
           expect.objectContaining({ kind: 'state' }),
         ]);
@@ -377,7 +382,7 @@ describe('start', () => {
 
       // Act / Assert
       await expect(sut(next)).rejects.toThrow('ENOENT');
-      expect(kinds().slice(-2)).toEqual(['done', 'stop']);
+      expect(kinds().slice(-2)).toEqual(['stop', 'settled']);
       expect(sessions()).toHaveLength(2);
       await sut(next);
       expect(sessions()).toHaveLength(3);
@@ -428,18 +433,25 @@ describe('start', () => {
       appendFileSync(join(home, 'journal'), `${JSON.stringify(line)}\n`);
 
     // Act
-    await sut({ ...run, claude: stubClaude(root, 'finished', FULL_ID) });
+    const ended = sut({
+      ...run,
+      claude: stubClaude(root, 'finished', FULL_ID),
+    });
+    await vi.advanceTimersByTimeAsync(LOOK_MS);
+    await ended;
 
     // Assert
     expect(kinds()).toEqual([
       'launch',
       'session',
       'start',
+      'settled',
       'launch',
       'session',
       'status',
       'done',
       'stop',
+      'settled',
       'run',
       'state',
     ]);
@@ -454,18 +466,25 @@ describe('start', () => {
     );
 
     // Act
-    await sut({ ...run, claude: stubClaude(root, 'finished', FULL_ID) });
+    const ended = sut({
+      ...run,
+      claude: stubClaude(root, 'finished', FULL_ID),
+    });
+    await vi.advanceTimersByTimeAsync(LOOK_MS);
+    await ended;
 
     // Assert
     expect(kinds()).toEqual([
       'start',
       'launch',
       'start',
+      'settled',
       'launch',
       'session',
       'status',
       'done',
       'stop',
+      'settled',
       'run',
       'state',
     ]);
@@ -538,6 +557,7 @@ describe('start', () => {
         { kind: 'status', path, status, at },
         { kind: outcome, path, item: 'T-001', reason, at },
         { kind: 'stop', path, shortId: SHORT_ID, cause: 'status', at },
+        { kind: 'settled', path, stateDir: expect.any(String), at },
         { kind: 'run', runId: 'reverse-text', at },
         expect.objectContaining({ kind: 'state' }),
       ]);

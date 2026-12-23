@@ -1,6 +1,11 @@
 import { execFileSync, spawnSync } from 'node:child_process';
 import { journalPath } from './home.ts';
-import { appendEvent, readJournalSoFar, type StopCause } from './journal.ts';
+import {
+  appendEvent,
+  readJournalSoFar,
+  type StopCause,
+  type Transition,
+} from './journal.ts';
 import type { Project } from './registry.ts';
 import type { SessionSettings } from './session-settings.ts';
 
@@ -8,7 +13,7 @@ export type Launch = {
   readonly claude: string;
   readonly home: string;
   readonly project: Project;
-  readonly purpose: string;
+  readonly name: string;
   readonly prompt: string;
   readonly settings: SessionSettings;
 };
@@ -20,6 +25,7 @@ type DeadSession = StoppedSession & { readonly fullId: string };
 
 type ListedSession = {
   readonly id?: string;
+  readonly name?: string;
   readonly sessionId?: string;
   readonly pid?: number;
 };
@@ -35,6 +41,13 @@ const RESUME_MESSAGE =
 const nextSequence = (journal: string): number =>
   readJournalSoFar(journal).filter(({ kind }) => kind === 'session').length +
   FIRST_SEQUENCE;
+
+export const nextName = (
+  home: string,
+  { name }: Project,
+  purpose: string,
+): string =>
+  [name, purpose, nextSequence(journalPath(home))].join(NAME_SEPARATOR);
 
 const runClaude = (
   claude: string,
@@ -54,11 +67,28 @@ const shortIdOf = (output: string): string => {
   return shortId;
 };
 
-const fullIdOf = (launch: Launch, shortId: string): string => {
-  const listed: readonly ListedSession[] = JSON.parse(
-    runClaude(launch.claude, launch.project.path, LISTING),
+// Throws when the listing prints nothing: that says nothing of a session.
+const sessionsAt = (claude: string, path: string): readonly ListedSession[] =>
+  JSON.parse(runClaude(claude, path, LISTING));
+
+export const namedSession = (
+  claude: string,
+  path: string,
+  name: string,
+): Transition | undefined => {
+  const listed = sessionsAt(claude, path).find(
+    (session) => session.name === name,
   );
-  const fullId = listed.find(({ id }) => id === shortId)?.sessionId;
+  if (listed?.id === undefined || listed.sessionId === undefined)
+    return undefined;
+  const { id, sessionId } = listed;
+  return { kind: 'session', path, name, shortId: id, fullId: sessionId };
+};
+
+const fullIdOf = (launch: Launch, shortId: string): string => {
+  const fullId = sessionsAt(launch.claude, launch.project.path).find(
+    ({ id }) => id === shortId,
+  )?.sessionId;
   if (fullId === undefined)
     throw new Error(`no listed session has the short id ${shortId}`);
   return fullId;
@@ -107,23 +137,12 @@ export const resumeSession = (
 };
 
 export const launchSession = (launch: Launch): void => {
-  const journal = journalPath(launch.home);
-  const name = [
-    launch.project.name,
-    launch.purpose,
-    nextSequence(journal),
-  ].join(NAME_SEPARATOR);
-  const shortId = shortIdOf(
-    runClaude(launch.claude, launch.project.path, [
-      '--bg',
-      '--name',
-      name,
-      '--settings',
-      JSON.stringify(launch.settings),
-      launch.prompt,
-    ]),
-  );
-  const fullId = fullIdOf(launch, shortId);
+  const { claude, home, name, prompt } = launch;
   const { path } = launch.project;
+  const settings = JSON.stringify(launch.settings);
+  const args = ['--bg', '--name', name, '--settings', settings, prompt];
+  const shortId = shortIdOf(runClaude(claude, path, args));
+  const fullId = fullIdOf(launch, shortId);
+  const journal = journalPath(home);
   appendEvent(journal, { kind: 'session', path, name, shortId, fullId });
 };

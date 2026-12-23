@@ -1,9 +1,10 @@
-import { appendFileSync } from 'node:fs';
-import { endTurn, writeStatus } from './session.ts';
+import { appendFileSync, readFileSync } from 'node:fs';
+import { endTurn, writeElection, writeStatus } from './session.ts';
 
 const [record = '', mode = '', fullId = '', pid = '', ...args] =
   process.argv.slice(2);
 const FINISHED = 'FINISHED https://example.test/toy/pull/1\n';
+const ELECTING_PROMPT = '/craft:run T-001';
 const SHORT_ID_LENGTH = 8;
 const COPY_ID = 'c0b1c0b1';
 const resumed = args[1] === '--resume';
@@ -31,6 +32,53 @@ appendFileSync(
   record,
   `${JSON.stringify({ args, cwd: process.cwd(), env: Object.keys(process.env) })}\n`,
 );
+
+// Mode `faithful`: one session for each launch, dead once it is stopped. Each stop exits 0.
+const recorded = (): readonly (readonly string[])[] =>
+  readFileSync(record, 'utf8')
+    .trimEnd()
+    .split('\n')
+    .map((line) => JSON.parse(line).args);
+
+const idAt = (index: number): string => `aaaaaaa${index + 1}`;
+
+const fullIdAt = (index: number): string =>
+  `${idAt(index)}${fullId.slice(SHORT_ID_LENGTH)}`;
+
+const isStopped = (id: string): boolean =>
+  recorded().some(([command, target]) => command === 'stop' && target === id);
+
+const sessionAt = (launch: readonly string[], index: number): object => ({
+  kind: 'background',
+  id: idAt(index),
+  sessionId: fullIdAt(index),
+  name: launch[2],
+  ...(isStopped(idAt(index)) ? {} : { pid: Number(pid) }),
+});
+
+const endRunAt = (index: number): void => {
+  process.stdout.write(`backgrounded · ${idAt(index)} · ${args[2]}\n`);
+  endTurn(args, fullIdAt(index));
+  if (args.at(-1) === ELECTING_PROMPT)
+    writeElection(args, 'It is urgent.\n', '/craft:run T-003\n');
+  writeStatus(args, FINISHED);
+};
+
+const faithful = (): void => {
+  const launches = recorded().filter(([command]) => command === '--bg');
+  const listed = [
+    INTERACTIVE_DECOY,
+    BACKGROUND_DECOY,
+    ...launches.map(sessionAt),
+  ];
+  if (args[0] === 'agents') process.stdout.write(JSON.stringify(listed));
+  if (args[0] === '--bg') endRunAt(launches.length - 1);
+};
+
+if (mode === 'faithful') {
+  faithful();
+  process.exit(0);
+}
 
 const LIVE = { pid: Number(pid), status: 'busy' };
 // A listed session keeps its entry after its process ended, without these two.

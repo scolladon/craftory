@@ -5,6 +5,7 @@ import {
   readdirSync,
   realpathSync,
   rmSync,
+  writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -15,6 +16,8 @@ import {
   type Launch,
   launchSession,
   livenessOf,
+  namedSession,
+  nextName,
   pidOf,
   resumeSession,
   stopSession,
@@ -49,15 +52,7 @@ const FAILED_LAUNCHES = [
     message: 'no listed session has the short id 12c837a3',
   },
 ];
-const LAUNCH: Transition = {
-  kind: 'launch',
-  path: '/work/toy',
-  item: 'F-004',
-  prompt: '/craft:run F-004',
-  flags: [],
-  approvals: {},
-  stateDir: '/runs/run-a1B2c3',
-};
+const START: Transition = { kind: 'start', path: '/work/toy', origin: 'cli' };
 const SESSION: Transition = {
   kind: 'session',
   path: '/work/other',
@@ -66,10 +61,10 @@ const SESSION: Transition = {
   fullId: '544e751c-0357-4aa0-aa41-db1a822f8ee5',
 };
 const EARLIER_JOURNALS = [
-  { name: 'a launch event only', earlier: [LAUNCH], expected: 'toy-F-005-1' },
+  { name: 'a start event only', earlier: [START], expected: 'toy-F-005-1' },
   {
-    name: 'a session of another project, a launch',
-    earlier: [SESSION, LAUNCH],
+    name: 'a session of another project, a start',
+    earlier: [SESSION, START],
     expected: 'toy-F-005-2',
   },
   {
@@ -89,7 +84,7 @@ describe('launchSession', () => {
     claude,
     home,
     project,
-    purpose: PURPOSE,
+    name: FIRST_NAME,
     prompt: PROMPT,
     settings: sessionSettings(home, join(home, 'run-a1')),
   });
@@ -163,18 +158,18 @@ describe('launchSession', () => {
   });
 
   it.each(EARLIER_JOURNALS)(
-    'Given a journal holding $name, When a session is launched, Then its name is $expected',
+    'Given a journal holding $name, When the next session is named, Then its name is $expected',
     ({ earlier, expected }) => {
       // Arrange
-      const sut = launchSession;
+      const sut = nextName;
       const journal = join(home, 'journal');
       for (const transition of earlier) appendEvent(journal, transition);
 
       // Act
-      sut(launch(stubClaude(root, 'ok', FULL_ID)));
+      const result = sut(home, project, PURPOSE);
 
       // Assert
-      expect(readJournal(journal).at(-1)).toMatchObject({ name: expected });
+      expect(result).toBe(expected);
     },
   );
 
@@ -321,6 +316,65 @@ describe('resumeSession', () => {
     ).toThrow('Workspace not trusted.');
     expect(lines().map(({ kind }) => kind)).toEqual(['resume']);
   });
+});
+
+describe('namedSession', () => {
+  const NAMELESS = { id: '0badc0de', sessionId: 'x' };
+  const NAMED = { ...NAMELESS, name: FIRST_NAME };
+  let root: string;
+
+  beforeEach(() => {
+    root = realpathSync(mkdtempSync(join(tmpdir(), 'craftory-test-')));
+  });
+
+  afterEach(() => {
+    rmSync(root, { recursive: true, force: true });
+  });
+
+  it.each([
+    {
+      given: 'a session of that name after one with no name',
+      listed: [NAMELESS, NAMED],
+      expected: {
+        kind: 'session',
+        name: FIRST_NAME,
+        shortId: '0badc0de',
+        fullId: 'x',
+      },
+    },
+    { given: 'no session', listed: [], expected: undefined },
+    {
+      given: 'a session of another name',
+      listed: [{ ...NAMED, name: 'toy-F-005-10' }],
+      expected: undefined,
+    },
+    { given: 'an entry with no name', listed: [NAMELESS], expected: undefined },
+    {
+      given: 'an interactive session of that name, with no short id',
+      listed: [{ name: FIRST_NAME, sessionId: 'x' }],
+      expected: undefined,
+    },
+    {
+      given: 'a session of that name with no full id',
+      listed: [{ name: FIRST_NAME, id: '0badc0de' }],
+      expected: undefined,
+    },
+  ])(
+    'Given a listing with $given, When a session is looked for by its name, Then it is $expected',
+    ({ listed, expected }) => {
+      // Arrange
+      const sut = namedSession;
+      const claude = join(root, 'claude');
+      const answer = `#!/bin/sh\necho '${JSON.stringify(listed)}'\n`;
+      writeFileSync(claude, answer, { mode: 0o755 });
+
+      // Act
+      const result = sut(claude, root, FIRST_NAME);
+
+      // Assert
+      expect(result).toEqual(expected && { ...expected, path: root });
+    },
+  );
 });
 
 describe('pidOf', () => {

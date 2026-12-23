@@ -3,7 +3,7 @@ import { journalPath } from './home.ts';
 import { appendEvent, type Transition } from './journal.ts';
 import { readEvents } from './recorder.ts';
 import type { Project } from './registry.ts';
-import { launchSession } from './session-host.ts';
+import { launchSession, nextName } from './session-host.ts';
 import { sessionSettings } from './session-settings.ts';
 import { holdsStatus } from './state-dir.ts';
 
@@ -39,11 +39,13 @@ const refuseStale = (stateDir: string): void => {
 
 const launchEvent = (
   { project, item, stateDir }: CraftLaunch,
+  name: string,
   prompt: string,
 ): Transition => ({
   kind: 'launch',
   path: project.path,
   item,
+  name,
   prompt,
   flags: flagsOf(project),
   approvals: project.policy,
@@ -54,12 +56,13 @@ export const launchCraft = (launch: CraftLaunch): void => {
   const { claude, home, project, item, stateDir } = launch;
   refuseStale(stateDir);
   const prompt = [RUN_COMMAND, ...flagsOf(project), item].join(WORD_SEPARATOR);
-  appendEvent(journalPath(home), launchEvent(launch, prompt));
+  const name = nextName(home, project, item);
+  appendEvent(journalPath(home), launchEvent(launch, name, prompt));
   launchSession({
     claude,
     home,
     project,
-    purpose: item,
+    name,
     prompt,
     settings: sessionSettings(home, stateDir),
   });

@@ -11,6 +11,7 @@ export type Transition =
       readonly kind: 'launch';
       readonly path: string;
       readonly item: string;
+      readonly name: string;
       readonly prompt: string;
       readonly flags: readonly string[];
       readonly approvals: Readonly<Record<string, string>>;
@@ -28,6 +29,11 @@ export type Transition =
       readonly path: string;
       readonly shortId: string;
       readonly cause: StopCause;
+    }
+  | {
+      readonly kind: 'settled';
+      readonly path: string;
+      readonly stateDir: string;
     }
   | {
       readonly kind: 'leftover';
@@ -83,6 +89,7 @@ export type Transition =
   | ({ readonly kind: 'state'; readonly path: string } & ProjectState)
   | {
       readonly kind: 'election';
+      readonly stateDir: string;
       readonly rationale: string;
       readonly prompt: string;
       readonly item?: string;

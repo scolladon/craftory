@@ -141,6 +141,7 @@ describe('craft', () => {
           {
             kind: 'launch',
             path: launch.project.path,
+            name: 'toy-T-001-1',
             item: ITEM,
             prompt,
             flags,

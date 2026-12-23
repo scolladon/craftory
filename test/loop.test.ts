@@ -25,7 +25,15 @@ const ITEMS = [
 ];
 const OTHER_PULL_REQUEST = 'https://example.test/other/pull/1';
 const CLOSED_REASON = 'the pull request is closed or not one of the project: ';
-const FINISHED_KINDS = ['launch', 'session', 'status', 'done', 'stop', 'run'];
+const FINISHED_KINDS = [
+  'launch',
+  'session',
+  'status',
+  'done',
+  'stop',
+  'settled',
+  'run',
+];
 const ITEM_ORDER = 'craftory accept, skip or park <item>';
 const told = (state: string, reason: string, endedBy: string): string =>
   `toy is ${state}: ${reason}\n  ends with: ${endedBy}`;
@@ -279,6 +287,7 @@ describe('the loop', () => {
         'status',
         'awaiting-merge',
         'stop',
+        'settled',
         'run',
         'state',
         'done',
@@ -328,9 +337,10 @@ describe('the loop', () => {
       await refusal;
 
       // Assert
-      expect(kinds().slice(-6)).toEqual([
+      expect(kinds().slice(-7)).toEqual([
         'awaiting-merge',
         'stop',
+        'settled',
         'run',
         'state',
         'blocked',
@@ -540,6 +550,7 @@ describe('the loop', () => {
       'status',
       'blocked',
       'stop',
+      'settled',
       'run',
       'state',
     ]);

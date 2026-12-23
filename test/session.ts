@@ -3,7 +3,7 @@ import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { SessionSettings } from '../src/session-settings.ts';
 
-const TRANSCRIPT = join(
+export const TRANSCRIPT = join(
   import.meta.dirname,
   '..',
   'docs',
