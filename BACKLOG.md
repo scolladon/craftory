@@ -203,7 +203,7 @@
   - engine: craft
   - Delivers: with no `status`, craftory reads the recorded events, the CLI's session listing and, when the engine has one, the run record, read-only. Liveness is `alive`, `dead` or `unknown`. craftory waits while a background task is alive, does nothing on a session it stopped itself, and does nothing on `unknown`.
   - Evidence: tests against the stub: an empty listing while the session lives gives `unknown`, and starts no timer and no resume; a turn end with a live background task is a wait; the absence of a `status` alone decides no row.
-- [ ] **F-016** Stops, leftover processes and the resume after a crash
+- [x] **F-016** Stops, leftover processes and the resume after a crash — [design](docs/design/stops-leftovers-crash-resume.md)
   - covers: SES-5, SES-6, H11
   - size: M
   - deps: PB3, F-015
