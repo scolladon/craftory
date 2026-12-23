@@ -265,8 +265,8 @@ use it up. Nine looks are not enough: the tenth is 90 s after the first.
 | An idle session ended by the supervisor after an hour | As a crash (C4) |
 | The owner types `claude stop` on the session | As a crash: it comes back after 90 s. `craftory pause --now` stops it for good |
 | A leftover exits by itself just before the signal | The signal is lost, the line is written |
-| A second `start` while the first waits for the exit | The run is closed: it may launch the next item. The state directories differ. The first one then refuses to launch: `an item is building` |
-| `pause --now` while `start` looks at a dead session or resumes it | `start` reads the run again. Cut before the resume: no resume. Cut during it: the session is stopped again, cause `pause` |
+| A second `start` while the first waits for the exit | The run is closed: it may launch the next item. The state directories differ. The first one then refuses to launch: `an item is building`. While the other launch has not written its `session` line, both can launch, as today (F-017) |
+| `pause --now` while `start` looks at a dead session or resumes it | `start` reads the run again. Cut before the resume: no resume. Cut during it: the session is stopped again, cause `pause`. Not covered: a `claude stop` of the dead session that returns after the resume did. How long it takes was never measured |
 | The listing gives no `pid` while the session still exits (a listing gap, or a status written while `pause --now` stops the session) | There is no exit to wait for. The recorder of its `SessionEnd` hook can be ended and journaled as a leftover: that one event is lost |
 
 Limits:
