@@ -1,6 +1,7 @@
 import type { Item } from './backlog.ts';
 import { journalPath } from './home.ts';
 import { appendEvent, type JournalEvent, readJournalSoFar } from './journal.ts';
+import { printable } from './printable.ts';
 import type { Project } from './registry.ts';
 import { nextItem, type Scope, unmetDependencies } from './scheduler.ts';
 import {
@@ -86,7 +87,7 @@ const blockedReasons = ({ events, path, items }: Scope): readonly string[] =>
 
 const unmetReason = ({ events, path, items }: Scope, item: Item): string => {
   const unmet = unmetDependencies(item, items).map(
-    (dep) => `${dep} (${standingOf(events, path, dep)})`,
+    (dep) => `${printable(dep)} (${standingOf(events, path, dep)})`,
   );
   return `${item.id} depends on ${unmet.join(ID_SEPARATOR)}`;
 };

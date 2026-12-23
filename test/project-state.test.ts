@@ -265,6 +265,20 @@ describe('restingState', () => {
       expect(result).toEqual(expected);
     },
   );
+
+  it('Given an open item whose dependency holds control characters, When the state is read, Then the reason holds none', () => {
+    // Arrange
+    const items = readItems(
+      '- [ ] **T-001** First\n  - deps: T-9\u001b[2J\u0007',
+    );
+    const sut = restingState;
+
+    // Act
+    const result = sut({ events: [accept('T-001')], path: TOY, items });
+
+    // Assert
+    expect(result?.reason).toBe('T-001 depends on T-9 [2J (proposed)');
+  });
 });
 
 describe('tell', () => {

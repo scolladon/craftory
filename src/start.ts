@@ -4,6 +4,7 @@ import { launchCraft, recordRunId } from './craft.ts';
 import { fetchDefaultBranch, readFromDefaultBranch } from './default-branch.ts';
 import { journalPath, runsPath } from './home.ts';
 import { appendEvent, readJournalSoFar, type Transition } from './journal.ts';
+import { printable } from './printable.ts';
 import {
   heldState,
   type ProjectState,
@@ -50,7 +51,6 @@ type End = { readonly status: Status; readonly outcome: Transition };
 
 const POLL_INTERVAL_MS = 1000;
 const MERGE_POLL_INTERVAL_MS = 60_000;
-const CONTROL_CHARACTERS = /\p{Cc}+/gu;
 
 const delay = (duration: number): Promise<void> =>
   new Promise((resolve) => setTimeout(resolve, duration));
@@ -67,10 +67,6 @@ export const openRun = (home: string, path: string): OpenRun | undefined => {
   return { ...last, ...launch };
 };
 
-// A session writes this text: raw, it could drive the owner's terminal.
-const reasonFrom = (text: string): string =>
-  text.replace(CONTROL_CHARACTERS, ' ').trim();
-
 const deliveryOutcome = (
   gh: string,
   { path, item, url }: Delivery,
@@ -78,7 +74,7 @@ const deliveryOutcome = (
   const kind = outcomeOf(gh, path, url);
   if (kind === 'done') return { kind, path, item };
   if (kind === 'awaiting-merge') return { kind, path, item, url };
-  const reason = reasonFrom(
+  const reason = printable(
     `the pull request is closed or not one of the project: ${url}`,
   );
   return { kind, path, item, reason };
@@ -93,7 +89,7 @@ const endOf = (gh: string, { name, path, item, stateDir }: OpenRun): End => {
   if (url !== undefined)
     return { status, outcome: deliveryOutcome(gh, { path, item, url }) };
   const kind = status.kind === 'unknown' ? 'halted' : 'blocked';
-  return { status, outcome: { kind, path, item, reason: reasonFrom(content) } };
+  return { status, outcome: { kind, path, item, reason: printable(content) } };
 };
 
 const recordEnd = ({ claude, gh, home, project }: Start): void => {
