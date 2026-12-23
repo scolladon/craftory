@@ -14,6 +14,7 @@ const CRAFT_LAUNCH: Transition = {
   kind: 'launch',
   path: '/work/toy',
   item: 'F-013',
+  name: 'toy-F-013-1',
   prompt: '/craft:run --policy push=always --policy integrate=never F-013',
   flags: ['--policy', 'push=always', '--policy', 'integrate=never'],
   approvals: { push: 'always', integrate: 'never' },
@@ -24,6 +25,7 @@ const PLAIN_LAUNCH: Transition = {
   kind: 'launch',
   path: '/work/other',
   item: 'T-001',
+  name: 'toy-T-001-1',
   prompt: 'Brief: é 😀\n\nProtocol:\n\treport when done\u2028',
   flags: [],
   approvals: {},
@@ -31,7 +33,7 @@ const PLAIN_LAUNCH: Transition = {
 };
 const EARLIER_BYTES = 'earlier bytes\n';
 const CRAFT_LAUNCH_LINE =
-  '{"kind":"launch","path":"/work/toy","item":"F-013","prompt":"/craft:run --policy push=always --policy integrate=never F-013","flags":["--policy","push=always","--policy","integrate=never"],"approvals":{"push":"always","integrate":"never"},"stateDir":"/runs/run-a1B2c3","at":"2026-12-21T09:30:00.000Z"}\n';
+  '{"kind":"launch","path":"/work/toy","item":"F-013","name":"toy-F-013-1","prompt":"/craft:run --policy push=always --policy integrate=never F-013","flags":["--policy","push=always","--policy","integrate=never"],"approvals":{"push":"always","integrate":"never"},"stateDir":"/runs/run-a1B2c3","at":"2026-12-21T09:30:00.000Z"}\n';
 
 describe('journal', () => {
   let dir: string;

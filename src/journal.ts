@@ -11,6 +11,7 @@ export type Transition =
       readonly kind: 'launch';
       readonly path: string;
       readonly item: string;
+      readonly name: string;
       readonly prompt: string;
       readonly flags: readonly string[];
       readonly approvals: Readonly<Record<string, string>>;
