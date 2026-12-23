@@ -2,6 +2,7 @@ import {
   lstatSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   realpathSync,
   rmSync,
 } from 'node:fs';
@@ -14,6 +15,7 @@ import {
   type Launch,
   launchSession,
   livenessOf,
+  pidOf,
   stopSession,
 } from '../src/session-host.ts';
 import { sessionSettings } from '../src/session-settings.ts';
@@ -213,18 +215,74 @@ describe('stopSession', () => {
     rmSync(root, { recursive: true, force: true });
   });
 
-  it('Given the short id of a session, When it is stopped, Then claude stops that session in the checkout', () => {
+  it('Given a session and a cause, When it is stopped, Then claude stops that session in the checkout and the stop is journaled with its cause', () => {
     // Arrange
     const sut = stopSession;
+    const claude = stubClaude(root, 'ok', FULL_ID);
 
     // Act
-    sut(stubClaude(root, 'ok', FULL_ID), checkout, SHORT_ID);
+    sut(claude, root, { path: checkout, shortId: SHORT_ID }, 'pause');
 
     // Assert
     expect(calls(root).map(({ args, cwd }) => ({ args, cwd }))).toEqual([
       { args: ['stop', SHORT_ID], cwd: checkout },
     ]);
+    expect(readJournal(join(root, 'journal'))).toEqual([
+      {
+        kind: 'stop',
+        path: checkout,
+        shortId: SHORT_ID,
+        cause: 'pause',
+        at: expect.any(String),
+      },
+    ]);
   });
+
+  it('Given a session that cannot be stopped, When it is stopped, Then it throws and nothing is journaled', () => {
+    // Arrange
+    const sut = stopSession;
+    const claude = stubClaude(root, 'unstoppable', FULL_ID);
+
+    // Act / Assert
+    expect(() =>
+      sut(claude, root, { path: checkout, shortId: SHORT_ID }, 'pause'),
+    ).toThrow('Command failed');
+    expect(readdirSync(root)).not.toContain('journal');
+  });
+});
+
+describe('pidOf', () => {
+  let root: string;
+
+  beforeEach(() => {
+    root = realpathSync(mkdtempSync(join(tmpdir(), 'craftory-test-')));
+  });
+
+  afterEach(() => {
+    rmSync(root, { recursive: true, force: true });
+  });
+
+  it.each([
+    { given: 'a session listed with a pid', mode: 'ok', expected: 4343 },
+    {
+      given: 'a session listed without a pid',
+      mode: 'exited',
+      expected: undefined,
+    },
+    { given: 'an empty listing', mode: 'gap', expected: undefined },
+  ])(
+    'Given $given, When its pid is read, Then it is $expected',
+    ({ mode, expected }) => {
+      // Arrange
+      const sut = pidOf;
+
+      // Act
+      const result = sut(stubClaude(root, mode, FULL_ID, 4343), FULL_ID);
+
+      // Assert
+      expect(result).toBe(expected);
+    },
+  );
 });
 
 describe('livenessOf', () => {

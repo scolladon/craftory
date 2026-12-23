@@ -1,6 +1,6 @@
 import { execFileSync, spawnSync } from 'node:child_process';
 import { journalPath } from './home.ts';
-import { appendEvent, readJournalSoFar } from './journal.ts';
+import { appendEvent, readJournalSoFar, type StopCause } from './journal.ts';
 import type { Project } from './registry.ts';
 import type { SessionSettings } from './session-settings.ts';
 
@@ -14,6 +14,8 @@ export type Launch = {
 };
 
 export type Liveness = 'alive' | 'dead' | 'unknown';
+
+type StoppedSession = { readonly path: string; readonly shortId: string };
 
 type ListedSession = {
   readonly id?: string;
@@ -31,9 +33,13 @@ const nextSequence = (journal: string): number =>
   readJournalSoFar(journal).filter(({ kind }) => kind === 'session').length +
   FIRST_SEQUENCE;
 
-const runClaude = (launch: Launch, args: readonly string[]): string =>
-  execFileSync(launch.claude, args, {
-    cwd: launch.project.path,
+const runClaude = (
+  claude: string,
+  checkout: string,
+  args: readonly string[],
+): string =>
+  execFileSync(claude, args, {
+    cwd: checkout,
     // Explicit utf8 types the output as a string; a Buffer parses to the same value.
     encoding: 'utf8',
   });
@@ -47,7 +53,7 @@ const shortIdOf = (output: string): string => {
 
 const fullIdOf = (launch: Launch, shortId: string): string => {
   const listed: readonly ListedSession[] = JSON.parse(
-    runClaude(launch, LISTING),
+    runClaude(launch.claude, launch.project.path, LISTING),
   );
   const fullId = listed.find(({ id }) => id === shortId)?.sessionId;
   if (fullId === undefined)
@@ -76,10 +82,12 @@ export const livenessOf = (claude: string, fullId: string): Liveness => {
 
 export const stopSession = (
   claude: string,
-  checkout: string,
-  shortId: string,
+  home: string,
+  { path, shortId }: StoppedSession,
+  cause: StopCause,
 ): void => {
-  execFileSync(claude, ['stop', shortId], { cwd: checkout });
+  runClaude(claude, path, ['stop', shortId]);
+  appendEvent(journalPath(home), { kind: 'stop', path, shortId, cause });
 };
 
 export const launchSession = (launch: Launch): void => {
@@ -90,7 +98,7 @@ export const launchSession = (launch: Launch): void => {
     nextSequence(journal),
   ].join(NAME_SEPARATOR);
   const shortId = shortIdOf(
-    runClaude(launch, [
+    runClaude(launch.claude, launch.project.path, [
       '--bg',
       '--name',
       name,

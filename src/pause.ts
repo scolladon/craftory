@@ -1,21 +1,24 @@
 import { journalPath } from './home.ts';
 import { appendEvent } from './journal.ts';
+import { endLeftovers } from './leftovers.ts';
 import type { Project } from './registry.ts';
-import { stopSession } from './session-host.ts';
+import { pidOf, stopSession } from './session-host.ts';
 import { openRun } from './start.ts';
 import { holdsStatus } from './state-dir.ts';
 
 const CUT = 'cut by craftory pause --now';
 
-export const cutRun = (
+export const cutRun = async (
   claude: string,
   home: string,
   { path }: Project,
-): void => {
+): Promise<void> => {
   const run = openRun(home, path);
   if (run === undefined || holdsStatus(run.stateDir)) return;
-  const { item, shortId, stateDir } = run;
-  stopSession(claude, path, shortId);
-  if (holdsStatus(stateDir)) return;
+  const pid = pidOf(claude, run.fullId);
+  stopSession(claude, home, run, 'pause');
+  if (holdsStatus(run.stateDir)) return;
+  const { item } = run;
   appendEvent(journalPath(home), { kind: 'blocked', path, item, reason: CUT });
+  await endLeftovers(home, run, pid);
 };

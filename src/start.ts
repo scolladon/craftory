@@ -101,14 +101,13 @@ const recordEnd = async ({
 }: Start): Promise<void> => {
   const run = openRun(home, project.path);
   if (run === undefined) return;
-  const { path, shortId, fullId } = run;
+  const { path, fullId } = run;
   const { status, outcome } = endOf(gh, run);
   const journal = journalPath(home);
   appendEvent(journal, { kind: 'status', path, status });
   appendEvent(journal, outcome);
   const pid = pidOf(claude, fullId);
-  stopSession(claude, path, shortId);
-  appendEvent(journal, { kind: 'stop', path, shortId, cause: 'status' });
+  stopSession(claude, home, run, 'status');
   await endLeftovers(home, run, pid);
   recordRunId(home, fullId);
 };
