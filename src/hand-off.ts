@@ -83,7 +83,8 @@ export const findLaunched = async (
   console.log(`${last.name} may have started: looking for it`);
   for (let look = 0; look < LOOKS; look += 1) {
     const session = namedSession(claude, path, last.name);
-    if (session !== undefined) return appendEvent(journalPath(home), session);
+    if (session !== undefined && isUnseen(home, last))
+      return appendEvent(journalPath(home), session);
     await delay(LOOK_INTERVAL_MS);
     if (!isUnseen(home, last)) return;
   }

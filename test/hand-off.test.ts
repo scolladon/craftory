@@ -134,6 +134,23 @@ describe('a hand-off', () => {
       JSON.stringify({ session_id: FULL_ID, transcript_path: TRANSCRIPT }),
     );
   };
+  // The lines of another start come while this command answers.
+  const answerLate = (
+    command: string,
+    answer: string,
+    events: readonly Transition[],
+  ) => {
+    const lines = join(root, 'meanwhile');
+    const at = new Date().toISOString();
+    writeFileSync(
+      lines,
+      events.map((event) => `${JSON.stringify({ ...event, at })}\n`).join(''),
+    );
+    writeFileSync(
+      command,
+      `#!/bin/sh\ncat '${lines}' >> '${join(home, 'journal')}'\n: > '${lines}'\necho '${answer}'\n`,
+    );
+  };
   // A kill can make `claude stop` run again: a stop right after the same stop counts once.
   const spent = () =>
     calls(root)
@@ -218,6 +235,7 @@ describe('a hand-off', () => {
         killed,
         ended,
         spent: spent(),
+        statuses: kinds().filter((kind) => kind === 'status').length,
         done: kinds().filter((kind) => kind === 'done').length,
         elections: kinds().filter((kind) => kind === 'election').length,
       };
@@ -232,6 +250,7 @@ describe('a hand-off', () => {
           '/craft:run T-002',
           'stop aaaaaaa3',
         ],
+        statuses: 3,
         done: 3,
         elections: 1,
       });
@@ -371,6 +390,34 @@ describe('a hand-off', () => {
       expect(kinds().filter((kind) => kind === 'session')).toHaveLength(1);
     });
 
+    it('Given another start that ends the run and launches the next item during a listing, When this one finds the session, Then it does not write its line after that launch', async () => {
+      // Arrange
+      const sut = start;
+      const next = 'toy-T-002-2';
+      const others = [
+        sessionOf(NAME, '92888960'),
+        {
+          kind: 'settled',
+          path: run.project.path,
+          stateDir: join(root, 'run-1'),
+        } as const,
+        launchIn(join(root, 'run-2'), 'T-002', next),
+      ];
+      const before = kinds();
+      answerLate(run.claude, LISTED, others);
+
+      // Act
+      const end = await toEnd(sut(run));
+
+      // Assert
+      expect(end).toBe(`an item is building: ${next}`);
+      expect(kinds()).toEqual([
+        ...before,
+        'start',
+        ...others.map(({ kind }) => kind),
+      ]);
+    });
+
     it('Given a flag of the launch that names another item, When the session never started, Then the item of the launch is built first', async () => {
       // Arrange
       const sut = start;
@@ -394,19 +441,12 @@ describe('a hand-off', () => {
   describe('a run that wrote its status', () => {
     let stateDir: string;
 
-    // The lines of the other start come while `gh` answers this one.
-    const meanwhile = (...events: readonly Transition[]) => {
-      const lines = join(root, 'meanwhile');
-      const at = new Date().toISOString();
-      writeFileSync(
-        lines,
-        events.map((event) => `${JSON.stringify({ ...event, at })}\n`).join(''),
-      );
-      writeFileSync(
+    const meanwhile = (...events: readonly Transition[]) =>
+      answerLate(
         run.gh,
-        `#!/bin/sh\ncat '${lines}' >> '${join(home, 'journal')}'\n: > '${lines}'\necho '${JSON.stringify([{ state: 'MERGED', url: PULL_REQUEST }])}'\n`,
+        JSON.stringify([{ state: 'MERGED', url: PULL_REQUEST }]),
+        events,
       );
-    };
     const ended = (): readonly Transition[] => {
       const { path } = run.project;
       const status = { kind: 'finished', url: PULL_REQUEST } as const;
