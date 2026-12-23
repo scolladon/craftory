@@ -126,7 +126,14 @@ describe('several projects in one home', () => {
     const ended = await ends;
 
     // Assert
-    expect(kindsBefore).toEqual(['launch', 'launch', 'session', 'session']);
+    expect(kindsBefore).toEqual([
+      'start',
+      'launch',
+      'start',
+      'launch',
+      'session',
+      'session',
+    ]);
     expect(stops(other)).toEqual([
       { args: ['stop', '22222222'], cwd: other.run.project.path },
     ]);
@@ -168,6 +175,7 @@ describe('several projects in one home', () => {
     const sut = start;
     appendEvent(journal, {
       kind: 'accept',
+      origin: 'cli',
       path: other.run.project.path,
       item: 'T-002',
     });

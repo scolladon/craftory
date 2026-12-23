@@ -7,6 +7,7 @@ import { launchCraft } from '../src/craft.ts';
 import { type JournalEvent, readJournal } from '../src/journal.ts';
 import { nextItem, recordElection, type Scope } from '../src/scheduler.ts';
 import { calls, stubClaude } from './claude.ts';
+import { itemOrder } from './orders.ts';
 
 const FULL_ID = '92888960-5d0c-4b7e-9f43-0c7a3f1f5b11';
 const TOY = '/work/toy';
@@ -26,9 +27,7 @@ const ITEMS = readItems(
 );
 
 const accept = (item: string): JournalEvent => ({
-  kind: 'accept',
-  path: TOY,
-  item,
+  ...itemOrder('accept', TOY, item),
   at: '2026-01-01T00:00:00.000Z',
 });
 

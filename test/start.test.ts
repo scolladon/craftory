@@ -50,6 +50,7 @@ describe('start', () => {
   const acceptAnother = () =>
     appendEvent(join(home, 'journal'), {
       kind: 'accept',
+      origin: 'cli',
       path: run.project.path,
       item: 'T-002',
     });
@@ -82,6 +83,7 @@ describe('start', () => {
     mkdirSync(home);
     cpSync(join(template, 'checkout'), checkout, { recursive: true });
     vi.useFakeTimers({ toFake: ['Date', 'setTimeout'] });
+    vi.spyOn(console, 'log').mockReturnValue();
     run = {
       claude: stubClaude(root, 'ok', FULL_ID),
       gh: stubGh(
@@ -104,6 +106,7 @@ describe('start', () => {
 
   afterEach(() => {
     vi.useRealTimers();
+    vi.restoreAllMocks();
     rmSync(root, { recursive: true, force: true });
   });
 
@@ -118,17 +121,18 @@ describe('start', () => {
       endTurn(launchArgs(), FULL_ID);
       await nextPoll();
       expect(readEvents(home)).toHaveLength(turn);
-      expect(kinds()).toEqual(['launch', 'session']);
+      expect(kinds()).toEqual(['start', 'launch', 'session']);
       expect(vi.getTimerCount()).toBe(1);
     }
     writeStatus(launchArgs(), `FINISHED ${URL}\n`);
     await vi.advanceTimersByTimeAsync(POLL_MS - 1);
-    expect(kinds()).toEqual(['launch', 'session']);
+    expect(kinds()).toEqual(['start', 'launch', 'session']);
     await vi.advanceTimersByTimeAsync(1);
     await ended;
 
     // Assert
     expect(journal()).toEqual([
+      expect.objectContaining({ kind: 'start' }),
       expect.objectContaining({
         kind: 'launch',
         stateDir: join(root, 'home-runs', runs()[0] ?? ''),
@@ -139,8 +143,14 @@ describe('start', () => {
         path: run.project.path,
         status: { kind: 'finished', url: URL },
       }),
-      expect.objectContaining({ kind: 'done', item: 'T-001' }),
+      {
+        kind: 'done',
+        path: run.project.path,
+        item: 'T-001',
+        at: expect.any(String),
+      },
       expect.objectContaining({ kind: 'run', runId: 'reverse-text' }),
+      expect.objectContaining({ kind: 'state', state: 'done' }),
     ]);
   });
 
@@ -162,7 +172,7 @@ describe('start', () => {
         `an item is building: toy-T-001-1, no status in ${join(root, 'home-runs', runs()[0] ?? '')}`,
       );
       expect(calls(root)).toHaveLength(2);
-      expect(kinds()).toEqual(['launch', 'session']);
+      expect(kinds()).toEqual(['start', 'launch', 'session', 'start']);
       expect(runs()).toHaveLength(1);
 
       endTurn(launchArgs(), FULL_ID);
@@ -187,12 +197,14 @@ describe('start', () => {
 
     // Assert
     expect(kinds()).toEqual([
+      'start',
       'launch',
       'session',
       'accept',
       'status',
       'done',
       'run',
+      'state',
     ]);
   });
 
@@ -207,7 +219,7 @@ describe('start', () => {
     await expect(sut({ ...run, item: 'T-002' })).rejects.toThrow(
       'an item is building: toy-T-001-1',
     );
-    expect(kinds()).toEqual(['launch', 'session', 'accept']);
+    expect(kinds()).toEqual(['start', 'launch', 'session', 'accept', 'start']);
     expect(runs()).toHaveLength(1);
 
     endTurn(launchArgs(), FULL_ID);
@@ -254,7 +266,13 @@ describe('start', () => {
     await expect(sut({ ...run, item: 'T-002' })).rejects.toThrow(
       'an item is building: toy-T-001-1',
     );
-    expect(kinds()).toEqual(['launch', 'session', 'election']);
+    expect(kinds()).toEqual([
+      'start',
+      'launch',
+      'session',
+      'election',
+      'start',
+    ]);
     expect(runs()).toHaveLength(1);
 
     endTurn(launchArgs(), FULL_ID);
@@ -289,7 +307,13 @@ describe('start', () => {
       {
         content: 'BLOCKED build: tests are red\n',
         status: { kind: 'blocked', phase: 'build', reason: 'tests are red' },
-        outcomes: [],
+        outcomes: [
+          {
+            kind: 'blocked',
+            item: 'T-001',
+            reason: 'BLOCKED build: tests are red',
+          },
+        ],
       },
     ])(
       'Given its status is $content, When another item is started, Then that end is journaled and the item is launched',
@@ -305,6 +329,7 @@ describe('start', () => {
         expect(journal().slice(earlier)).toEqual([
           expect.objectContaining({ kind: 'launch' }),
           expect.objectContaining({ kind: 'session', name: 'toy-T-001-2' }),
+          expect.objectContaining({ kind: 'start' }),
           expect.objectContaining({ kind: 'status', status }),
           ...outcomes.map((outcome) => expect.objectContaining(outcome)),
           expect.objectContaining({ kind: 'run', runId: 'reverse-text' }),
@@ -313,6 +338,7 @@ describe('start', () => {
           expect.objectContaining({ kind: 'status' }),
           expect.objectContaining({ kind: 'done', item: 'T-002' }),
           expect.objectContaining({ kind: 'run' }),
+          expect.objectContaining({ kind: 'state' }),
         ]);
       },
     );
@@ -394,11 +420,13 @@ describe('start', () => {
     expect(kinds()).toEqual([
       'launch',
       'session',
+      'start',
       'launch',
       'session',
       'status',
       'done',
       'run',
+      'state',
     ]);
   });
 
@@ -415,39 +443,71 @@ describe('start', () => {
 
     // Assert
     expect(kinds()).toEqual([
+      'start',
       'launch',
+      'start',
       'launch',
       'session',
       'status',
       'done',
       'run',
+      'state',
     ]);
   });
 
   it.each([
     {
+      given: 'a blocked status',
       content: 'BLOCKED build: tests are red\n',
       status: { kind: 'blocked', phase: 'build', reason: 'tests are red' },
+      outcome: 'blocked',
+      reason: 'BLOCKED build: tests are red',
     },
     {
+      given: 'a yielded status',
       content: 'YIELDED reverse-text build\n',
       status: { kind: 'yielded', runId: 'reverse-text', phase: 'build' },
+      outcome: 'blocked',
+      reason: 'YIELDED reverse-text build',
     },
-    { content: 'DONE\n', status: { kind: 'unknown', line: 'DONE' } },
     {
+      given: 'an unknown verb',
+      content: 'DONE\n',
+      status: { kind: 'unknown', line: 'DONE' },
+      outcome: 'halted',
+      reason: 'DONE',
+    },
+    {
+      given: 'a malformed status',
       content: 'FINISHED\n',
       status: { kind: 'malformed', content: 'FINISHED\n' },
+      outcome: 'blocked',
+      reason: 'FINISHED',
+    },
+    {
+      given: 'an unknown verb that holds control characters',
+      content: '\u001b[31mDONE\u009b0m\n',
+      status: { kind: 'unknown', line: '\u001b[31mDONE\u009b0m' },
+      outcome: 'halted',
+      reason: '[31mDONE 0m',
+    },
+    {
+      given: 'a malformed status of two lines',
+      content: 'BLOCKED build: red\r\nFINISHED',
+      status: { kind: 'malformed', content: 'BLOCKED build: red\r\nFINISHED' },
+      outcome: 'blocked',
+      reason: 'BLOCKED build: red FINISHED',
     },
   ])(
-    'Given a run that ends with $content, When its status is read, Then it is journaled and start throws it',
-    async ({ content, status }) => {
+    'Given a run that ends with $given, When its status is read, Then the item is $outcome and start throws the reason',
+    async ({ content, status, outcome, reason }) => {
       // Arrange
       const sut = start;
 
       // Act
       const ended = sut(run);
       const refusal = expect(ended).rejects.toThrow(
-        `the run did not finish: ${content}`,
+        `T-001 is ${outcome}: ${reason}`,
       );
       await launched();
       endTurn(launchArgs(), FULL_ID);
@@ -456,11 +516,19 @@ describe('start', () => {
       await refusal;
 
       // Assert
-      expect(journal()).toContainEqual(
-        expect.objectContaining({ kind: 'status', status }),
-      );
-      expect(kinds().at(-1)).toBe('run');
-      expect(calls(root)).toHaveLength(2);
+      const { path } = run.project;
+      const at = expect.any(String);
+      expect(journal().slice(3)).toEqual([
+        { kind: 'status', path, status, at },
+        { kind: outcome, path, item: 'T-001', reason, at },
+        { kind: 'run', runId: 'reverse-text', at },
+        expect.objectContaining({ kind: 'state' }),
+      ]);
+      expect(calls(root).map(({ args }) => args[0])).toEqual([
+        '--bg',
+        'agents',
+        'stop',
+      ]);
     },
   );
 });

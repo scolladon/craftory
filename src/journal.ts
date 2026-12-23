@@ -1,5 +1,8 @@
 import { appendFileSync, lstatSync, readFileSync } from 'node:fs';
+import type { ProjectState } from './project-state.ts';
 import type { Status } from './status.ts';
+
+export type Origin = 'cli';
 
 export type Transition =
   | {
@@ -25,9 +28,27 @@ export type Transition =
       readonly status: Status;
     }
   | {
-      readonly kind: 'accept' | 'park' | 'done' | 'blocked';
+      readonly kind: 'done';
       readonly path: string;
       readonly item: string;
+    }
+  | {
+      readonly kind: 'accept' | 'park' | 'skip';
+      readonly path: string;
+      readonly item: string;
+      readonly origin: Origin;
+    }
+  | {
+      readonly kind: 'blocked';
+      readonly path: string;
+      readonly item: string;
+      readonly reason: string;
+    }
+  | {
+      readonly kind: 'halted';
+      readonly path: string;
+      readonly item: string;
+      readonly reason: string;
     }
   | {
       readonly kind: 'awaiting-merge';
@@ -35,6 +56,12 @@ export type Transition =
       readonly item: string;
       readonly url: string;
     }
+  | {
+      readonly kind: 'start' | 'pause';
+      readonly path: string;
+      readonly origin: Origin;
+    }
+  | ({ readonly kind: 'state'; readonly path: string } & ProjectState)
   | {
       readonly kind: 'election';
       readonly rationale: string;

@@ -24,7 +24,7 @@ const idsNamed = (
   return items.map(({ id }) => id).filter((id) => words.includes(id));
 };
 
-const unmetDependencies = (
+export const unmetDependencies = (
   { deps }: Item,
   items: readonly Item[],
 ): readonly string[] =>

@@ -5,6 +5,8 @@ import { fetchDefaultBranch, readFromDefaultBranch } from './default-branch.ts';
 import { journalPath } from './home.ts';
 import { init, linesToCommit } from './init.ts';
 import { appendEvent } from './journal.ts';
+import { cutRun } from './pause.ts';
+import { printable } from './printable.ts';
 import { type Project, readProjects } from './registry.ts';
 import { start } from './start.ts';
 
@@ -27,6 +29,8 @@ const USAGE = [
   '       craftory start [<item>]',
   '       craftory accept <item>',
   '       craftory park <item>',
+  '       craftory skip <item>',
+  '       craftory pause [--now]',
   '       craftory backlog lint',
 ].join(LINE_END);
 const PROJECT_OPTIONS = {
@@ -87,26 +91,53 @@ const lintBacklog = ({ path, backlog }: Project): void => {
   fetchDefaultBranch(path);
   const faults = findFaults(readFromDefaultBranch(path, backlog));
   for (const { line, reason } of faults)
-    console.log(`${backlog}:${line}: ${reason}`);
+    console.log(`${backlog}:${line}: ${printable(reason)}`);
   if (faults.length > 0) throw new Error(`${backlog} has faulty lines`);
 };
 
+const homeOf = ({ userHome }: Invocation): string =>
+  join(userHome, HOME_DIRECTORY);
+
+const runStart = (
+  invocation: Invocation,
+  args: readonly string[],
+): Promise<void> => {
+  const { claude, directory, gh } = invocation;
+  const item = args.length === 0 ? undefined : itemFrom(args);
+  const home = homeOf(invocation);
+  return start({ claude, gh, home, project: projectAt(home, directory), item });
+};
+
+const orderItem = (
+  invocation: Invocation,
+  kind: 'accept' | 'park' | 'skip',
+  item: string,
+): void => {
+  const home = homeOf(invocation);
+  const { path } = projectAt(home, invocation.directory);
+  appendEvent(journalPath(home), { kind, path, item, origin: 'cli' });
+};
+
+const orderPause = (invocation: Invocation, args: readonly string[]): void => {
+  const options = { now: { type: 'boolean' } } as const;
+  const { now } = parseArgs({ args: [...args], options }).values;
+  const home = homeOf(invocation);
+  const project = projectAt(home, invocation.directory);
+  const { path } = project;
+  appendEvent(journalPath(home), { kind: 'pause', path, origin: 'cli' });
+  if (now) cutRun(invocation.claude, home, project);
+};
+
 export const craftory = async (invocation: Invocation): Promise<void> => {
-  const { claude, directory, gh, userHome } = invocation;
-  const home = join(userHome, HOME_DIRECTORY);
-  const [command, ...args] = invocation.args;
+  const { args: words, directory } = invocation;
+  const home = homeOf(invocation);
+  const [command, ...args] = words;
   if (command === 'init') return runInit(home, projectFrom(args, directory));
-  if (command === 'start') {
-    const item = args.length === 0 ? undefined : itemFrom(args);
-    const project = projectAt(home, directory);
-    return start({ claude, gh, home, project, item });
-  }
-  if (command === 'accept' || command === 'park') {
-    const item = itemFrom(args);
-    const { path } = projectAt(home, directory);
-    return appendEvent(journalPath(home), { kind: command, path, item });
-  }
-  if (invocation.args.join(WORD_SEPARATOR) === BACKLOG_LINT)
+  if (command === 'start') return runStart(invocation, args);
+  if (command === 'accept' || command === 'park' || command === 'skip')
+    return orderItem(invocation, command, itemFrom(args));
+  if (command === 'pause') return orderPause(invocation, args);
+  if (words.join(WORD_SEPARATOR) === BACKLOG_LINT)
     return lintBacklog(projectAt(home, directory));
   throw new Error(USAGE);
 };
