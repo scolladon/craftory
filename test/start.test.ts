@@ -145,7 +145,7 @@ describe('start', () => {
   });
 
   it.each(['toy', 'other'])(
-    'Given an item of toy that is building, When a second start is asked for the project %s, Then it throws and nothing starts',
+    'Given an item of toy that is building, When a second start is asked on the same path under the name %s, Then it throws and nothing starts',
     async (name) => {
       // Arrange
       const sut = start;
