@@ -1,0 +1,22 @@
+name: Mutation
+
+# The maintainers run it locally. The label is for a contribution from outside.
+on:
+  pull_request:
+    types: [labeled, synchronize, reopened]
+
+permissions:
+  contents: read
+
+jobs:
+  mutation:
+    if: contains(github.event.pull_request.labels.*.name, 'mutation')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22.x
+          cache: npm
+      - run: npm ci
+      - run: npm run mutation

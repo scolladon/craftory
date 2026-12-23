@@ -626,7 +626,7 @@ They bind every milestone. M12 measures them.
 | NF-7 | Spend past a cap | at most what one poll interval burns; a poll of 15 s or less |
 | NF-8 | Platform | macOS first; the core holds no macOS call |
 | NF-9 | Runtime | Node in craft's range (`^22.18 \|\| >=24.2`); no database or broker to install |
-| NF-10 | Tests | hermetic, against a stub `claude`; 80 % line coverage or more; a mutation score threshold set in M0 and enforced in CI |
+| NF-10 | Tests | hermetic, against a stub `claude`; 80 % line coverage or more; a mutation score threshold set in M0, enforced by a local run, and in CI on a pull request that has the `mutation` label |
 | NF-11 | Idle cost | craftory polls no more often than once a second; its log files are capped in size |
 
 ## 9. Invariants
