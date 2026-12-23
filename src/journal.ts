@@ -31,6 +31,11 @@ export type Transition =
       readonly cause: StopCause;
     }
   | {
+      readonly kind: 'settled';
+      readonly path: string;
+      readonly stateDir: string;
+    }
+  | {
       readonly kind: 'leftover';
       readonly path: string;
       readonly pid: number;

@@ -161,6 +161,7 @@ describe('start', () => {
         at: expect.any(String),
       },
       expect.objectContaining({ kind: 'stop', cause: 'status' }),
+      expect.objectContaining({ kind: 'settled' }),
       expect.objectContaining({ kind: 'run', runId: 'reverse-text' }),
       expect.objectContaining({ kind: 'state', state: 'done' }),
     ]);
@@ -216,6 +217,7 @@ describe('start', () => {
       'status',
       'done',
       'stop',
+      'settled',
       'run',
       'state',
     ]);
@@ -346,12 +348,14 @@ describe('start', () => {
           expect.objectContaining({ kind: 'status', status }),
           ...outcomes.map((outcome) => expect.objectContaining(outcome)),
           expect.objectContaining({ kind: 'stop' }),
+          expect.objectContaining({ kind: 'settled' }),
           expect.objectContaining({ kind: 'run', runId: 'reverse-text' }),
           expect.objectContaining({ kind: 'launch' }),
           expect.objectContaining({ kind: 'session', name: 'toy-T-002-3' }),
           expect.objectContaining({ kind: 'status' }),
           expect.objectContaining({ kind: 'done', item: 'T-002' }),
           expect.objectContaining({ kind: 'stop' }),
+          expect.objectContaining({ kind: 'settled' }),
           expect.objectContaining({ kind: 'run' }),
           expect.objectContaining({ kind: 'state' }),
         ]);
@@ -378,7 +382,7 @@ describe('start', () => {
 
       // Act / Assert
       await expect(sut(next)).rejects.toThrow('ENOENT');
-      expect(kinds().slice(-2)).toEqual(['done', 'stop']);
+      expect(kinds().slice(-2)).toEqual(['stop', 'settled']);
       expect(sessions()).toHaveLength(2);
       await sut(next);
       expect(sessions()).toHaveLength(3);
@@ -441,6 +445,7 @@ describe('start', () => {
       'status',
       'done',
       'stop',
+      'settled',
       'run',
       'state',
     ]);
@@ -467,6 +472,7 @@ describe('start', () => {
       'status',
       'done',
       'stop',
+      'settled',
       'run',
       'state',
     ]);
@@ -539,6 +545,7 @@ describe('start', () => {
         { kind: 'status', path, status, at },
         { kind: outcome, path, item: 'T-001', reason, at },
         { kind: 'stop', path, shortId: SHORT_ID, cause: 'status', at },
+        { kind: 'settled', path, stateDir: expect.any(String), at },
         { kind: 'run', runId: 'reverse-text', at },
         expect.objectContaining({ kind: 'state' }),
       ]);

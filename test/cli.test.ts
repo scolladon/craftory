@@ -387,6 +387,7 @@ describe('craftory', () => {
       'status',
       'done',
       'stop',
+      'settled',
       'run',
       'state',
     ]);

@@ -4,6 +4,7 @@ import { launchCraft, recordRunId } from './craft.ts';
 import { GRACE_PERIOD_MS, resumeCrashed } from './crash.ts';
 import { fetchDefaultBranch, readFromDefaultBranch } from './default-branch.ts';
 import { delay } from './delay.ts';
+import { settle } from './hand-off.ts';
 import { journalPath, runsPath } from './home.ts';
 import { appendEvent, readJournalSoFar, type Transition } from './journal.ts';
 import { endLeftovers } from './leftovers.ts';
@@ -111,6 +112,7 @@ const recordEnd = async ({
   const pid = pidOf(claude, fullId);
   stopSession(claude, home, run, 'status');
   await endLeftovers(home, run, pid);
+  settle(home, run);
   recordRunId(home, fullId);
 };
 
