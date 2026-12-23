@@ -241,6 +241,11 @@ describe('livenessOf', () => {
   it.each([
     { given: 'a session listed with a pid', mode: 'ok', expected: 'alive' },
     {
+      given: 'a session listed with a pid and no status',
+      mode: 'restarted',
+      expected: 'alive',
+    },
+    {
       given: 'a session listed without a pid',
       mode: 'exited',
       expected: 'dead',

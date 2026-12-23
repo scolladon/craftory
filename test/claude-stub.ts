@@ -28,8 +28,14 @@ appendFileSync(
   `${JSON.stringify({ args, cwd: process.cwd(), env: Object.keys(process.env) })}\n`,
 );
 
+const LIVE = { pid: 4343, status: 'busy' };
 // A listed session keeps its entry after its process ended, without these two.
-const PROCESS = mode === 'exited' ? {} : { pid: 4343, status: 'busy' };
+// Just after a restart of the supervisor, a live session has no status yet.
+const PROCESS_BY_MODE: Readonly<Record<string, object>> = {
+  exited: {},
+  restarted: { pid: LIVE.pid },
+};
+const PROCESS = PROCESS_BY_MODE[mode] ?? LIVE;
 
 const listing = (): string =>
   JSON.stringify([
