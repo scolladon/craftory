@@ -1,9 +1,12 @@
 import { mkdirSync } from 'node:fs';
 import { readItems } from './backlog.ts';
 import { launchCraft, recordRunId } from './craft.ts';
+import { GRACE_PERIOD_MS, resumeCrashed } from './crash.ts';
 import { fetchDefaultBranch, readFromDefaultBranch } from './default-branch.ts';
+import { delay } from './delay.ts';
 import { journalPath, runsPath } from './home.ts';
 import { appendEvent, readJournalSoFar, type Transition } from './journal.ts';
+import { endLeftovers } from './leftovers.ts';
 import { printable } from './printable.ts';
 import {
   heldState,
@@ -14,7 +17,7 @@ import {
 import type { Project } from './registry.ts';
 import { nextItem, recordElection, type Scope } from './scheduler.ts';
 import { type AwaitingMerge, awaitedMerge, standingEvent } from './scope.ts';
-import { stopSession } from './session-host.ts';
+import { livenessOf, pidOf, stopSession } from './session-host.ts';
 import { silenceOf } from './silence.ts';
 import {
   createStateDir,
@@ -52,10 +55,8 @@ type End = { readonly status: Status; readonly outcome: Transition };
 
 const POLL_INTERVAL_MS = 1000;
 const POLLS_PER_LOOK = 10;
+const LOOK_INTERVAL_MS = POLLS_PER_LOOK * POLL_INTERVAL_MS;
 const MERGE_POLL_INTERVAL_MS = 60_000;
-
-const delay = (duration: number): Promise<void> =>
-  new Promise((resolve) => setTimeout(resolve, duration));
 
 export const openRun = (home: string, path: string): OpenRun | undefined => {
   const events = readJournalSoFar(journalPath(home)).filter(
@@ -94,15 +95,22 @@ const endOf = (gh: string, { name, path, item, stateDir }: OpenRun): End => {
   return { status, outcome: { kind, path, item, reason: printable(content) } };
 };
 
-const recordEnd = ({ claude, gh, home, project }: Start): void => {
+const recordEnd = async ({
+  claude,
+  gh,
+  home,
+  project,
+}: Start): Promise<void> => {
   const run = openRun(home, project.path);
   if (run === undefined) return;
-  const { path, shortId, fullId } = run;
+  const { path, fullId } = run;
   const { status, outcome } = endOf(gh, run);
   const journal = journalPath(home);
   appendEvent(journal, { kind: 'status', path, status });
   appendEvent(journal, outcome);
-  stopSession(claude, path, shortId);
+  const pid = pidOf(claude, fullId);
+  stopSession(claude, home, run, 'status');
+  await endLeftovers(home, run, pid);
   recordRunId(home, fullId);
 };
 
@@ -121,7 +129,7 @@ const lookAtMerge = async (run: Start, merge: AwaitingMerge): Promise<void> => {
     return appendEvent(journalPath(run.home), outcome);
   await delay(MERGE_POLL_INTERVAL_MS);
   // Another start may have launched an item during the delay: this throws then.
-  recordEnd(run);
+  await recordEnd(run);
 };
 
 const mergeDecided = async (run: Start): Promise<void> => {
@@ -159,13 +167,30 @@ const silentRunAtNextLook = async (
   return open;
 };
 
+// `craftory pause --now` may cut the run while `claude` answers, before or during the resume.
+const resumeOpenRun = (run: Start, crashed: OpenRun): void => {
+  const { claude, home } = run;
+  if (silentRun(run, crashed.stateDir) === undefined) return;
+  resumeCrashed(claude, home, crashed);
+  if (openRun(home, crashed.path) === undefined)
+    stopSession(claude, home, crashed, 'pause');
+};
+
 const handedOff = async (run: Start, stateDir: string): Promise<void> => {
+  const { claude, home } = run;
   let told: string | undefined;
+  let deadLooks = 0;
   let open = await silentRunAtNextLook(run, stateDir);
   while (open !== undefined) {
-    const silence = silenceOf(run.claude, run.home, open);
+    const liveness = livenessOf(claude, open.fullId);
+    const silence = silenceOf(liveness, home, open);
     if (silence !== undefined && silence !== told) console.log(silence);
     told = silence;
+    deadLooks = liveness === 'dead' ? deadLooks + 1 : 0;
+    if (deadLooks * LOOK_INTERVAL_MS > GRACE_PERIOD_MS) {
+      resumeOpenRun(run, open);
+      deadLooks = 0;
+    }
     open = await silentRunAtNextLook(run, stateDir);
   }
 };
@@ -194,6 +219,13 @@ const tellRest = ({ home, project }: Start, scope: Scope): void => {
 const namedItem = (run: Start): string | undefined =>
   heldIn(run) === undefined ? run.item : undefined;
 
+// Another start may have launched an item while this one waited for a session to exit.
+const refuseBuilding = ({ home, project }: Start): void => {
+  const building = openRun(home, project.path);
+  if (building !== undefined)
+    throw new Error(`an item is building: ${building.name}`);
+};
+
 const build = async (
   run: Start,
   item: string,
@@ -201,13 +233,14 @@ const build = async (
 ): Promise<void> => {
   launchCraft({ ...run, item, stateDir });
   await handedOff(run, stateDir);
-  recordEnd(run);
+  await recordEnd(run);
   await mergeDecided(run);
 };
 
 const buildFrom = async (run: Start, first?: string): Promise<void> => {
   let item = first;
   while (item !== undefined) {
+    refuseBuilding(run);
     const stateDir = newStateDir(run.home);
     await build(run, item, stateDir);
     const scope = freshScope(run);
@@ -225,7 +258,7 @@ export const start = async (run: Start): Promise<void> => {
   const { path } = run.project;
   const journal = journalPath(run.home);
   appendEvent(journal, { kind: 'start', path, origin: 'cli' });
-  recordEnd(run);
+  await recordEnd(run);
   await mergeDecided(run);
   const item = namedItem(run);
   if (item !== undefined) return buildFrom(run, item);

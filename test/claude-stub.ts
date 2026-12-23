@@ -1,10 +1,14 @@
 import { appendFileSync } from 'node:fs';
 import { endTurn, writeStatus } from './session.ts';
 
-const [record = '', mode = '', fullId = '', ...args] = process.argv.slice(2);
+const [record = '', mode = '', fullId = '', pid = '', ...args] =
+  process.argv.slice(2);
 const FINISHED = 'FINISHED https://example.test/toy/pull/1\n';
 const SHORT_ID_LENGTH = 8;
-const shortId = fullId.slice(0, SHORT_ID_LENGTH);
+const COPY_ID = 'c0b1c0b1';
+const resumed = args[1] === '--resume';
+const shortId =
+  mode === 'copied' && resumed ? COPY_ID : fullId.slice(0, SHORT_ID_LENGTH);
 const INTERACTIVE_DECOY = {
   cwd: '/elsewhere',
   kind: 'interactive',
@@ -28,11 +32,12 @@ appendFileSync(
   `${JSON.stringify({ args, cwd: process.cwd(), env: Object.keys(process.env) })}\n`,
 );
 
-const LIVE = { pid: 4343, status: 'busy' };
+const LIVE = { pid: Number(pid), status: 'busy' };
 // A listed session keeps its entry after its process ended, without these two.
 // Just after a restart of the supervisor, a live session has no status yet.
 const PROCESS_BY_MODE: Readonly<Record<string, object>> = {
   exited: {},
+  copied: {},
   restarted: { pid: LIVE.pid },
 };
 const PROCESS = PROCESS_BY_MODE[mode] ?? LIVE;

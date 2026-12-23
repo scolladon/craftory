@@ -1,3 +1,4 @@
+import { once } from 'node:events';
 import {
   mkdirSync,
   mkdtempSync,
@@ -20,6 +21,7 @@ import { createStateDir } from '../src/state-dir.ts';
 import { calls, stubClaude } from './claude.ts';
 import { stubGh } from './gh.ts';
 import { createAuthor, git, publish, remoteIn } from './git.ts';
+import { endProcess, startProcess } from './process.ts';
 import { writeStatus } from './session.ts';
 
 const FULL_ID = '92888960-5d0c-4b7e-9f43-0c7a3f1f5b11';
@@ -72,20 +74,27 @@ describe('cutRun', () => {
     rmSync(root, { recursive: true, force: true });
   });
 
-  it('Given an item that builds, When its run is cut twice, Then the session is stopped once and the item is blocked', () => {
+  it('Given an item that builds, When its run is cut twice, Then the session is stopped once and the item is blocked', async () => {
     // Arrange
     const sut = cutRun;
     const claude = launchOn(project);
 
     // Act
-    sut(claude, home, project);
-    sut(claude, home, project);
+    await sut(claude, home, project);
+    await sut(claude, home, project);
 
     // Assert
     expect(stops()).toEqual([
       { args: ['stop', '92888960'], cwd: project.path },
     ]);
-    expect(kinds()).toEqual(['launch', 'session', 'blocked']);
+    expect(kinds()).toEqual(['launch', 'session', 'stop', 'blocked']);
+    expect(readJournal(journalPath(home)).at(2)).toEqual({
+      kind: 'stop',
+      path: project.path,
+      shortId: '92888960',
+      cause: 'pause',
+      at: expect.any(String),
+    });
     expect(readJournal(journalPath(home)).at(-1)).toEqual({
       kind: 'blocked',
       path: project.path,
@@ -95,72 +104,101 @@ describe('cutRun', () => {
     });
   });
 
-  it('Given no run, When the project is cut, Then nothing is called and nothing is journaled', () => {
+  it('Given no run, When the project is cut, Then nothing is called and nothing is journaled', async () => {
     // Arrange
     const sut = cutRun;
     const claude = stubClaude(root, 'ok', FULL_ID);
 
     // Act
-    sut(claude, home, project);
+    await sut(claude, home, project);
 
     // Assert
     expect(readdirSync(root)).not.toContain('calls');
     expect(readdirSync(home)).not.toContain('journal');
   });
 
-  it('Given a run whose status is written, When it is cut, Then the status wins', () => {
+  it('Given a run whose status is written, When it is cut, Then the status wins', async () => {
     // Arrange
     const sut = cutRun;
     const claude = launchOn(project);
     writeStatus(calls(root)[0]?.args ?? [], 'BLOCKED no access\n');
 
     // Act
-    sut(claude, home, project);
+    await sut(claude, home, project);
 
     // Assert
     expect(stops()).toEqual([]);
     expect(kinds()).toEqual(['launch', 'session']);
   });
 
-  it('Given a session that writes its status while it is stopped, When its run is cut, Then the status wins', () => {
+  it('Given a session that writes its status while it is stopped, When its run is cut, Then the status wins', async () => {
     // Arrange
     const sut = cutRun;
     launchOn(project);
     const [stateDir = ''] = readdirSync(runsPath(home));
     const status = join(runsPath(home), stateDir, 'status');
     const claude = join(root, 'claude-that-finishes');
-    const script = `#!/bin/sh\necho FINISHED > '${status}'\n`;
+    const script = `#!/bin/sh\n[ "$1" != stop ] || echo FINISHED > '${status}'\n`;
     writeFileSync(claude, script, { mode: 0o755 });
 
     // Act
-    sut(claude, home, project);
+    await sut(claude, home, project);
 
     // Assert
     expect(readFileSync(status, 'utf8')).toBe('FINISHED\n');
-    expect(kinds()).toEqual(['launch', 'session']);
+    expect(kinds()).toEqual(['launch', 'session', 'stop']);
   });
 
-  it('Given a run of another project, When the project is cut, Then that run is left alone', () => {
+  it('Given a run of another project, When the project is cut, Then that run is left alone', async () => {
     // Arrange
     const sut = cutRun;
     const claude = launchOn(projectIn('other'));
 
     // Act
-    sut(claude, home, project);
+    await sut(claude, home, project);
 
     // Assert
     expect(stops()).toEqual([]);
     expect(kinds()).toEqual(['launch', 'session']);
   });
 
-  it('Given a session that cannot be stopped, When its run is cut, Then it throws and the run stays open', () => {
+  it('Given a session that cannot be stopped, When its run is cut, Then it throws and the run stays open', async () => {
     // Arrange
     const sut = cutRun;
     const claude = launchOn(project, 'unstoppable');
 
     // Act / Assert
-    expect(() => sut(claude, home, project)).toThrow('Command failed');
+    await expect(sut(claude, home, project)).rejects.toThrow('Command failed');
     expect(kinds()).toEqual(['launch', 'session']);
+  });
+
+  it('Given a session that is still exiting and a process it left, When its run is cut, Then the item is blocked at once and the process is ended after the exit', async () => {
+    // Arrange
+    const sut = cutRun;
+    launchOn(project);
+    const session = startProcess();
+    const claude = stubClaude(root, 'ok', FULL_ID, session.pid);
+    const [stateDir = ''] = readdirSync(runsPath(home));
+    const left = startProcess({
+      CRAFT_DRIVER_STATE: join(runsPath(home), stateDir),
+    });
+    const exit = once(left.child, 'exit');
+
+    // Act
+    const cut = sut(claude, home, project);
+    const atOnce = kinds();
+    await new Promise((resolve) => setImmediate(resolve));
+    const whileItExits = kinds();
+    await endProcess(session);
+    await cut;
+
+    // Assert
+    expect(atOnce).toEqual(['launch', 'session', 'stop', 'blocked']);
+    expect(whileItExits).toEqual(atOnce);
+    expect(readJournal(journalPath(home)).at(-1)).toEqual(
+      expect.objectContaining({ kind: 'leftover', pid: left.pid }),
+    );
+    expect(await exit).toEqual([null, 'SIGKILL']);
   });
 
   it('Given a start that waits for the hand-off, When the run is cut, Then start fails on the blocked item and looks at the session no more', async () => {
@@ -184,7 +222,7 @@ describe('cutRun', () => {
     await vi.advanceTimersByTimeAsync(0);
 
     // Act
-    sut(claude, home, cloned);
+    await sut(claude, home, cloned);
     await vi.advanceTimersByTimeAsync(POLL_MS);
     await ended;
     stubClaude(root, 'exited', FULL_ID);
@@ -194,12 +232,20 @@ describe('cutRun', () => {
     expect(calls(root).map(({ args }) => args[0])).toEqual([
       '--bg',
       'agents',
+      'agents',
       'stop',
     ]);
     expect(console.log).not.toHaveBeenCalledWith(
       expect.stringContaining('is dead'),
     );
     expect(stops()).toEqual([{ args: ['stop', '92888960'], cwd: path }]);
-    expect(kinds()).toEqual(['start', 'launch', 'session', 'blocked', 'state']);
+    expect(kinds()).toEqual([
+      'start',
+      'launch',
+      'session',
+      'stop',
+      'blocked',
+      'state',
+    ]);
   });
 });

@@ -244,7 +244,11 @@ describe('craftory', () => {
 
     it.each([
       { args: ['pause'], kinds: ['pause'], stopped: 0 },
-      { args: ['pause', '--now'], kinds: ['pause', 'blocked'], stopped: 1 },
+      {
+        args: ['pause', '--now'],
+        kinds: ['pause', 'stop', 'blocked'],
+        stopped: 1,
+      },
     ])(
       'Given an item that builds, When the arguments are $args, Then the orders are journaled and nothing is printed',
       async ({ args, kinds, stopped }) => {
@@ -262,6 +266,13 @@ describe('craftory', () => {
         // Assert
         const events = {
           pause: { kind: 'pause', path: checkout, origin: 'cli', at },
+          stop: {
+            kind: 'stop',
+            path: checkout,
+            shortId: FULL_ID.slice(0, 8),
+            cause: 'pause',
+            at,
+          },
           blocked: {
             kind: 'blocked',
             path: checkout,
@@ -375,6 +386,7 @@ describe('craftory', () => {
       'session',
       'status',
       'done',
+      'stop',
       'run',
       'state',
     ]);

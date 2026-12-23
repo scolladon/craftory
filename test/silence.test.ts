@@ -8,15 +8,21 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { appendEvent } from '../src/journal.ts';
 import { recordEvent } from '../src/recorder.ts';
 import { silenceOf } from '../src/silence.ts';
-import { stubClaude } from './claude.ts';
 
 const FULL_ID = '0a8cdda2-9f00-4096-a4be-0dbcfe47995b';
 const OTHER_ID = '12c837a3-f304-4644-9e1c-05cca156f1da';
 const NAME = 'toy-T-003-1';
-const SESSION = { name: NAME, fullId: FULL_ID };
+const SESSION = {
+  name: NAME,
+  path: '/work/toy',
+  shortId: '0a8cdda2',
+  fullId: FULL_ID,
+};
 const WAIT = `${NAME} waits on a background task: Design capitalize function`;
+const DEAD = `${NAME} is dead, with no status`;
 const EVENTS = join(
   import.meta.dirname,
   '..',
@@ -81,7 +87,7 @@ describe('silenceOf', () => {
       recordUpTo(line);
 
       // Act
-      const result = sut(stubClaude(root, 'ok', FULL_ID), home, SESSION);
+      const result = sut('alive', home, SESSION);
 
       // Assert
       expect(result).toBe(WAIT);
@@ -101,7 +107,7 @@ describe('silenceOf', () => {
       recordUpTo(line);
 
       // Act
-      const result = sut(stubClaude(root, 'ok', FULL_ID), home, SESSION);
+      const result = sut('alive', home, SESSION);
 
       // Assert
       expect(result).toBeUndefined();
@@ -111,23 +117,46 @@ describe('silenceOf', () => {
   it.each([
     {
       given: 'a dead session',
-      mode: 'exited',
-      expected: `${NAME} is dead, with no status`,
+      liveness: 'dead',
+      expected: DEAD,
     },
     {
       given: 'an empty listing',
-      mode: 'gap',
+      liveness: 'unknown',
       expected: `${NAME} may be alive or dead: the session listing does not show it`,
     },
-  ])(
+  ] as const)(
     'Given $given whose last turn end holds a live task, When its silence is read, Then the task is not named',
-    ({ mode, expected }) => {
+    ({ liveness, expected }) => {
       // Arrange
       const sut = silenceOf;
       recordUpTo(LINE_OF.stopWithTask);
 
       // Act
-      const result = sut(stubClaude(root, mode, FULL_ID), home, SESSION);
+      const result = sut(liveness, home, SESSION);
+
+      // Assert
+      expect(result).toBe(expected);
+    },
+  );
+
+  it.each([
+    { resumes: 1, expected: DEAD },
+    {
+      resumes: 2,
+      expected: `${DEAD}, after 2 resumes: claude attach 0a8cdda2 opens it, craftory pause --now cuts it`,
+    },
+  ])(
+    'Given a dead session with $resumes resumes in the journal, When its silence is read, Then it is "$expected"',
+    ({ resumes, expected }) => {
+      // Arrange
+      const sut = silenceOf;
+      const { path, fullId } = SESSION;
+      for (let resume = 0; resume < resumes; resume += 1)
+        appendEvent(join(home, 'journal'), { kind: 'resume', path, fullId });
+
+      // Act
+      const result = sut('dead', home, SESSION);
 
       // Assert
       expect(result).toBe(expected);
@@ -141,7 +170,7 @@ describe('silenceOf', () => {
     recordStop(OTHER_ID, 'Design');
 
     // Act
-    const result = sut(stubClaude(root, 'ok', FULL_ID), home, SESSION);
+    const result = sut('alive', home, SESSION);
 
     // Assert
     expect(result).toBeUndefined();
@@ -153,7 +182,7 @@ describe('silenceOf', () => {
     recordStop(FULL_ID, '\u001b[31mDesign\r\nit\u009b0m', 'Plan');
 
     // Act
-    const result = sut(stubClaude(root, 'ok', FULL_ID), home, SESSION);
+    const result = sut('alive', home, SESSION);
 
     // Assert
     expect(result).toBe(`${NAME} waits on a background task: [31mDesign it 0m`);

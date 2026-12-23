@@ -1,6 +1,6 @@
 import { execFileSync, spawnSync } from 'node:child_process';
 import { journalPath } from './home.ts';
-import { appendEvent, readJournalSoFar } from './journal.ts';
+import { appendEvent, readJournalSoFar, type StopCause } from './journal.ts';
 import type { Project } from './registry.ts';
 import type { SessionSettings } from './session-settings.ts';
 
@@ -15,6 +15,9 @@ export type Launch = {
 
 export type Liveness = 'alive' | 'dead' | 'unknown';
 
+type StoppedSession = { readonly path: string; readonly shortId: string };
+type DeadSession = StoppedSession & { readonly fullId: string };
+
 type ListedSession = {
   readonly id?: string;
   readonly sessionId?: string;
@@ -26,14 +29,20 @@ const NAME_SEPARATOR = '-';
 const BACKGROUNDED = /backgrounded · (\S+)/;
 const LISTING = ['agents', '--json', '--all'];
 const EMPTY_LISTING = '[]';
+const RESUME_MESSAGE =
+  'Your session ended before the run did. Check the state of the work, then continue the same run to its end. If you were waiting for an answer from the owner, ask again: do not answer in their place.';
 
 const nextSequence = (journal: string): number =>
   readJournalSoFar(journal).filter(({ kind }) => kind === 'session').length +
   FIRST_SEQUENCE;
 
-const runClaude = (launch: Launch, args: readonly string[]): string =>
-  execFileSync(launch.claude, args, {
-    cwd: launch.project.path,
+const runClaude = (
+  claude: string,
+  checkout: string,
+  args: readonly string[],
+): string =>
+  execFileSync(claude, args, {
+    cwd: checkout,
     // Explicit utf8 types the output as a string; a Buffer parses to the same value.
     encoding: 'utf8',
   });
@@ -47,7 +56,7 @@ const shortIdOf = (output: string): string => {
 
 const fullIdOf = (launch: Launch, shortId: string): string => {
   const listed: readonly ListedSession[] = JSON.parse(
-    runClaude(launch, LISTING),
+    runClaude(launch.claude, launch.project.path, LISTING),
   );
   const fullId = listed.find(({ id }) => id === shortId)?.sessionId;
   if (fullId === undefined)
@@ -56,20 +65,45 @@ const fullIdOf = (launch: Launch, shortId: string): string => {
 };
 
 // The listing at times prints nothing while the session lives.
-export const livenessOf = (claude: string, fullId: string): Liveness => {
+const listedSession = (
+  claude: string,
+  fullId: string,
+): ListedSession | undefined => {
   const { stdout } = spawnSync(claude, LISTING, { encoding: 'utf8' });
   const listed: readonly ListedSession[] = JSON.parse(stdout || EMPTY_LISTING);
-  const session = listed.find(({ sessionId }) => sessionId === fullId);
+  return listed.find(({ sessionId }) => sessionId === fullId);
+};
+
+export const pidOf = (claude: string, fullId: string): number | undefined =>
+  listedSession(claude, fullId)?.pid;
+
+export const livenessOf = (claude: string, fullId: string): Liveness => {
+  const session = listedSession(claude, fullId);
   if (session === undefined) return 'unknown';
   return session.pid === undefined ? 'dead' : 'alive';
 };
 
 export const stopSession = (
   claude: string,
-  checkout: string,
-  shortId: string,
+  home: string,
+  { path, shortId }: StoppedSession,
+  cause: StopCause,
 ): void => {
-  execFileSync(claude, ['stop', shortId], { cwd: checkout });
+  runClaude(claude, path, ['stop', shortId]);
+  appendEvent(journalPath(home), { kind: 'stop', path, shortId, cause });
+};
+
+export const resumeSession = (
+  claude: string,
+  home: string,
+  { path, shortId, fullId }: DeadSession,
+): void => {
+  appendEvent(journalPath(home), { kind: 'resume', path, fullId });
+  const resume = ['--bg', '--resume', fullId, RESUME_MESSAGE];
+  const answered = shortIdOf(runClaude(claude, path, resume));
+  if (answered === shortId) return;
+  // Another id is a copy of the session, which runs beside it with no guard.
+  stopSession(claude, home, { path, shortId: answered }, 'copy');
 };
 
 export const launchSession = (launch: Launch): void => {
@@ -80,7 +114,7 @@ export const launchSession = (launch: Launch): void => {
     nextSequence(journal),
   ].join(NAME_SEPARATOR);
   const shortId = shortIdOf(
-    runClaude(launch, [
+    runClaude(launch.claude, launch.project.path, [
       '--bg',
       '--name',
       name,
