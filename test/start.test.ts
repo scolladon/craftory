@@ -50,6 +50,7 @@ describe('start', () => {
   const acceptAnother = () =>
     appendEvent(join(home, 'journal'), {
       kind: 'accept',
+      origin: 'cli',
       path: run.project.path,
       item: 'T-002',
     });

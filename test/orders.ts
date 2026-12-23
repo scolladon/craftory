@@ -4,4 +4,4 @@ export const itemOrder = (
   kind: 'accept' | 'park',
   path: string,
   item: string,
-): Transition => ({ kind, path, item });
+): Transition => ({ kind, path, item, origin: 'cli' });

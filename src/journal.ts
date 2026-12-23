@@ -28,12 +28,12 @@ export type Transition =
       readonly status: Status;
     }
   | {
-      readonly kind: 'accept' | 'park' | 'done';
+      readonly kind: 'done';
       readonly path: string;
       readonly item: string;
     }
   | {
-      readonly kind: 'skip';
+      readonly kind: 'accept' | 'park' | 'skip';
       readonly path: string;
       readonly item: string;
       readonly origin: Origin;

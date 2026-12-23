@@ -175,6 +175,7 @@ describe('several projects in one home', () => {
     const sut = start;
     appendEvent(journal, {
       kind: 'accept',
+      origin: 'cli',
       path: other.run.project.path,
       item: 'T-002',
     });

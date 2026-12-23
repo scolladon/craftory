@@ -126,7 +126,12 @@ describe('the loop', () => {
       item: undefined,
     };
     for (const { id } of ITEMS)
-      appendEvent(join(home, 'journal'), { kind: 'accept', path, item: id });
+      appendEvent(join(home, 'journal'), {
+        kind: 'accept',
+        path,
+        item: id,
+        origin: 'cli',
+      });
   });
 
   afterEach(() => {
@@ -395,7 +400,7 @@ describe('the loop', () => {
   });
 
   it.each([
-    { standing: 'parked', order: { kind: 'park' } as const },
+    { standing: 'parked', order: { kind: 'park', origin: 'cli' } as const },
     { standing: 'skipped', order: { kind: 'skip', origin: 'cli' } as const },
   ])(
     'Given start waits for a merge, When the item is $standing, Then start goes on with the next ready item and gh is not asked again',
@@ -576,6 +581,7 @@ describe('the loop', () => {
     await refusal;
     appendEvent(join(home, 'journal'), {
       kind: 'accept',
+      origin: 'cli',
       path: run.project.path,
       item: 'T-001',
     });

@@ -1,5 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import {
+  mkdirSync,
   mkdtempSync,
   readdirSync,
   realpathSync,
@@ -10,8 +11,11 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { craftory } from '../src/cli.ts';
+import { launchCraft } from '../src/craft.ts';
+import { runsPath } from '../src/home.ts';
 import { readJournal } from '../src/journal.ts';
 import { readProjects } from '../src/registry.ts';
+import { createStateDir } from '../src/state-dir.ts';
 import { calls, stubClaude } from './claude.ts';
 import { stubGh } from './gh.ts';
 import { createAuthor, git, publish, remoteIn } from './git.ts';
@@ -44,6 +48,15 @@ describe('craftory', () => {
       gh: stubGh(root, MERGED),
       userHome: root,
     });
+
+  const launchItem = (item: string): void => {
+    const claude = stubClaude(root, 'ok', FULL_ID);
+    mkdirSync(runsPath(home), { recursive: true });
+    for (const project of readProjects(home)) {
+      const stateDir = createStateDir(runsPath(home));
+      launchCraft({ claude, home, project, item, stateDir });
+    }
+  };
 
   const runEntry = (...args: readonly string[]): string =>
     execFileSync(process.execPath, [ENTRY, ...args], {
@@ -191,8 +204,8 @@ describe('craftory', () => {
     });
   });
 
-  describe('accept and park', () => {
-    it('Given a registered project, When an item is accepted then parked, Then the journal holds both orders with the path of the project', async () => {
+  describe('accept, park and skip', () => {
+    it('Given a registered project, When an item is accepted, parked then skipped, Then the journal holds the three orders with the path of the project', async () => {
       // Arrange
       const sut = invoke;
       await sut('init');
@@ -201,12 +214,14 @@ describe('craftory', () => {
       // Act
       await sut('accept', 'T-001');
       await sut('park', 'T-001');
+      await sut('skip', 'T-001');
 
       // Assert
       const at = expect.any(String);
       expect(readJournal(join(home, 'journal'))).toEqual([
-        { kind: 'accept', path: checkout, item: 'T-001', at },
-        { kind: 'park', path: checkout, item: 'T-001', at },
+        { kind: 'accept', path: checkout, item: 'T-001', origin: 'cli', at },
+        { kind: 'park', path: checkout, item: 'T-001', origin: 'cli', at },
+        { kind: 'skip', path: checkout, item: 'T-001', origin: 'cli', at },
       ]);
       expect(print).not.toHaveBeenCalled();
     });
@@ -219,6 +234,60 @@ describe('craftory', () => {
       // Act / Assert
       await expect(sut('accept', 'T-001')).rejects.toThrow(
         `no project is registered at ${checkout}`,
+      );
+      expect(readdirSync(home)).not.toContain('journal');
+    });
+  });
+
+  describe('pause', () => {
+    const at = expect.any(String);
+
+    it.each([
+      { args: ['pause'], kinds: ['pause'], stopped: 0 },
+      { args: ['pause', '--now'], kinds: ['pause', 'blocked'], stopped: 1 },
+    ])(
+      'Given an item that builds, When the arguments are $args, Then the orders are journaled and nothing is printed',
+      async ({ args, kinds, stopped }) => {
+        // Arrange
+        const sut = invoke;
+        await sut('init');
+        launchItem('T-001');
+        const journal = join(home, 'journal');
+        const before = readJournal(journal).length;
+        print.mockClear();
+
+        // Act
+        await sut(...args);
+
+        // Assert
+        const events = {
+          pause: { kind: 'pause', path: checkout, origin: 'cli', at },
+          blocked: {
+            kind: 'blocked',
+            path: checkout,
+            item: 'T-001',
+            reason: 'cut by craftory pause --now',
+            at,
+          },
+        };
+        expect(readJournal(journal).slice(before)).toEqual(
+          kinds.map((kind) => events[kind as keyof typeof events]),
+        );
+        expect(
+          calls(root).filter((call) => call.args[0] === 'stop'),
+        ).toHaveLength(stopped);
+        expect(print).not.toHaveBeenCalled();
+      },
+    );
+
+    it('Given a registered project, When pause is given an item, Then it throws and nothing is journaled', async () => {
+      // Arrange
+      const sut = invoke;
+      await sut('init');
+
+      // Act / Assert
+      await expect(sut('pause', 'T-001')).rejects.toThrow(
+        'Unexpected argument',
       );
       expect(readdirSync(home)).not.toContain('journal');
     });
@@ -270,6 +339,8 @@ describe('craftory', () => {
     [['accept', 'T-001', 'T-002']],
     [['park']],
     [['park', 'T-001', 'T-002']],
+    [['skip']],
+    [['skip', 'T-001', 'T-002']],
     [['backlog']],
     [['backlog', 'show']],
     [['backlog', 'lint', 'extra']],
@@ -281,7 +352,7 @@ describe('craftory', () => {
 
       // Act / Assert
       await expect(sut(...args)).rejects.toThrow(
-        /^usage: craftory init [^\n]+\n {21}\[--engine <engine>\] \[--config <name>\] \[--channel <channel>\]\n {21}\[--policy <action>=<verdict>\]\.\.\.\n {7}craftory start \[<item>\]\n {7}craftory accept <item>\n {7}craftory park <item>\n {7}craftory backlog lint$/,
+        /^usage: craftory init [^\n]+\n {21}\[--engine <engine>\] \[--config <name>\] \[--channel <channel>\]\n {21}\[--policy <action>=<verdict>\]\.\.\.\n {7}craftory start \[<item>\]\n {7}craftory accept <item>\n {7}craftory park <item>\n {7}craftory skip <item>\n {7}craftory pause \[--now\]\n {7}craftory backlog lint$/,
       );
     },
   );
