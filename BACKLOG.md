@@ -196,7 +196,7 @@
   - Delivers: any other `BLOCKED <phase>: <reason>` stops the session and marks the item blocked. An unknown verb stops the item and halts the project. A project that is not building is `done`, `stalled`, `waiting`, `paused` or `halted`; each change is told once, with its reason and what would end it. `pause` takes effect after the current session's hand-off, or at once with `--now`. `skip` skips an item. Every order is journaled with its origin.
   - Evidence: tests: each cause of the SCH-4 table gives its state; a change of state is told once; `pause` waits for the hand-off and `pause --now` does not; an unknown verb leaves the project `halted`.
   - Not here: `on-blocked` and the message to the owner (F-038). Until then a change of state is journaled and printed on the CLI.
-- [ ] **F-015** Liveness and the silent rows: a sub-agent at work, a stop of craftory's own, a listing gap
+- [x] **F-015** Liveness and the silent rows: a sub-agent at work, a stop of craftory's own, a listing gap — [design](docs/design/liveness-silent-rows.md)
   - covers: SES-3, SES-4, H9, H12, H13
   - size: M
   - deps: F-007
