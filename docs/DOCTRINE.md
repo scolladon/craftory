@@ -26,3 +26,9 @@ Principles distilled from the owner's rulings. The decisions phase cites an entr
 - **Rule:** The entry reads its inputs and calls one function of src. The logic lives in src, where coverage and mutation see it.
 - **Evidence:** R-031, R-033
 - **Counter-cases:** R-047 — the stub claude is a test double, not an entry of craftory: its branches stay under test, type-checked and linted, and the tests that use it assert what it decides
+
+## D-5 — The line that closes a run says craftory stopped it
+- **Trigger:** A design, a plan or a review proposes a way to know whether craftory stopped a session itself.
+- **Rule:** Read it from the journal: a run closed by a status or a blocked event was stopped by craftory, an open run was not. The stop event records the cause; it does not decide.
+- **Evidence:** R-129, R-135
+- **Counter-cases:** none
