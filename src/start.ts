@@ -4,14 +4,15 @@ import { launchCraft, recordRunId } from './craft.ts';
 import { fetchDefaultBranch, readFromDefaultBranch } from './default-branch.ts';
 import { journalPath, runsPath } from './home.ts';
 import { appendEvent, readJournalSoFar, type Transition } from './journal.ts';
+import {
+  heldState,
+  type ProjectState,
+  restingState,
+  tell,
+} from './project-state.ts';
 import type { Project } from './registry.ts';
 import { nextItem, recordElection, type Scope } from './scheduler.ts';
-import {
-  type AwaitingMerge,
-  awaitedMerge,
-  haltedItem,
-  standingEvent,
-} from './scope.ts';
+import { type AwaitingMerge, awaitedMerge, standingEvent } from './scope.ts';
 import { stopSession } from './session-host.ts';
 import {
   createStateDir,
@@ -51,15 +52,15 @@ const POLL_INTERVAL_MS = 1000;
 const MERGE_POLL_INTERVAL_MS = 60_000;
 const CONTROL_CHARACTERS = /\p{Cc}+/gu;
 
-const pause = (duration: number): Promise<void> =>
+const delay = (duration: number): Promise<void> =>
   new Promise((resolve) => setTimeout(resolve, duration));
 
-const openRun = (home: string, path: string): OpenRun | undefined => {
+export const openRun = (home: string, path: string): OpenRun | undefined => {
   const events = readJournalSoFar(journalPath(home)).filter(
     (event) => 'path' in event && event.path === path,
   );
   const last = events.findLast(
-    (event) => event.kind === 'session' || event.kind === 'status',
+    ({ kind }) => kind === 'session' || kind === 'status' || kind === 'blocked',
   );
   const launch = events.findLast((event) => event.kind === 'launch');
   if (last?.kind !== 'session' || launch === undefined) return undefined;
@@ -107,22 +108,29 @@ const recordEnd = ({ claude, gh, home, project }: Start): void => {
   recordRunId(home, fullId);
 };
 
-const awaitedIn = ({ home, project }: Start): AwaitingMerge | undefined =>
-  awaitedMerge(readJournalSoFar(journalPath(home)), project.path);
+const heldIn = ({ home, project }: Start): ProjectState | undefined =>
+  heldState(readJournalSoFar(journalPath(home)), project.path);
+
+const awaitedIn = (run: Start): AwaitingMerge | undefined => {
+  if (heldIn(run)?.state !== 'waiting') return undefined;
+  const events = readJournalSoFar(journalPath(run.home));
+  return awaitedMerge(events, run.project.path);
+};
 
 const lookAtMerge = async (run: Start, merge: AwaitingMerge): Promise<void> => {
   const outcome = deliveryOutcome(run.gh, merge);
   if (outcome.kind !== 'awaiting-merge')
     return appendEvent(journalPath(run.home), outcome);
-  await pause(MERGE_POLL_INTERVAL_MS);
+  await delay(MERGE_POLL_INTERVAL_MS);
   // Another start may have launched an item during the pause: this throws then.
   recordEnd(run);
 };
 
 const mergeDecided = async (run: Start): Promise<void> => {
+  const held = heldIn(run);
+  if (held?.state !== 'waiting') return;
+  tell(run.home, run.project, held);
   let merge = awaitedIn(run);
-  if (merge === undefined) return;
-  console.log(`${merge.item} waits for the merge of ${merge.url}`);
   while (merge !== undefined) {
     await lookAtMerge(run, merge);
     merge = awaitedIn(run);
@@ -135,8 +143,12 @@ const newStateDir = (home: string): string => {
   return createStateDir(runs);
 };
 
-const statusWritten = async (stateDir: string): Promise<void> => {
-  while (!holdsStatus(stateDir)) await pause(POLL_INTERVAL_MS);
+const handedOff = async (
+  { home, project }: Start,
+  stateDir: string,
+): Promise<void> => {
+  while (!holdsStatus(stateDir) && openRun(home, project.path) !== undefined)
+    await delay(POLL_INTERVAL_MS);
 };
 
 const freshScope = ({ home, project }: Start): Scope => {
@@ -153,14 +165,15 @@ const refuseStopped = ({ events, path }: Scope, item: string): void => {
 };
 
 const itemToBuild = (scope: Scope, prompt?: string): string | undefined =>
-  haltedItem(scope.events, scope.path) === undefined
-    ? nextItem(scope, prompt)
-    : undefined;
+  restingState(scope) === undefined ? nextItem(scope, prompt) : undefined;
 
-const namedItem = ({ home, project, item }: Start): string | undefined => {
-  const events = readJournalSoFar(journalPath(home));
-  return haltedItem(events, project.path) === undefined ? item : undefined;
+const tellRest = ({ home, project }: Start, scope: Scope): void => {
+  const state = restingState(scope);
+  if (state !== undefined) tell(home, project, state);
 };
+
+const namedItem = (run: Start): string | undefined =>
+  heldIn(run) === undefined ? run.item : undefined;
 
 const build = async (
   run: Start,
@@ -168,7 +181,7 @@ const build = async (
   stateDir: string,
 ): Promise<void> => {
   launchCraft({ ...run, item, stateDir });
-  await statusWritten(stateDir);
+  await handedOff(run, stateDir);
   recordEnd(run);
   await mergeDecided(run);
 };
@@ -181,15 +194,21 @@ const buildFrom = async (run: Start, first?: string): Promise<void> => {
     const scope = freshScope(run);
     const election = readElection(stateDir);
     if (election !== undefined) recordElection(run.home, scope, election);
+    tellRest(run, scope);
     refuseStopped(scope, item);
     item = itemToBuild(scope, election?.prompt);
   }
 };
 
 export const start = async (run: Start): Promise<void> => {
+  const { path } = run.project;
+  const journal = journalPath(run.home);
+  appendEvent(journal, { kind: 'start', path, origin: 'cli' });
   recordEnd(run);
   await mergeDecided(run);
   const item = namedItem(run);
   if (item !== undefined) return buildFrom(run, item);
-  return buildFrom(run, itemToBuild(freshScope(run)));
+  const scope = freshScope(run);
+  tellRest(run, scope);
+  return buildFrom(run, itemToBuild(scope));
 };

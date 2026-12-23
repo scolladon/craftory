@@ -299,11 +299,13 @@ describe('craftory', () => {
     // Assert
     expect(printed).toBe(`${DECLARATION.join('\n')}\n`);
     expect(readJournal(join(home, 'journal')).map(({ kind }) => kind)).toEqual([
+      'start',
       'launch',
       'session',
       'status',
       'done',
       'run',
+      'state',
     ]);
   });
 

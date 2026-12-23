@@ -82,6 +82,7 @@ describe('start', () => {
     mkdirSync(home);
     cpSync(join(template, 'checkout'), checkout, { recursive: true });
     vi.useFakeTimers({ toFake: ['Date', 'setTimeout'] });
+    vi.spyOn(console, 'log').mockReturnValue();
     run = {
       claude: stubClaude(root, 'ok', FULL_ID),
       gh: stubGh(
@@ -104,6 +105,7 @@ describe('start', () => {
 
   afterEach(() => {
     vi.useRealTimers();
+    vi.restoreAllMocks();
     rmSync(root, { recursive: true, force: true });
   });
 
@@ -118,17 +120,18 @@ describe('start', () => {
       endTurn(launchArgs(), FULL_ID);
       await nextPoll();
       expect(readEvents(home)).toHaveLength(turn);
-      expect(kinds()).toEqual(['launch', 'session']);
+      expect(kinds()).toEqual(['start', 'launch', 'session']);
       expect(vi.getTimerCount()).toBe(1);
     }
     writeStatus(launchArgs(), `FINISHED ${URL}\n`);
     await vi.advanceTimersByTimeAsync(POLL_MS - 1);
-    expect(kinds()).toEqual(['launch', 'session']);
+    expect(kinds()).toEqual(['start', 'launch', 'session']);
     await vi.advanceTimersByTimeAsync(1);
     await ended;
 
     // Assert
     expect(journal()).toEqual([
+      expect.objectContaining({ kind: 'start' }),
       expect.objectContaining({
         kind: 'launch',
         stateDir: join(root, 'home-runs', runs()[0] ?? ''),
@@ -146,6 +149,7 @@ describe('start', () => {
         at: expect.any(String),
       },
       expect.objectContaining({ kind: 'run', runId: 'reverse-text' }),
+      expect.objectContaining({ kind: 'state', state: 'done' }),
     ]);
   });
 
@@ -167,7 +171,7 @@ describe('start', () => {
         `an item is building: toy-T-001-1, no status in ${join(root, 'home-runs', runs()[0] ?? '')}`,
       );
       expect(calls(root)).toHaveLength(2);
-      expect(kinds()).toEqual(['launch', 'session']);
+      expect(kinds()).toEqual(['start', 'launch', 'session', 'start']);
       expect(runs()).toHaveLength(1);
 
       endTurn(launchArgs(), FULL_ID);
@@ -192,12 +196,14 @@ describe('start', () => {
 
     // Assert
     expect(kinds()).toEqual([
+      'start',
       'launch',
       'session',
       'accept',
       'status',
       'done',
       'run',
+      'state',
     ]);
   });
 
@@ -212,7 +218,7 @@ describe('start', () => {
     await expect(sut({ ...run, item: 'T-002' })).rejects.toThrow(
       'an item is building: toy-T-001-1',
     );
-    expect(kinds()).toEqual(['launch', 'session', 'accept']);
+    expect(kinds()).toEqual(['start', 'launch', 'session', 'accept', 'start']);
     expect(runs()).toHaveLength(1);
 
     endTurn(launchArgs(), FULL_ID);
@@ -259,7 +265,13 @@ describe('start', () => {
     await expect(sut({ ...run, item: 'T-002' })).rejects.toThrow(
       'an item is building: toy-T-001-1',
     );
-    expect(kinds()).toEqual(['launch', 'session', 'election']);
+    expect(kinds()).toEqual([
+      'start',
+      'launch',
+      'session',
+      'election',
+      'start',
+    ]);
     expect(runs()).toHaveLength(1);
 
     endTurn(launchArgs(), FULL_ID);
@@ -316,6 +328,7 @@ describe('start', () => {
         expect(journal().slice(earlier)).toEqual([
           expect.objectContaining({ kind: 'launch' }),
           expect.objectContaining({ kind: 'session', name: 'toy-T-001-2' }),
+          expect.objectContaining({ kind: 'start' }),
           expect.objectContaining({ kind: 'status', status }),
           ...outcomes.map((outcome) => expect.objectContaining(outcome)),
           expect.objectContaining({ kind: 'run', runId: 'reverse-text' }),
@@ -324,6 +337,7 @@ describe('start', () => {
           expect.objectContaining({ kind: 'status' }),
           expect.objectContaining({ kind: 'done', item: 'T-002' }),
           expect.objectContaining({ kind: 'run' }),
+          expect.objectContaining({ kind: 'state' }),
         ]);
       },
     );
@@ -405,11 +419,13 @@ describe('start', () => {
     expect(kinds()).toEqual([
       'launch',
       'session',
+      'start',
       'launch',
       'session',
       'status',
       'done',
       'run',
+      'state',
     ]);
   });
 
@@ -426,12 +442,15 @@ describe('start', () => {
 
     // Assert
     expect(kinds()).toEqual([
+      'start',
       'launch',
+      'start',
       'launch',
       'session',
       'status',
       'done',
       'run',
+      'state',
     ]);
   });
 
@@ -498,10 +517,11 @@ describe('start', () => {
       // Assert
       const { path } = run.project;
       const at = expect.any(String);
-      expect(journal().slice(2)).toEqual([
+      expect(journal().slice(3)).toEqual([
         { kind: 'status', path, status, at },
         { kind: outcome, path, item: 'T-001', reason, at },
         { kind: 'run', runId: 'reverse-text', at },
+        expect.objectContaining({ kind: 'state' }),
       ]);
       expect(calls(root).map(({ args }) => args[0])).toEqual([
         '--bg',
