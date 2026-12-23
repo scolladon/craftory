@@ -1,7 +1,10 @@
-import { appendFileSync, readFileSync } from 'node:fs';
+import { appendFileSync, lstatSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-export type HookPayload = Readonly<Record<string, unknown>>;
+export type BackgroundTask = { readonly description: string };
+export type HookPayload = Readonly<Record<string, unknown>> & {
+  readonly background_tasks?: readonly BackgroundTask[];
+};
 export type RecordedEvent = {
   readonly at: string;
   readonly payload: HookPayload;
@@ -31,3 +34,14 @@ export const readEvents = (home: string): readonly RecordedEvent[] =>
     .split(LINE_END)
     .filter((line) => line !== '')
     .map((line): RecordedEvent => JSON.parse(line));
+
+export const eventsOf = (
+  home: string,
+  fullId: string,
+): readonly RecordedEvent[] => {
+  const events = join(home, EVENTS_FILE);
+  if (lstatSync(events, { throwIfNoEntry: false }) === undefined) return [];
+  return readEvents(home).filter(
+    ({ payload }) => payload.session_id === fullId,
+  );
+};

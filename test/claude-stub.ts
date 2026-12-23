@@ -28,6 +28,9 @@ appendFileSync(
   `${JSON.stringify({ args, cwd: process.cwd(), env: Object.keys(process.env) })}\n`,
 );
 
+// A listed session keeps its entry after its process ended, without these two.
+const PROCESS = mode === 'exited' ? {} : { pid: 4343, status: 'busy' };
+
 const listing = (): string =>
   JSON.stringify([
     INTERACTIVE_DECOY,
@@ -42,6 +45,7 @@ const listing = (): string =>
             id: shortId,
             state: 'working',
             sessionId: fullId,
+            ...PROCESS,
           },
         ]),
   ]);
@@ -62,7 +66,7 @@ if (mode === 'untrusted') {
   process.exit(1);
 }
 if (mode === 'unstoppable' && args[0] === 'stop') process.exit(1);
-if (args[0] === 'agents') process.stdout.write(listing());
+if (args[0] === 'agents') process.stdout.write(mode === 'gap' ? '' : listing());
 else if (mode !== 'silent') process.stdout.write(launched(args[2] ?? ''));
 if (mode === 'finished' && args[0] === '--bg') {
   endTurn(args, fullId);
