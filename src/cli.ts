@@ -118,14 +118,17 @@ const orderItem = (
   appendEvent(journalPath(home), { kind, path, item, origin: 'cli' });
 };
 
-const orderPause = (invocation: Invocation, args: readonly string[]): void => {
+const orderPause = async (
+  invocation: Invocation,
+  args: readonly string[],
+): Promise<void> => {
   const options = { now: { type: 'boolean' } } as const;
   const { now } = parseArgs({ args: [...args], options }).values;
   const home = homeOf(invocation);
   const project = projectAt(home, invocation.directory);
   const { path } = project;
   appendEvent(journalPath(home), { kind: 'pause', path, origin: 'cli' });
-  if (now) cutRun(invocation.claude, home, project);
+  if (now) await cutRun(invocation.claude, home, project);
 };
 
 export const craftory = async (invocation: Invocation): Promise<void> => {

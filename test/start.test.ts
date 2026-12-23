@@ -27,6 +27,7 @@ import { createStateDir } from '../src/state-dir.ts';
 import { calls, stubClaude } from './claude.ts';
 import { ghCalls, stubGh } from './gh.ts';
 import { createAuthor, git, publish, remoteIn } from './git.ts';
+import { endProcess, startProcess } from './process.ts';
 import { endTurn, writeStatus } from './session.ts';
 
 const FULL_ID = '92888960-5d0c-4b7e-9f43-0c7a3f1f5b11';
@@ -609,6 +610,58 @@ describe('start', () => {
         expect(kinds()).toContain('done');
       },
     );
+
+    it('Given a process left by the run, When the item ends, Then it is ended once the session has exited, and journaled', async () => {
+      // Arrange
+      const sut = start;
+      const session = startProcess();
+      run = { ...run, claude: stubClaude(root, 'ok', FULL_ID, session.pid) };
+      const ended = sut(run);
+      await launched();
+      const stateDir = join(root, 'home-runs', runs()[0] ?? '');
+      const left = startProcess({ CRAFT_DRIVER_STATE: stateDir }, 'left');
+      const other = startProcess({ CRAFT_DRIVER_STATE: `${stateDir}X` });
+
+      // Act
+      endTurn(launchArgs(), FULL_ID);
+      writeStatus(launchArgs(), `FINISHED ${URL}\n`);
+      await nextPoll();
+      await nextPoll();
+      const whileItRuns = kinds();
+      await endProcess(session);
+      await nextPoll();
+      await ended;
+
+      // Assert
+      expect(whileItRuns).toEqual([
+        'start',
+        'launch',
+        'session',
+        'status',
+        'done',
+        'stop',
+      ]);
+      expect(journal().slice(5, 7)).toEqual([
+        {
+          kind: 'stop',
+          path: run.project.path,
+          shortId: SHORT_ID,
+          cause: 'status',
+          at: expect.any(String),
+        },
+        {
+          kind: 'leftover',
+          path: run.project.path,
+          pid: left.pid,
+          command: expect.stringContaining(' left'),
+          at: expect.any(String),
+        },
+      ]);
+      expect(left.child.killed).toBe(false);
+      await vi.waitUntil(() => left.child.signalCode === 'SIGKILL');
+      expect(other.child.signalCode).toBeNull();
+      await endProcess(other);
+    });
 
     it('Given a session the listing shows again, When the listing is empty once more, Then start says it again and prints nothing between', async () => {
       // Arrange

@@ -5,8 +5,8 @@ import { fetchDefaultBranch, readFromDefaultBranch } from './default-branch.ts';
 import { delay } from './delay.ts';
 import { journalPath, runsPath } from './home.ts';
 import { appendEvent, readJournalSoFar, type Transition } from './journal.ts';
+import { endLeftovers } from './leftovers.ts';
 import { printable } from './printable.ts';
-import { exited } from './processes.ts';
 import {
   heldState,
   type ProjectState,
@@ -109,7 +109,7 @@ const recordEnd = async ({
   const pid = pidOf(claude, fullId);
   stopSession(claude, path, shortId);
   appendEvent(journal, { kind: 'stop', path, shortId, cause: 'status' });
-  await exited(pid);
+  await endLeftovers(home, run, pid);
   recordRunId(home, fullId);
 };
 
