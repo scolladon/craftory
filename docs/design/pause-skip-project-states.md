@@ -269,6 +269,10 @@ lines. The first red test: an unknown verb leaves the project `halted`.
 The fixtures that build `accept`, `park` and `blocked` events gain `origin` and `reason`, for their types.
 `test/start.test.ts` mutes `console.log`.
 
+**Mutation** on the changed lines: 99.4 %, 332 mutants, 2 survivors. Both drop one `?.` of `last?.kind` in
+`refuseStopped`. `last` is always set there: each write that closes a run is followed by an outcome of its item.
+It is unset only when another `start` dies between those two writes. The `?.` is what the type asks for.
+
 ## Out of scope
 
 - `on-blocked` and the message to the owner: F-038.
