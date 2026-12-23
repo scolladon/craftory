@@ -181,7 +181,7 @@
   - Delivers: on `BLOCKED integrate: not merged <pr>`, when `<pr>` is a PR of the project on the VCS host, craftory stops the session, marks the item `awaiting-merge` and watches the PR: merged makes the item done, closed makes it blocked.
   - Evidence: tests with a stub `gh`: the two outcomes; a `<pr>` that is not a PR of the project takes the blocked path of F-014.
   - Not here: the message to the owner (F-038); the cleanup once the PR is merged (F-020).
-- [ ] **F-043** Several projects build in parallel, one item at a time each
+- [x] **F-043** Several projects build in parallel, one item at a time each — [design](docs/design/several-projects-in-parallel.md)
   - covers: PRJ-3
   - size: M
   - deps: F-013
