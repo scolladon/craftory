@@ -2,6 +2,7 @@ import { mkdirSync } from 'node:fs';
 import { readItems } from './backlog.ts';
 import { launchCraft, recordRunId } from './craft.ts';
 import { fetchDefaultBranch, readFromDefaultBranch } from './default-branch.ts';
+import { delay } from './delay.ts';
 import { journalPath, runsPath } from './home.ts';
 import { appendEvent, readJournalSoFar, type Transition } from './journal.ts';
 import { printable } from './printable.ts';
@@ -53,9 +54,6 @@ type End = { readonly status: Status; readonly outcome: Transition };
 const POLL_INTERVAL_MS = 1000;
 const POLLS_PER_LOOK = 10;
 const MERGE_POLL_INTERVAL_MS = 60_000;
-
-const delay = (duration: number): Promise<void> =>
-  new Promise((resolve) => setTimeout(resolve, duration));
 
 export const openRun = (home: string, path: string): OpenRun | undefined => {
   const events = readJournalSoFar(journalPath(home)).filter(

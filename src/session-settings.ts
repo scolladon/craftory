@@ -31,6 +31,10 @@ export type SessionSettings = {
   readonly hooks: Readonly<Record<string, readonly HookGroup[]>>;
 };
 
+// As an environment holds it.
+export const stateDirSetting = (stateDir: string): string =>
+  `${STATE_DIR_VARIABLE}=${stateDir}`;
+
 const shellWord = (word: string): string =>
   `${QUOTE}${word.replaceAll(QUOTE, ESCAPED_QUOTE)}${QUOTE}`;
 
