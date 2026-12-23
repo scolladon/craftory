@@ -64,7 +64,7 @@ The next step, when no item is named:
 
 | Last launch | Prompt judged by `nextItem` |
 |---|---|
-| never started | the prompt of the `launch` line |
+| never started | the item of the `launch` line. Its prompt can name a second item in a flag |
 | started | `next.prompt` of its state directory, if there is one |
 
 ### Each kill point
@@ -187,6 +187,7 @@ would throw too.
 | `claude stop` fails | `start` throws, as today. New: the next start tries again, and launches nothing until it exits 0 |
 | Killed between `claude stop` and the `stop` line | `claude stop` runs twice, one `stop` line |
 | The session crashed, or is no longer listed, when its end is done | `claude stop` runs. What it answers there was not measured. If it fails, every start throws |
+| Another start ends the run, or also launches the next item, while `gh` answers this one | This one reads the run again after `gh`. It writes no second outcome, and it stops, settles and launches nothing of the next run |
 | A second start during the wait for the exit | It runs `claude stop` too, and waits for the same exit. One launches, the other refuses. A stop and a leftover can get two lines |
 | `pause --now` killed before its leftovers | The next start stops the session again, cause `pause`, and ends them |
 | `pause --now` killed between `stop` and `blocked` | The run stays open, as today: the known price of R-129 |
