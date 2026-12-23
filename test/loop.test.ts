@@ -13,6 +13,7 @@ import { type Start, start } from '../src/start.ts';
 import { calls, stubClaude } from './claude.ts';
 import { breakGh, ghCalls, stubGh } from './gh.ts';
 import { createAuthor, git, publish, remoteIn } from './git.ts';
+import { endProcess, startProcess } from './process.ts';
 import { endTurn, writeElection, writeStatus } from './session.ts';
 
 const POLL_MS = 1000;
@@ -441,6 +442,34 @@ describe('the loop', () => {
 
     // Act
     await decide('MERGED');
+    await first;
+    await finish(2, 'CLOSED');
+    await second;
+
+    // Assert
+    expect(prompts()).toEqual(['/craft:run T-001', '/craft:run T-002']);
+  });
+
+  it('Given a start that waits for the exit of an ended session, When another start launches the next item, Then the first one throws that it is building', async () => {
+    // Arrange
+    const sut = start;
+    const session = startProcess();
+    stubClaude(root, 'ok', fullIdOf(1), session.pid);
+    stubGh(root, { state: 'MERGED', url: pullRequest(1) });
+    const first = expect(sut(run)).rejects.toThrow(
+      'an item is building: toy-T-002-2',
+    );
+    await launched();
+    endTurn(launchArgs(1), fullIdOf(1));
+    writeStatus(launchArgs(1), finished(pullRequest(1)));
+    await vi.advanceTimersByTimeAsync(POLL_MS);
+    answerAs(2);
+
+    // Act
+    const second = expect(sut(run)).rejects.toThrow('T-002 is blocked');
+    await launched();
+    await endProcess(session);
+    await vi.advanceTimersByTimeAsync(POLL_MS);
     await first;
     await finish(2, 'CLOSED');
     await second;

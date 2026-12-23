@@ -1,11 +1,14 @@
+import { once } from 'node:events';
 import {
   appendFileSync,
   cpSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
+  readFileSync,
   realpathSync,
   rmSync,
+  writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -687,9 +690,15 @@ describe('start', () => {
         await launched();
 
         // Act
-        await lookTimes('exited', 32);
+        await lookTimes('exited', 19);
+        const inSecondGrace = resumes().length;
+        await lookTimes('exited', 1);
+        const afterIt = resumes().length;
+        await lookTimes('exited', 12);
 
         // Assert
+        expect(inSecondGrace).toBe(1);
+        expect(afterIt).toBe(2);
         expect(resumes()).toHaveLength(2);
         expect(printed()).toEqual([
           DEAD,
@@ -700,6 +709,64 @@ describe('start', () => {
         expect(vi.getTimerCount()).toBe(1);
         await finish(ended);
         expect(kinds()).toContain('done');
+      });
+
+      // What `craftory pause --now` journals, while `claude` runs the given command.
+      const cutDuring = (command: string) => {
+        const claude = stubClaude(root, 'exited', FULL_ID);
+        const cut = JSON.stringify({
+          kind: 'blocked',
+          path: run.project.path,
+          item: 'T-001',
+          reason: 'cut',
+          at: '2026-01-01T00:00:00.000Z',
+        });
+        const write = `[ "$1" = '${command}' ] && echo '${cut}' >> '${join(home, 'journal')}'`;
+        const stub = readFileSync(claude, 'utf8');
+        writeFileSync(
+          claude,
+          stub.replace('exec', () => `${write}\nexec`),
+        );
+      };
+
+      it('Given a dead session whose grace period is over, When its run is cut while it is looked at, Then it is not resumed', async () => {
+        // Arrange
+        const sut = start;
+        const ended = expect(sut(run)).rejects.toThrow('T-001 is blocked: cut');
+        await launched();
+        await lookTimes('exited', 9);
+        cutDuring('agents');
+
+        // Act
+        await nextLook();
+        await ended;
+
+        // Assert
+        expect(resumes()).toEqual([]);
+      });
+
+      it('Given a dead session that is resumed, When its run is cut during the resume, Then it is stopped again', async () => {
+        // Arrange
+        const sut = start;
+        const ended = expect(sut(run)).rejects.toThrow('T-001 is blocked: cut');
+        await launched();
+        await lookTimes('exited', 9);
+        cutDuring('--bg');
+
+        // Act
+        await nextLook();
+        await ended;
+
+        // Assert
+        expect(resumes()).toHaveLength(1);
+        expect(calls(root).at(-1)?.args).toEqual(['stop', SHORT_ID]);
+        expect(journal()).toContainEqual(
+          expect.objectContaining({
+            kind: 'stop',
+            shortId: SHORT_ID,
+            cause: 'pause',
+          }),
+        );
       });
 
       it('Given a resume that starts a copy, When it answers, Then the copy is stopped and the stop is journaled with its cause', async () => {
@@ -737,6 +804,7 @@ describe('start', () => {
       await launched();
       const stateDir = join(root, 'home-runs', runs()[0] ?? '');
       const left = startProcess({ CRAFT_DRIVER_STATE: stateDir }, 'left');
+      const exit = once(left.child, 'exit');
       const other = startProcess({ CRAFT_DRIVER_STATE: `${stateDir}X` });
 
       // Act
@@ -774,10 +842,8 @@ describe('start', () => {
           at: expect.any(String),
         },
       ]);
-      expect(left.child.killed).toBe(false);
-      await vi.waitUntil(() => left.child.signalCode === 'SIGKILL');
+      expect(await exit).toEqual([null, 'SIGKILL']);
       expect(other.child.signalCode).toBeNull();
-      await endProcess(other);
     });
 
     it('Given a session the listing shows again, When the listing is empty once more, Then start says it again and prints nothing between', async () => {

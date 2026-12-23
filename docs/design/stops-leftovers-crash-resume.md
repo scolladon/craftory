@@ -265,7 +265,9 @@ use it up. Nine looks are not enough: the tenth is 90 s after the first.
 | An idle session ended by the supervisor after an hour | As a crash (C4) |
 | The owner types `claude stop` on the session | As a crash: it comes back after 90 s. `craftory pause --now` stops it for good |
 | A leftover exits by itself just before the signal | The signal is lost, the line is written |
-| A second `start` while the first waits for the exit | The run is closed: it may launch the next item. The state directories differ |
+| A second `start` while the first waits for the exit | The run is closed: it may launch the next item. The state directories differ. The first one then refuses to launch: `an item is building` |
+| `pause --now` while `start` looks at a dead session or resumes it | `start` reads the run again. Cut before the resume: no resume. Cut during it: the session is stopped again, cause `pause` |
+| The listing gives no `pid` while the session still exits (a listing gap, or a status written while `pause --now` stops the session) | There is no exit to wait for. The recorder of its `SessionEnd` hook can be ended and journaled as a leftover: that one event is lost |
 
 Limits:
 
@@ -313,8 +315,8 @@ it, one mutation run would kill the owner's session, or the CI runner.
 
 | Layer | How |
 |---|---|
-| `test/signal-guard.ts`, a `setupFiles` entry of `vitest.config.ts` | It wraps `process.kill`. Signal 0 passes. Any other signal passes only for a pid in `startedPids`. Else it throws, and `afterEach` fails the test |
-| `test/process.ts` | `startProcess(env, ...args)` spawns an idle `node` that ends by itself after 60 s, and puts its pid in `startedPids`. `endProcess` ends it and waits for the exit |
+| `test/signal-guard.ts`, a `setupFiles` entry of `vitest.config.ts` | It wraps `process.kill`. Signal 0 passes. Any other signal passes only for a pid in `started`. Else it throws, and `afterEach` fails the test. The same `afterEach` ends every process the test started |
+| `test/process.ts` | `startProcess(env, ...args)` spawns an idle `node` that ends by itself after 60 s, and records it in `started`. `endProcess` ends it and waits for the exit |
 | The pid of the stub | `99_999_999` by default. It is over the highest pid of macOS and of Linux: no process can have it. Today's 4343 can be a real process, and a test would wait for its exit |
 | The entry run in a shell (`test/cli.test.ts`) | It has no guard. Stryker's vitest runner sets the active mutant in the test worker, not in the environment, so that process runs the plain code |
 

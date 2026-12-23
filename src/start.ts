@@ -167,6 +167,15 @@ const silentRunAtNextLook = async (
   return open;
 };
 
+// `craftory pause --now` may cut the run while `claude` answers, before or during the resume.
+const resumeOpenRun = (run: Start, crashed: OpenRun): void => {
+  const { claude, home } = run;
+  if (silentRun(run, crashed.stateDir) === undefined) return;
+  resumeCrashed(claude, home, crashed);
+  if (openRun(home, crashed.path) === undefined)
+    stopSession(claude, home, crashed, 'pause');
+};
+
 const handedOff = async (run: Start, stateDir: string): Promise<void> => {
   const { claude, home } = run;
   let told: string | undefined;
@@ -179,7 +188,7 @@ const handedOff = async (run: Start, stateDir: string): Promise<void> => {
     told = silence;
     deadLooks = liveness === 'dead' ? deadLooks + 1 : 0;
     if (deadLooks * LOOK_INTERVAL_MS > GRACE_PERIOD_MS) {
-      resumeCrashed(claude, home, open);
+      resumeOpenRun(run, open);
       deadLooks = 0;
     }
     open = await silentRunAtNextLook(run, stateDir);
@@ -210,6 +219,13 @@ const tellRest = ({ home, project }: Start, scope: Scope): void => {
 const namedItem = (run: Start): string | undefined =>
   heldIn(run) === undefined ? run.item : undefined;
 
+// Another start may have launched an item while this one waited for a session to exit.
+const refuseBuilding = ({ home, project }: Start): void => {
+  const building = openRun(home, project.path);
+  if (building !== undefined)
+    throw new Error(`an item is building: ${building.name}`);
+};
+
 const build = async (
   run: Start,
   item: string,
@@ -224,6 +240,7 @@ const build = async (
 const buildFrom = async (run: Start, first?: string): Promise<void> => {
   let item = first;
   while (item !== undefined) {
+    refuseBuilding(run);
     const stateDir = newStateDir(run.home);
     await build(run, item, stateDir);
     const scope = freshScope(run);
