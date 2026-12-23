@@ -32,3 +32,9 @@ Principles distilled from the owner's rulings. The decisions phase cites an entr
 - **Rule:** Read it from the journal: a run closed by a status or a blocked event was stopped by craftory, an open run was not. The stop event records the cause; it does not decide.
 - **Evidence:** R-129, R-135
 - **Counter-cases:** none
+
+## D-6 — A silent row is printed when it changes
+- **Trigger:** A design, a plan or a review proposes what start shows while no status is there.
+- **Rule:** Print one line when the row changes, and nothing while it stays. A line that also spends money or needs the owner is always printed.
+- **Evidence:** R-130, R-139
+- **Counter-cases:** none
