@@ -38,6 +38,8 @@ const LOOK_MS = 10 * POLL_MS;
 const UNSEEN =
   'toy-T-001-1 may be alive or dead: the session listing does not show it';
 const DEAD = 'toy-T-001-1 is dead, with no status';
+const LEFT_TO_ITSELF =
+  'toy-T-001-1 is dead, with no status, after 2 resumes: claude attach 92888960 opens it, craftory pause --now cuts it';
 
 describe('start', () => {
   let template: string;
@@ -610,6 +612,121 @@ describe('start', () => {
         expect(kinds()).toContain('done');
       },
     );
+
+    describe('a session that dies', () => {
+      const lookTimes = async (mode: string, looks: number) => {
+        stubClaude(root, mode, FULL_ID);
+        for (let look = 0; look < looks; look += 1) await nextLook();
+      };
+      const resumes = () =>
+        calls(root).filter(({ args }) => args[1] === '--resume');
+
+      it('Given a dead session, When the grace period is over, Then it is resumed once by its full id, with a message and no option', async () => {
+        // Arrange
+        const sut = start;
+        const ended = sut(run);
+        await launched();
+
+        // Act
+        await lookTimes('exited', 9);
+        const inGrace = resumes().length;
+        await lookTimes('exited', 1);
+        await lookTimes('ok', 12);
+
+        // Assert
+        expect(inGrace).toBe(0);
+        expect(resumes().map(({ args, cwd }) => ({ args, cwd }))).toEqual([
+          {
+            args: [
+              '--bg',
+              '--resume',
+              FULL_ID,
+              expect.stringMatching(
+                /^Your session ended before the run did\. /,
+              ),
+            ],
+            cwd: run.project.path,
+          },
+        ]);
+        expect(journal().at(-1)).toEqual({
+          kind: 'resume',
+          path: run.project.path,
+          fullId: FULL_ID,
+          at: expect.any(String),
+        });
+        expect(printed()).toEqual([
+          DEAD,
+          'toy-T-001-1 is resumed after a crash, 1 of 2',
+        ]);
+        await finish(ended);
+      });
+
+      it.each(['ok', 'gap', 'unlisted'])(
+        'Given a dead session listed as %s inside the grace period, When it is dead again, Then the grace period starts again',
+        async (between) => {
+          // Arrange
+          const sut = start;
+          const ended = sut(run);
+          await launched();
+
+          // Act
+          await lookTimes('exited', 9);
+          await lookTimes(between, 1);
+          await lookTimes('exited', 9);
+
+          // Assert
+          expect(resumes()).toEqual([]);
+          await finish(ended);
+        },
+      );
+
+      it('Given a session that crashed twice, When it is dead a third time, Then it gets no resume and start says what the owner can do', async () => {
+        // Arrange
+        const sut = start;
+        const ended = sut(run);
+        await launched();
+
+        // Act
+        await lookTimes('exited', 32);
+
+        // Assert
+        expect(resumes()).toHaveLength(2);
+        expect(printed()).toEqual([
+          DEAD,
+          'toy-T-001-1 is resumed after a crash, 1 of 2',
+          'toy-T-001-1 is resumed after a crash, 2 of 2',
+          LEFT_TO_ITSELF,
+        ]);
+        expect(vi.getTimerCount()).toBe(1);
+        await finish(ended);
+        expect(kinds()).toContain('done');
+      });
+
+      it('Given a resume that starts a copy, When it answers, Then the copy is stopped and the stop is journaled with its cause', async () => {
+        // Arrange
+        const sut = start;
+        const ended = sut(run);
+        await launched();
+
+        // Act
+        await lookTimes('copied', 10);
+
+        // Assert
+        expect(commands().slice(-2)).toEqual(['--bg', 'stop']);
+        expect(calls(root).at(-1)?.args).toEqual(['stop', 'c0b1c0b1']);
+        expect(journal().slice(-2)).toEqual([
+          expect.objectContaining({ kind: 'resume' }),
+          {
+            kind: 'stop',
+            path: run.project.path,
+            shortId: 'c0b1c0b1',
+            cause: 'copy',
+            at: expect.any(String),
+          },
+        ]);
+        await finish(ended);
+      });
+    });
 
     it('Given a process left by the run, When the item ends, Then it is ended once the session has exited, and journaled', async () => {
       // Arrange

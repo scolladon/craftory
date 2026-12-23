@@ -9,7 +9,9 @@ type CrashedRun = {
   readonly fullId: string;
 };
 
-const RESUME_LIMIT = 2;
+// The supervisor of Claude Code may restart a dead session by itself.
+export const GRACE_PERIOD_MS = 90_000;
+export const RESUME_LIMIT = 2;
 
 export const resumesOf = (
   home: string,

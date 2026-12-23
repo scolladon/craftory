@@ -1,6 +1,7 @@
 import { mkdirSync } from 'node:fs';
 import { readItems } from './backlog.ts';
 import { launchCraft, recordRunId } from './craft.ts';
+import { GRACE_PERIOD_MS, resumeCrashed } from './crash.ts';
 import { fetchDefaultBranch, readFromDefaultBranch } from './default-branch.ts';
 import { delay } from './delay.ts';
 import { journalPath, runsPath } from './home.ts';
@@ -16,7 +17,7 @@ import {
 import type { Project } from './registry.ts';
 import { nextItem, recordElection, type Scope } from './scheduler.ts';
 import { type AwaitingMerge, awaitedMerge, standingEvent } from './scope.ts';
-import { pidOf, stopSession } from './session-host.ts';
+import { livenessOf, pidOf, stopSession } from './session-host.ts';
 import { silenceOf } from './silence.ts';
 import {
   createStateDir,
@@ -54,6 +55,7 @@ type End = { readonly status: Status; readonly outcome: Transition };
 
 const POLL_INTERVAL_MS = 1000;
 const POLLS_PER_LOOK = 10;
+const LOOK_INTERVAL_MS = POLLS_PER_LOOK * POLL_INTERVAL_MS;
 const MERGE_POLL_INTERVAL_MS = 60_000;
 
 export const openRun = (home: string, path: string): OpenRun | undefined => {
@@ -166,12 +168,20 @@ const silentRunAtNextLook = async (
 };
 
 const handedOff = async (run: Start, stateDir: string): Promise<void> => {
+  const { claude, home } = run;
   let told: string | undefined;
+  let deadLooks = 0;
   let open = await silentRunAtNextLook(run, stateDir);
   while (open !== undefined) {
-    const silence = silenceOf(run.claude, run.home, open);
+    const liveness = livenessOf(claude, open.fullId);
+    const silence = silenceOf(liveness, home, open);
     if (silence !== undefined && silence !== told) console.log(silence);
     told = silence;
+    deadLooks = liveness === 'dead' ? deadLooks + 1 : 0;
+    if (deadLooks * LOOK_INTERVAL_MS > GRACE_PERIOD_MS) {
+      resumeCrashed(claude, home, open);
+      deadLooks = 0;
+    }
     open = await silentRunAtNextLook(run, stateDir);
   }
 };
