@@ -188,7 +188,7 @@
   - engine: craft
   - Delivers: `start` on a second registered project starts its build while another project builds. Each project builds one item at a time. A project that is not building leaves the others building.
   - Evidence: a hermetic test against the stub: two projects each have an item in flight at the same time; no project ever has two; one project waits for a merge and the other goes on.
-- [ ] **F-014** Blocked, unknown verb and project states; `pause` and `skip`
+- [x] **F-014** Blocked, unknown verb and project states; `pause` and `skip` — [design](docs/design/pause-skip-project-states.md)
   - covers: H5, H6, HND-1, SCH-4, ORD-4
   - size: M
   - deps: F-012
