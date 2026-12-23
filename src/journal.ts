@@ -84,6 +84,7 @@ export type Transition =
   | ({ readonly kind: 'state'; readonly path: string } & ProjectState)
   | {
       readonly kind: 'election';
+      readonly stateDir: string;
       readonly rationale: string;
       readonly prompt: string;
       readonly item?: string;

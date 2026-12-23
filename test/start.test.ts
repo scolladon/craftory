@@ -67,6 +67,7 @@ describe('start', () => {
   const elect = () =>
     appendEvent(join(home, 'journal'), {
       kind: 'election',
+      stateDir: '/home/runs/run-a1',
       rationale: 'The first open item.\n',
       prompt: '/craft:run T-002\n',
       item: 'T-002',

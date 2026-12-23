@@ -60,6 +60,11 @@ export const recordElection = (
   scope: Scope,
   election: Election,
 ): void => {
+  const isJournaled = scope.events.some(
+    (event) =>
+      event.kind === 'election' && event.stateDir === election.stateDir,
+  );
+  if (isJournaled) return;
   appendEvent(journalPath(home), {
     kind: 'election',
     ...election,
