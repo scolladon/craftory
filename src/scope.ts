@@ -7,6 +7,8 @@ const STANDINGS = {
   done: 'done',
   'awaiting-merge': 'awaiting-merge',
   blocked: 'blocked',
+  skip: 'skipped',
+  halted: 'halted',
 } as const;
 
 type StandingKind = keyof typeof STANDINGS;
@@ -16,21 +18,38 @@ export type AwaitingMerge = Extract<
   JournalEvent,
   { readonly kind: 'awaiting-merge' }
 >;
+type HaltedItem = Extract<JournalEvent, { readonly kind: 'halted' }>;
+
 export type Standing = (typeof STANDINGS)[StandingKind] | 'proposed';
 
 const setsStanding = (event: JournalEvent): event is StandingEvent =>
   event.kind in STANDINGS;
+
+export const standingEvent = (
+  events: readonly JournalEvent[],
+  path: string,
+  id: string,
+): StandingEvent | undefined =>
+  events
+    .filter(setsStanding)
+    .findLast((event) => event.path === path && event.item === id);
 
 export const standingOf = (
   events: readonly JournalEvent[],
   path: string,
   id: string,
 ): Standing => {
-  const last = events
-    .filter(setsStanding)
-    .findLast((event) => event.path === path && event.item === id);
+  const last = standingEvent(events, path, id);
   return last === undefined ? 'proposed' : STANDINGS[last.kind];
 };
+
+export const haltedItem = (
+  events: readonly JournalEvent[],
+  path: string,
+): HaltedItem | undefined =>
+  events
+    .filter((event) => event.kind === 'halted')
+    .findLast((event) => standingEvent(events, path, event.item) === event);
 
 export const awaitedMerge = (
   events: readonly JournalEvent[],

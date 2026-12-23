@@ -1,12 +1,24 @@
 import { describe, expect, it } from 'vitest';
 import { readItems } from '../src/backlog.ts';
 import type { JournalEvent } from '../src/journal.ts';
-import { awaitedMerge, openItems, standingOf } from '../src/scope.ts';
+import {
+  awaitedMerge,
+  haltedItem,
+  openItems,
+  standingOf,
+} from '../src/scope.ts';
 
 const TOY = '/work/toy';
 
 const order = (
-  kind: 'accept' | 'park' | 'done' | 'awaiting-merge' | 'blocked',
+  kind:
+    | 'accept'
+    | 'park'
+    | 'skip'
+    | 'done'
+    | 'awaiting-merge'
+    | 'blocked'
+    | 'halted',
   item: string,
   path = TOY,
   url = 'https://example.test/toy/pull/1',
@@ -15,6 +27,8 @@ const order = (
   path,
   item,
   url,
+  reason: 'tests are red',
+  origin: 'cli',
   at: '2026-01-01T00:00:00.000Z',
 });
 
@@ -23,6 +37,18 @@ const park = order('park', 'T-001');
 const done = order('done', 'T-001');
 const awaitingMerge = order('awaiting-merge', 'T-001');
 const blocked = order('blocked', 'T-001');
+const skip = order('skip', 'T-001');
+const halted = order('halted', 'T-001');
+const launch: JournalEvent = {
+  kind: 'launch',
+  path: TOY,
+  item: 'T-001',
+  prompt: '/craft:run T-001',
+  flags: [],
+  approvals: {},
+  stateDir: '/work/runs/1',
+  at: '2026-01-01T00:00:00.000Z',
+};
 const awaitingAnotherMerge = order(
   'awaiting-merge',
   'T-001',
@@ -60,6 +86,21 @@ describe('standingOf', () => {
       given: 'an accept then a blocked',
       events: [accept, blocked],
       standing: 'blocked',
+    },
+    {
+      given: 'an accept then a skip',
+      events: [accept, skip],
+      standing: 'skipped',
+    },
+    {
+      given: 'an accept then a halted',
+      events: [accept, halted],
+      standing: 'halted',
+    },
+    {
+      given: 'an accept then a launch',
+      events: [accept, launch],
+      standing: 'accepted',
     },
     {
       given: 'a blocked then an accept',
@@ -105,6 +146,7 @@ describe('openItems', () => {
         '- [ ] **T-005** Done and not ticked',
         '- [ ] **T-006** Awaiting its merge',
         '- [ ] **T-007** Blocked',
+        '- [ ] **T-008** Halted',
       ].join('\n'),
     );
     const events = [
@@ -118,6 +160,8 @@ describe('openItems', () => {
       order('done', 'T-005'),
       order('awaiting-merge', 'T-006'),
       order('blocked', 'T-007'),
+      order('accept', 'T-008'),
+      order('halted', 'T-008'),
       accept,
     ];
 
@@ -189,6 +233,60 @@ describe('awaitedMerge', () => {
 
       // Assert
       expect(result).toBe(awaited);
+    },
+  );
+});
+
+describe('haltedItem', () => {
+  it.each([
+    { given: 'no event', events: [] },
+    { given: 'a blocked', events: [blocked] },
+    {
+      given: 'a halted in another project',
+      events: [order('halted', 'T-001', '/work/other')],
+    },
+    { given: 'a halted then an accept', events: [halted, accept] },
+    { given: 'a halted then a park', events: [halted, park] },
+    { given: 'a halted then a skip', events: [halted, skip] },
+  ])(
+    'Given $given, When the halted item is asked, Then there is none',
+    ({ events }) => {
+      // Arrange
+      const sut = haltedItem;
+
+      // Act
+      const result = sut(events, TOY);
+
+      // Assert
+      expect(result).toBeUndefined();
+    },
+  );
+
+  it.each([
+    { given: 'a halted', events: [halted] },
+    {
+      given: 'a halted then an accept of another item',
+      events: [halted, order('accept', 'T-002')],
+    },
+    {
+      given: 'a halted then an accept in another project',
+      events: [halted, order('accept', 'T-001', '/work/other')],
+    },
+    {
+      given: 'a halted then a halted item that an accept ended',
+      events: [halted, order('halted', 'T-002'), order('accept', 'T-002')],
+    },
+  ])(
+    'Given $given, When the halted item is asked, Then it is the event that halted it',
+    ({ events }) => {
+      // Arrange
+      const sut = haltedItem;
+
+      // Act
+      const result = sut(events, TOY);
+
+      // Assert
+      expect(result).toBe(halted);
     },
   );
 });

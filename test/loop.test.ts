@@ -23,6 +23,7 @@ const ITEMS = [
   { id: 'T-003', deps: 'T-001' },
 ];
 const OTHER_PULL_REQUEST = 'https://example.test/other/pull/1';
+const CLOSED_REASON = 'the pull request is closed or not one of the project: ';
 const FINISHED_KINDS = ['launch', 'session', 'status', 'done', 'run'];
 
 const shortIdOf = (session: number): string => `aaaaaaa${session}`;
@@ -164,37 +165,48 @@ describe('the loop', () => {
       state: 'CLOSED',
       end: 'finished with its url',
       content: finished(pullRequest(1)),
+      delivery: pullRequest(1),
     },
     {
       state: 'MERGED',
       end: 'finished with the url of another project',
       content: finished(OTHER_PULL_REQUEST),
+      delivery: OTHER_PULL_REQUEST,
     },
     {
       state: 'CLOSED',
       end: 'not merged with its url',
       content: notMerged(pullRequest(1)),
+      delivery: pullRequest(1),
     },
     {
       state: 'MERGED',
       end: 'not merged with the url of another project',
       content: notMerged(OTHER_PULL_REQUEST),
+      delivery: OTHER_PULL_REQUEST,
     },
     {
       state: 'MERGED',
       end: 'not merged with a branch',
       content: notMerged('feat/x'),
+      delivery: 'feat/x',
+    },
+    {
+      state: 'MERGED',
+      end: 'not merged with a branch that holds a control character',
+      content: notMerged('feat/x\u001b[2J'),
+      delivery: 'feat/x [2J',
     },
   ])(
     'Given a pull request of the project that is $state, When the run ends as $end, Then start throws that the item is blocked and the next start builds another item',
-    async ({ state, content }) => {
+    async ({ state, content, delivery }) => {
       // Arrange
       const sut = start;
       stubGh(root, { state, url: pullRequest(1) });
 
       // Act
       const refusal = expect(sut(run)).rejects.toThrow(
-        `T-001 is blocked: ${content}`,
+        `T-001 is blocked: ${CLOSED_REASON}${delivery}`,
       );
       await endSession(1, content);
       await refusal;
@@ -270,7 +282,7 @@ describe('the loop', () => {
 
       // Act
       const refusal = expect(sut(run)).rejects.toThrow(
-        `T-001 is blocked: ${content}`,
+        `T-001 is blocked: ${CLOSED_REASON}${pullRequest(1)}`,
       );
       await endSession(1, content);
       await decide('CLOSED');
@@ -334,26 +346,34 @@ describe('the loop', () => {
     },
   );
 
-  it('Given start waits for a merge, When the item is parked, Then start throws that it is parked and gh is not asked again', async () => {
-    // Arrange
-    const sut = start;
-    const refusal = expect(sut(run)).rejects.toThrow('T-001 is parked');
-    await finish(1, 'OPEN');
-    const asked = ghCalls(root).length;
+  it.each([
+    { standing: 'parked', order: { kind: 'park' } as const },
+    { standing: 'skipped', order: { kind: 'skip', origin: 'cli' } as const },
+  ])(
+    'Given start waits for a merge, When the item is $standing, Then start goes on with the next ready item and gh is not asked again',
+    async ({ order }) => {
+      // Arrange
+      const sut = start;
+      const refusal = expect(sut(run)).rejects.toThrow('T-002 is blocked');
+      await finish(1, 'OPEN');
+      const asked = ghCalls(root).length;
 
-    // Act
-    appendEvent(join(home, 'journal'), {
-      kind: 'park',
-      path: run.project.path,
-      item: 'T-001',
-    });
-    await vi.advanceTimersByTimeAsync(MERGE_POLL_MS);
-    await refusal;
+      // Act
+      appendEvent(join(home, 'journal'), {
+        ...order,
+        path: run.project.path,
+        item: 'T-001',
+      });
+      await vi.advanceTimersByTimeAsync(MERGE_POLL_MS);
+      const askedAfter = ghCalls(root).length;
+      await finish(2, 'CLOSED');
+      await refusal;
 
-    // Assert
-    expect(ghCalls(root)).toHaveLength(asked);
-    expect(prompts()).toEqual(['/craft:run T-001']);
-  });
+      // Assert
+      expect(askedAfter).toBe(asked);
+      expect(prompts()).toEqual(['/craft:run T-001', '/craft:run T-002']);
+    },
+  );
 
   it('Given two starts that wait for the same merge, When the pull request is merged, Then one launches the next item and the other throws that it is building', async () => {
     // Arrange
@@ -467,17 +487,50 @@ describe('the loop', () => {
     ]);
   });
 
-  it('Given a run that did not finish, When start is asked for no item again, Then its item is still open and is launched', async () => {
+  it.each([
+    { asked: 'no item', item: undefined },
+    { asked: 'another item', item: 'T-002' },
+  ])(
+    'Given a run that ended with an unknown verb, When start is asked for $asked, Then the project is halted and nothing is launched',
+    async ({ item }) => {
+      // Arrange
+      const sut = start;
+      const refusal = expect(sut(run)).rejects.toThrow('T-001 is halted: DONE');
+      await endSession(1, 'DONE\n');
+      await refusal;
+
+      // Act
+      await sut({ ...run, item });
+
+      // Assert
+      expect(prompts()).toEqual(['/craft:run T-001']);
+      expect(callsOf('stop')).toHaveLength(1);
+      expect(kinds().slice(ITEMS.length)).toEqual([
+        'launch',
+        'session',
+        'status',
+        'halted',
+        'run',
+      ]);
+    },
+  );
+
+  it('Given a halted project, When the item that halted it is accepted, Then the next start builds it again', async () => {
     // Arrange
     const sut = start;
+    const refusal = expect(sut(run)).rejects.toThrow('T-001 is halted: DONE');
+    await endSession(1, 'DONE\n');
+    await refusal;
+    appendEvent(join(home, 'journal'), {
+      kind: 'accept',
+      path: run.project.path,
+      item: 'T-001',
+    });
 
     // Act
-    const refusal = expect(sut(run)).rejects.toThrow('the run did not finish');
-    await endSession(1, 'BLOCKED build: tests are red\n');
-    await refusal;
-    const next = expect(sut(run)).rejects.toThrow('T-001 is blocked');
-    await finish(2, 'CLOSED');
-    await next;
+    const again = expect(sut(run)).rejects.toThrow('T-001 is halted: DONE');
+    await endSession(2, 'DONE\n');
+    await again;
 
     // Assert
     expect(prompts()).toEqual(['/craft:run T-001', '/craft:run T-001']);

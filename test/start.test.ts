@@ -139,7 +139,12 @@ describe('start', () => {
         path: run.project.path,
         status: { kind: 'finished', url: URL },
       }),
-      expect.objectContaining({ kind: 'done', item: 'T-001' }),
+      {
+        kind: 'done',
+        path: run.project.path,
+        item: 'T-001',
+        at: expect.any(String),
+      },
       expect.objectContaining({ kind: 'run', runId: 'reverse-text' }),
     ]);
   });
@@ -289,7 +294,13 @@ describe('start', () => {
       {
         content: 'BLOCKED build: tests are red\n',
         status: { kind: 'blocked', phase: 'build', reason: 'tests are red' },
-        outcomes: [],
+        outcomes: [
+          {
+            kind: 'blocked',
+            item: 'T-001',
+            reason: 'BLOCKED build: tests are red',
+          },
+        ],
       },
     ])(
       'Given its status is $content, When another item is started, Then that end is journaled and the item is launched',
@@ -426,28 +437,57 @@ describe('start', () => {
 
   it.each([
     {
+      given: 'a blocked status',
       content: 'BLOCKED build: tests are red\n',
       status: { kind: 'blocked', phase: 'build', reason: 'tests are red' },
+      outcome: 'blocked',
+      reason: 'BLOCKED build: tests are red',
     },
     {
+      given: 'a yielded status',
       content: 'YIELDED reverse-text build\n',
       status: { kind: 'yielded', runId: 'reverse-text', phase: 'build' },
+      outcome: 'blocked',
+      reason: 'YIELDED reverse-text build',
     },
-    { content: 'DONE\n', status: { kind: 'unknown', line: 'DONE' } },
     {
+      given: 'an unknown verb',
+      content: 'DONE\n',
+      status: { kind: 'unknown', line: 'DONE' },
+      outcome: 'halted',
+      reason: 'DONE',
+    },
+    {
+      given: 'a malformed status',
       content: 'FINISHED\n',
       status: { kind: 'malformed', content: 'FINISHED\n' },
+      outcome: 'blocked',
+      reason: 'FINISHED',
+    },
+    {
+      given: 'an unknown verb that holds control characters',
+      content: '\u001b[31mDONE\u009b0m\n',
+      status: { kind: 'unknown', line: '\u001b[31mDONE\u009b0m' },
+      outcome: 'halted',
+      reason: '[31mDONE 0m',
+    },
+    {
+      given: 'a malformed status of two lines',
+      content: 'BLOCKED build: red\r\nFINISHED',
+      status: { kind: 'malformed', content: 'BLOCKED build: red\r\nFINISHED' },
+      outcome: 'blocked',
+      reason: 'BLOCKED build: red FINISHED',
     },
   ])(
-    'Given a run that ends with $content, When its status is read, Then it is journaled and start throws it',
-    async ({ content, status }) => {
+    'Given a run that ends with $given, When its status is read, Then the item is $outcome and start throws the reason',
+    async ({ content, status, outcome, reason }) => {
       // Arrange
       const sut = start;
 
       // Act
       const ended = sut(run);
       const refusal = expect(ended).rejects.toThrow(
-        `the run did not finish: ${content}`,
+        `T-001 is ${outcome}: ${reason}`,
       );
       await launched();
       endTurn(launchArgs(), FULL_ID);
@@ -456,11 +496,18 @@ describe('start', () => {
       await refusal;
 
       // Assert
-      expect(journal()).toContainEqual(
-        expect.objectContaining({ kind: 'status', status }),
-      );
-      expect(kinds().at(-1)).toBe('run');
-      expect(calls(root)).toHaveLength(2);
+      const { path } = run.project;
+      const at = expect.any(String);
+      expect(journal().slice(2)).toEqual([
+        { kind: 'status', path, status, at },
+        { kind: outcome, path, item: 'T-001', reason, at },
+        { kind: 'run', runId: 'reverse-text', at },
+      ]);
+      expect(calls(root).map(({ args }) => args[0])).toEqual([
+        '--bg',
+        'agents',
+        'stop',
+      ]);
     },
   );
 });
