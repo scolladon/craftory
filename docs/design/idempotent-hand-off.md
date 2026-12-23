@@ -138,7 +138,7 @@ Both are wrong. Nothing is added for it: the only journal in use has one `launch
 were read on 2026-12-23). Such a line needs the code of today to run on a project and fail between `launch` and
 `session`, before craftory is updated.
 
-### `src/hand-off.ts`, new, 99 lines
+### `src/hand-off.ts`, new
 
 ```ts
 export type HandOff = Omit<Of<'launch'>, 'kind' | 'at'> & {
@@ -201,7 +201,7 @@ Limits:
 
 ### Tried
 
-A throwaway copy holds this code: 237 lines added and 62 removed in `src`. Red first, then green.
+At design time, a throwaway copy held this code: 237 lines added and 62 removed in `src`. Red first, then green.
 
 | Check | Seen |
 |---|---|
@@ -243,7 +243,7 @@ line N, before or after the real write.
 | File | What it proves |
 |---|---|
 | `test/hand-off.test.ts`, new, 24 cuts | Lines 1 to 12, before and after: from the first `start` line to the status of the second item. Asserted after the restart: see below |
-| the same file, 7 more | A named item over an elected one. Found at work: one `session` line over two starts. Empty listing: throws, no launch, journal unchanged. Listed late. Another start launches during the look. A leftover is ended after a cut run and after a status, with a second `stop` line of the same cause |
+| the same file, the other tests | A named item over an elected one. Found at work: one `session` line over two starts. Empty listing: throws, no launch, journal unchanged. Listed late. Another start launches during the look. A leftover is ended after a cut run and after a status, with a second `stop` line of the same cause. Another start ends the run while `gh` answers. Each outcome is written once |
 | `test/session-host.test.ts` | `nextName` in place of the name of `launchSession`; `namedSession`: found, absent, another name, an entry with no name, an entry with no short id |
 | `test/scheduler.test.ts`, `test/state-dir.test.ts` | One election line per state directory; the field |
 | `test/start.test.ts`, `test/loop.test.ts`, `test/pause.test.ts`, `test/cli.test.ts` | The `settled` line |
