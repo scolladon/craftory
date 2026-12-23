@@ -41,6 +41,6 @@ Principles distilled from the owner's rulings. The decisions phase cites an entr
 
 ## D-7 — A run that ended has its session stopped, each time its end is done
 - **Trigger:** A design, a plan or a review proposes a condition on stopping the session of a run that ended.
-- **Rule:** Stop it always. A stop of a dead or stopped session succeeds and changes nothing, so no check comes before it.
+- **Rule:** Stop it always. A second stop of a stopped session succeeds and changes nothing, so no check comes before it. On a crashed session it was not measured.
 - **Evidence:** R-127, R-146
 - **Counter-cases:** none
