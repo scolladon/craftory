@@ -211,7 +211,7 @@
   - Delivers: every stop craftory issues is journaled with its cause. When an item ends, craftory stops the session, ends the processes of that session it still finds, and journals them. A dead session it did not stop is left to the supervisor for the grace period (90 s by default), then resumed by its full id once it stays stopped, at most twice per item by default.
   - Evidence: tests against the stub: no resume of a session that is alive or still inside the grace period; a third crash gets no resume; a process left by an ended item is ended and journaled.
   - Not here: the item made `blocked` past the resume limit (SUP-5, M6).
-- [ ] **F-017** Idempotent hand-off
+- [x] **F-017** Idempotent hand-off — [design](docs/design/idempotent-hand-off.md)
   - covers: HND-5
   - size: M
   - deps: F-012, F-016
