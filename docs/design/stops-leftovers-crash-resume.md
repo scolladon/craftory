@@ -263,6 +263,7 @@ use it up. Nine looks are not enough: the tenth is 90 s after the first.
 | A resume that `claude` refuses | `start` throws Node's error, as for a launch (R-050). The run stays open |
 | A resume that starts a copy | The copy is stopped, cause `copy`. The try counts. 90 s later the second try |
 | An idle session ended by the supervisor after an hour | As a crash (C4) |
+| The owner types `claude stop` on the session | As a crash: it comes back after 90 s. `craftory pause --now` stops it for good |
 | A leftover exits by itself just before the signal | The signal is lost, the line is written |
 | A second `start` while the first waits for the exit | The run is closed: it may launch the next item. The state directories differ |
 
