@@ -294,13 +294,13 @@ describe('craftory', () => {
   });
 
   describe('backlog lint', () => {
-    it('Given a faulty backlog on the remote and a sound one in the checkout, When it is linted, Then each faulty line is printed and it throws', async () => {
+    it('Given a faulty backlog on the remote and a sound one in the checkout, When it is linted, Then each faulty line is printed with no control character and it throws', async () => {
       // Arrange
       const sut = invoke;
       publish(
         author,
         'TODO.md',
-        '- [ ] No id\n- [ ] **F-1** One\n  - size: XL\n',
+        '- [ ] No\u001b[2J id\n- [ ] **F-1** One\n  - size: XL\n',
       );
       writeFileSync(join(checkout, 'TODO.md'), '- [ ] **F-1** One\n');
       await sut('init', '--backlog', 'TODO.md');
@@ -311,7 +311,7 @@ describe('craftory', () => {
         'TODO.md has faulty lines',
       );
       expect(print.mock.calls).toEqual([
-        ['TODO.md:1: not an item line: - [ ] No id'],
+        ['TODO.md:1: not an item line: - [ ] No [2J id'],
         ['TODO.md:3: unknown size: XL'],
       ]);
     });

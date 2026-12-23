@@ -6,6 +6,7 @@ import { journalPath } from './home.ts';
 import { init, linesToCommit } from './init.ts';
 import { appendEvent } from './journal.ts';
 import { cutRun } from './pause.ts';
+import { printable } from './printable.ts';
 import { type Project, readProjects } from './registry.ts';
 import { start } from './start.ts';
 
@@ -90,7 +91,7 @@ const lintBacklog = ({ path, backlog }: Project): void => {
   fetchDefaultBranch(path);
   const faults = findFaults(readFromDefaultBranch(path, backlog));
   for (const { line, reason } of faults)
-    console.log(`${backlog}:${line}: ${reason}`);
+    console.log(`${backlog}:${line}: ${printable(reason)}`);
   if (faults.length > 0) throw new Error(`${backlog} has faulty lines`);
 };
 
