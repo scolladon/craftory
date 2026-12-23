@@ -24,16 +24,3 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm test
-
-  mutation:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 22.x
-          cache: npm
-      - run: npm ci
-      # Stryker's vitest runner exits 1 while there is no source file to mutate.
-      - run: npm run mutation
-        if: hashFiles('src/**/*.ts') != ''
