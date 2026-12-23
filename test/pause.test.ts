@@ -187,11 +187,14 @@ describe('cutRun', () => {
     // Act
     const cut = sut(claude, home, project);
     const atOnce = kinds();
+    await new Promise((resolve) => setImmediate(resolve));
+    const whileItExits = kinds();
     await endProcess(session);
     await cut;
 
     // Assert
     expect(atOnce).toEqual(['launch', 'session', 'stop', 'blocked']);
+    expect(whileItExits).toEqual(atOnce);
     expect(readJournal(journalPath(home)).at(-1)).toEqual(
       expect.objectContaining({ kind: 'leftover', pid: left.pid }),
     );
