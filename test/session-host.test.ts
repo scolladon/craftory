@@ -5,6 +5,7 @@ import {
   readdirSync,
   realpathSync,
   rmSync,
+  writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -15,6 +16,7 @@ import {
   type Launch,
   launchSession,
   livenessOf,
+  namedSession,
   nextName,
   pidOf,
   resumeSession,
@@ -314,6 +316,60 @@ describe('resumeSession', () => {
     ).toThrow('Workspace not trusted.');
     expect(lines().map(({ kind }) => kind)).toEqual(['resume']);
   });
+});
+
+describe('namedSession', () => {
+  const NAMELESS = { id: '0badc0de', sessionId: 'x' };
+  const NAMED = { ...NAMELESS, name: FIRST_NAME };
+  let root: string;
+
+  beforeEach(() => {
+    root = realpathSync(mkdtempSync(join(tmpdir(), 'craftory-test-')));
+  });
+
+  afterEach(() => {
+    rmSync(root, { recursive: true, force: true });
+  });
+
+  it.each([
+    {
+      given: 'a session of that name after one with no name',
+      listed: [NAMELESS, NAMED],
+      expected: {
+        kind: 'session',
+        name: FIRST_NAME,
+        shortId: '0badc0de',
+        fullId: 'x',
+      },
+    },
+    { given: 'no session', listed: [], expected: undefined },
+    {
+      given: 'a session of another name',
+      listed: [{ ...NAMED, name: 'toy-F-005-10' }],
+      expected: undefined,
+    },
+    { given: 'an entry with no name', listed: [NAMELESS], expected: undefined },
+    {
+      given: 'an interactive session of that name, with no short id',
+      listed: [{ name: FIRST_NAME, sessionId: 'x' }],
+      expected: undefined,
+    },
+  ])(
+    'Given a listing with $given, When a session is looked for by its name, Then it is $expected',
+    ({ listed, expected }) => {
+      // Arrange
+      const sut = namedSession;
+      const claude = join(root, 'claude');
+      const answer = `#!/bin/sh\necho '${JSON.stringify(listed)}'\n`;
+      writeFileSync(claude, answer, { mode: 0o755 });
+
+      // Act
+      const result = sut(claude, root, FIRST_NAME);
+
+      // Assert
+      expect(result).toEqual(expected && { ...expected, path: root });
+    },
+  );
 });
 
 describe('pidOf', () => {

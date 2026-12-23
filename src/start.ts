@@ -5,10 +5,13 @@ import { GRACE_PERIOD_MS, resumeCrashed } from './crash.ts';
 import { fetchDefaultBranch, readFromDefaultBranch } from './default-branch.ts';
 import { delay } from './delay.ts';
 import {
+  findLaunched,
   lastHandOff,
   openRun,
+  promptAfter,
   type Run,
   settle,
+  unsettledHandOff,
   unsettledRun,
 } from './hand-off.ts';
 import { journalPath, runsPath } from './home.ts';
@@ -123,6 +126,7 @@ const recordEnd = async (run: Start): Promise<void> => {
 
 // What a craftory that was killed left undone.
 const carryOut = async (run: Start): Promise<void> => {
+  await findLaunched(run.claude, run.home, run.project.path);
   journalEnd(run);
   await settleRun(run);
 };
@@ -234,7 +238,7 @@ const namedItem = (run: Start): string | undefined =>
 
 // Another start may have launched an item while this one waited for a session to exit.
 const refuseBuilding = ({ home, project }: Start): void => {
-  const building = openRun(home, project.path);
+  const building = unsettledHandOff(home, project.path);
   if (building !== undefined)
     throw new Error(`an item is building: ${building.name}`);
 };
@@ -273,7 +277,7 @@ const buildNext = (run: Start): Promise<void> => {
   const election = last && readElection(last.stateDir);
   if (election !== undefined) recordElection(run.home, scope, election);
   tellRest(run, scope);
-  return buildFrom(run, itemToBuild(scope, election?.prompt));
+  return buildFrom(run, itemToBuild(scope, last && promptAfter(last)));
 };
 
 export const start = async (run: Start): Promise<void> => {

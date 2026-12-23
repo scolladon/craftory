@@ -1,5 +1,8 @@
+import { delay } from './delay.ts';
 import { journalPath } from './home.ts';
 import { appendEvent, type JournalEvent, readJournalSoFar } from './journal.ts';
+import { namedSession } from './session-host.ts';
+import { readElection } from './state-dir.ts';
 
 type Of<Kind> = Extract<JournalEvent, { readonly kind: Kind }>;
 
@@ -12,6 +15,9 @@ export type Run = HandOff & {
   readonly shortId: string;
   readonly fullId: string;
 };
+
+const LOOKS = 10;
+const LOOK_INTERVAL_MS = 1000;
 
 // The last launch of the project, with the lines of the project after it.
 export const lastHandOff = (
@@ -33,9 +39,17 @@ const isSettled = ({ since, stateDir }: HandOff): boolean =>
     (event) => event.kind === 'settled' && event.stateDir === stateDir,
   );
 
-export const unsettledRun = (home: string, path: string): Run | undefined => {
+export const unsettledHandOff = (
+  home: string,
+  path: string,
+): HandOff | undefined => {
   const last = lastHandOff(home, path);
-  if (last?.session === undefined || isSettled(last)) return undefined;
+  return last === undefined || isSettled(last) ? undefined : last;
+};
+
+export const unsettledRun = (home: string, path: string): Run | undefined => {
+  const last = unsettledHandOff(home, path);
+  if (last?.session === undefined) return undefined;
   const { shortId, fullId } = last.session;
   return { ...last, shortId, fullId };
 };
@@ -52,3 +66,34 @@ export const settle = (
   home: string,
   { path, stateDir }: Pick<HandOff, 'path' | 'stateDir'>,
 ): void => appendEvent(journalPath(home), { kind: 'settled', path, stateDir });
+
+const isUnseen = (home: string, { path, stateDir }: HandOff): boolean => {
+  const last = unsettledHandOff(home, path);
+  return last?.stateDir === stateDir && last.session === undefined;
+};
+
+// A launch line with no session line: the session may live, or still be starting.
+export const findLaunched = async (
+  claude: string,
+  home: string,
+  path: string,
+): Promise<void> => {
+  const last = unsettledHandOff(home, path);
+  if (last === undefined || !isUnseen(home, last)) return;
+  console.log(`${last.name} may have started: looking for it`);
+  for (let look = 0; look < LOOKS; look += 1) {
+    const session = namedSession(claude, path, last.name);
+    if (session !== undefined) return appendEvent(journalPath(home), session);
+    await delay(LOOK_INTERVAL_MS);
+    if (!isUnseen(home, last)) return;
+  }
+  settle(home, last);
+};
+
+// A launch that never started is the next step itself.
+export const promptAfter = ({
+  prompt,
+  session,
+  stateDir,
+}: HandOff): string | undefined =>
+  session === undefined ? prompt : readElection(stateDir)?.prompt;

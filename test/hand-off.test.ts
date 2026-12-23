@@ -1,5 +1,12 @@
 import { once } from 'node:events';
-import { mkdirSync, mkdtempSync, realpathSync, rmSync } from 'node:fs';
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -14,13 +21,15 @@ import { startProcess } from './process.ts';
 type Cut = { readonly line: number; readonly when: 'before' | 'after' };
 
 const FULL_ID = '92888960-5d0c-4b7e-9f43-0c7a3f1f5b11';
+// Over the highest pid of macOS and of Linux: no process can have it.
+const NO_PROCESS = 99_999_999;
 const ITEMS = ['T-001', 'T-002', 'T-003'];
 const KILLED = 'craftory is killed';
 const NAME = 'toy-T-001-1';
 const POLL_MS = 1000;
 const MAX_POLLS = 60;
+const LATE_MS = 8 * POLL_MS;
 const HAND_OFF_LINES = 12;
-const LAUNCH_LINES = [2, 10];
 const ELECTION_LINE = 9;
 const cutting = vi.hoisted(
   (): { cut: Cut | undefined; lines: number; last: string } => ({
@@ -50,15 +59,13 @@ vi.mock('../src/journal.ts', async (original) => {
   };
 });
 
-const hasLaunchAlone = ({ line, when }: Cut): boolean =>
-  LAUNCH_LINES.includes(when === 'after' ? line : line - 1);
-
-const CUTS = Array.from({ length: HAND_OFF_LINES }, (_, index) => index + 1)
-  .flatMap((line): readonly Cut[] => [
-    { line, when: 'before' },
-    { line, when: 'after' },
-  ])
-  .filter((cut) => !hasLaunchAlone(cut));
+const CUTS = Array.from(
+  { length: HAND_OFF_LINES },
+  (_, index) => index + 1,
+).flatMap((line): readonly Cut[] => [
+  { line, when: 'before' },
+  { line, when: 'after' },
+]);
 
 const STATUS = { kind: 'unknown', line: 'cut' } as const;
 const CLOSINGS = [
@@ -215,6 +222,99 @@ describe('a hand-off', () => {
       '/craft:run T-003',
       'stop aaaaaaa3',
     ]);
+  });
+
+  describe('a launch with no session line', () => {
+    const LISTED = JSON.stringify([
+      { id: '0badc0de', sessionId: 'x' },
+      { name: NAME, id: '92888960', sessionId: FULL_ID, pid: NO_PROCESS },
+    ]);
+    const list = (listing: string) =>
+      writeFileSync(
+        run.claude,
+        `#!/bin/sh\necho "$1" >> '${join(root, 'commands')}'\n[ "$1" = agents ] && cat <<'EOF'\n${listing}\nEOF\n`,
+      );
+    const commands = () =>
+      readFileSync(join(root, 'commands'), 'utf8').trimEnd().split('\n');
+
+    beforeEach(() => {
+      append(launchIn(join(root, 'run-1')));
+    });
+
+    it('Given its session at work, When start is asked twice, Then its session line is written once and nothing is launched', async () => {
+      // Arrange
+      const sut = start;
+      const refusal = `an item is building: ${NAME}, no status in ${join(root, 'run-1')}`;
+      list(LISTED);
+
+      // Act
+      const first = await toEnd(sut(run));
+      const second = await toEnd(sut(run));
+
+      // Assert
+      expect([first, second]).toEqual([refusal, refusal]);
+      expect(commands()).toEqual(['agents']);
+      expect(journal().filter(({ kind }) => kind === 'session')).toEqual([
+        {
+          kind: 'session',
+          path: run.project.path,
+          name: NAME,
+          shortId: '92888960',
+          fullId: FULL_ID,
+          at: expect.any(String),
+        },
+      ]);
+    });
+
+    it('Given a listing that prints nothing, When start is asked, Then it throws, launches nothing and leaves the hand-off as it is', async () => {
+      // Arrange
+      const sut = start;
+      list('');
+      const before = kinds();
+
+      // Act
+      const end = await toEnd(sut(run));
+
+      // Assert
+      expect(end).toContain('JSON');
+      expect(commands()).toEqual(['agents']);
+      expect(kinds()).toEqual([...before, 'start']);
+    });
+
+    it('Given a session that is listed late, When start looks for it, Then it is found and nothing is launched', async () => {
+      // Arrange
+      const sut = start;
+      list('[]');
+
+      // Act
+      const started = sut(run);
+      started.catch(() => undefined);
+      await vi.advanceTimersByTimeAsync(LATE_MS);
+      list(LISTED);
+      const end = await toEnd(started);
+
+      // Assert
+      expect(end).toContain(`an item is building: ${NAME}`);
+      expect(new Set(commands())).toEqual(new Set(['agents']));
+    });
+
+    it('Given another start that launches meanwhile, When this one ends its look, Then it launches nothing', async () => {
+      // Arrange
+      const sut = start;
+      list('[]');
+
+      // Act
+      const started = sut(run);
+      started.catch(() => undefined);
+      await vi.advanceTimersByTimeAsync(LATE_MS);
+      append(launchIn(join(root, 'run-2')));
+      const end = await toEnd(started);
+
+      // Assert
+      expect(end).toBe(`an item is building: ${NAME}`);
+      expect(new Set(commands())).toEqual(new Set(['agents']));
+      expect(kinds()).not.toContain('settled');
+    });
   });
 
   it.each(CLOSINGS)(

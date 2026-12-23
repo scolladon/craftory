@@ -433,13 +433,19 @@ describe('start', () => {
       appendFileSync(join(home, 'journal'), `${JSON.stringify(line)}\n`);
 
     // Act
-    await sut({ ...run, claude: stubClaude(root, 'finished', FULL_ID) });
+    const ended = sut({
+      ...run,
+      claude: stubClaude(root, 'finished', FULL_ID),
+    });
+    await vi.advanceTimersByTimeAsync(LOOK_MS);
+    await ended;
 
     // Assert
     expect(kinds()).toEqual([
       'launch',
       'session',
       'start',
+      'settled',
       'launch',
       'session',
       'status',
@@ -460,13 +466,19 @@ describe('start', () => {
     );
 
     // Act
-    await sut({ ...run, claude: stubClaude(root, 'finished', FULL_ID) });
+    const ended = sut({
+      ...run,
+      claude: stubClaude(root, 'finished', FULL_ID),
+    });
+    await vi.advanceTimersByTimeAsync(LOOK_MS);
+    await ended;
 
     // Assert
     expect(kinds()).toEqual([
       'start',
       'launch',
       'start',
+      'settled',
       'launch',
       'session',
       'status',
