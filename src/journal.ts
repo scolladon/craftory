@@ -1,4 +1,5 @@
 import { appendFileSync, lstatSync, readFileSync } from 'node:fs';
+import type { ProjectState } from './project-state.ts';
 import type { Status } from './status.ts';
 
 export type Origin = 'cli';
@@ -55,6 +56,12 @@ export type Transition =
       readonly item: string;
       readonly url: string;
     }
+  | {
+      readonly kind: 'start' | 'pause';
+      readonly path: string;
+      readonly origin: Origin;
+    }
+  | ({ readonly kind: 'state'; readonly path: string } & ProjectState)
   | {
       readonly kind: 'election';
       readonly rationale: string;

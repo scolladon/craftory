@@ -1,0 +1,364 @@
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { readItems } from '../src/backlog.ts';
+import { journalPath } from '../src/home.ts';
+import {
+  appendEvent,
+  type JournalEvent,
+  readJournal,
+  type Transition,
+} from '../src/journal.ts';
+import {
+  heldState,
+  type ProjectState,
+  restingState,
+  tell,
+} from '../src/project-state.ts';
+import type { Project } from '../src/registry.ts';
+import { itemOrder } from './orders.ts';
+
+const TOY = '/work/toy';
+const OTHER = '/work/other';
+const AT = '2026-01-01T00:00:00.000Z';
+const URL = 'https://example.test/toy/pull/1';
+const ITEMS = readItems(
+  [
+    '- [x] **T-000** Ticked',
+    '- [ ] **T-001** First',
+    '- [ ] **T-002** Second',
+    '- [ ] **T-003** Depends on the first',
+    '  - deps: T-001',
+    '- [ ] **T-004** Depends on both',
+    '  - deps: T-001, T-002',
+  ].join('\n'),
+);
+
+const at = (transition: Transition): JournalEvent => ({
+  ...transition,
+  at: AT,
+});
+const accept = (item: string, path = TOY) =>
+  at(itemOrder('accept', path, item));
+const park = (item: string, path = TOY) => at(itemOrder('park', path, item));
+const done = (item: string) => at({ kind: 'done', path: TOY, item });
+const skip = (item: string) =>
+  at({ kind: 'skip', path: TOY, item, origin: 'cli' });
+const blocked = (item: string) =>
+  at({ kind: 'blocked', path: TOY, item, reason: 'tests are red' });
+const halted = (item: string, path = TOY) =>
+  at({ kind: 'halted', path, item, reason: 'DONE' });
+const awaitingMerge = (item: string) =>
+  at({ kind: 'awaiting-merge', path: TOY, item, url: URL });
+const pause = (path = TOY) => at({ kind: 'pause', path, origin: 'cli' });
+const resume = (path = TOY) => at({ kind: 'start', path, origin: 'cli' });
+
+const ITEM_ORDER = 'craftory accept, skip or park <item>';
+const HALTED: ProjectState = {
+  state: 'halted',
+  reason: 'T-001 ended with an unknown status: DONE',
+  endedBy: ITEM_ORDER,
+};
+const PAUSED: ProjectState = {
+  state: 'paused',
+  reason: 'craftory pause',
+  endedBy: 'craftory start',
+};
+const MERGE: ProjectState = {
+  state: 'waiting',
+  reason: `T-001 waits for the merge of ${URL}`,
+  endedBy: 'the pull request merged or closed',
+};
+const DONE: ProjectState = {
+  state: 'done',
+  reason: 'every accepted item is done or skipped',
+  endedBy: 'a new item, accepted',
+};
+
+const blockedOn = (reason: string): ProjectState => ({
+  state: 'waiting',
+  reason,
+  endedBy: ITEM_ORDER,
+});
+const stalledOn = (reason: string): ProjectState => ({
+  state: 'stalled',
+  reason,
+  endedBy: `the dependency ticked, or ${ITEM_ORDER}`,
+});
+const proposed = (ids: string): ProjectState => ({
+  state: 'waiting',
+  reason: `not accepted yet: ${ids}`,
+  endedBy: 'craftory accept or park <item>',
+});
+
+describe('heldState', () => {
+  it.each([
+    { given: 'no event', events: [] },
+    { given: 'a blocked item', events: [blocked('T-001')] },
+    {
+      given: 'a halted item in another project',
+      events: [halted('T-001', OTHER)],
+    },
+    { given: 'a pause then a start', events: [pause(), resume()] },
+    { given: 'a pause in another project', events: [pause(OTHER)] },
+  ])(
+    'Given $given, When read, Then the journal holds no state',
+    ({ events }) => {
+      // Arrange
+      const sut = heldState;
+
+      // Act
+      const result = sut(events, TOY);
+
+      // Assert
+      expect(result).toBeUndefined();
+    },
+  );
+
+  it.each([
+    { given: 'a halted item', events: [halted('T-001')], expected: HALTED },
+    {
+      given: 'a halted item and an open pull request',
+      events: [awaitingMerge('T-002'), halted('T-001')],
+      expected: HALTED,
+    },
+    {
+      given: 'a halted item and a pause',
+      events: [halted('T-001'), pause()],
+      expected: HALTED,
+    },
+    {
+      given: 'a start then a pause',
+      events: [resume(), pause()],
+      expected: PAUSED,
+    },
+    {
+      given: 'a pause then a skip of an item',
+      events: [pause(), skip('T-001')],
+      expected: PAUSED,
+    },
+    {
+      given: 'a pause then a start in another project',
+      events: [pause(), resume(OTHER)],
+      expected: PAUSED,
+    },
+    {
+      given: 'an open pull request then a pause',
+      events: [awaitingMerge('T-001'), pause()],
+      expected: PAUSED,
+    },
+    {
+      given: 'an open pull request',
+      events: [awaitingMerge('T-001')],
+      expected: MERGE,
+    },
+  ])(
+    'Given $given, When read, Then the project is $expected.state',
+    ({ events, expected }) => {
+      // Arrange
+      const sut = heldState;
+
+      // Act
+      const result = sut(events, TOY);
+
+      // Assert
+      expect(result).toEqual(expected);
+    },
+  );
+});
+
+describe('restingState', () => {
+  const allParked = ['T-001', 'T-002', 'T-003', 'T-004'].map((id) => park(id));
+
+  it.each([
+    {
+      given: 'all parked and T-001 accepted',
+      events: [...allParked, accept('T-001')],
+    },
+    {
+      given: 'T-001 accepted and the others proposed',
+      events: [accept('T-001')],
+    },
+  ])('Given $given, When read, Then an item can be built', ({ events }) => {
+    // Arrange
+    const sut = restingState;
+
+    // Act
+    const result = sut({ events, path: TOY, items: ITEMS });
+
+    // Assert
+    expect(result).toBeUndefined();
+  });
+
+  it.each([
+    {
+      given: 'all parked, T-001 blocked and T-002 accepted',
+      events: [...allParked, blocked('T-001'), accept('T-002')],
+      expected: blockedOn('T-001 is blocked: tests are red'),
+    },
+    {
+      given: 'all parked, T-002 blocked then T-001 blocked',
+      events: [...allParked, blocked('T-002'), blocked('T-001')],
+      expected: blockedOn(
+        'T-001 is blocked: tests are red; T-002 is blocked: tests are red',
+      ),
+    },
+    {
+      given: 'all parked and a ticked item blocked',
+      events: [...allParked, blocked('T-000')],
+      expected: DONE,
+    },
+    {
+      given: 'T-001 blocked and both its dependents accepted',
+      events: [
+        ...allParked,
+        blocked('T-001'),
+        accept('T-003'),
+        accept('T-004'),
+      ],
+      expected: stalledOn(
+        'T-001 is blocked: tests are red; T-003 depends on T-001 (blocked); T-004 depends on T-001 (blocked), T-002 (parked)',
+      ),
+    },
+    {
+      given: 'T-003 accepted and the others proposed',
+      events: [accept('T-003')],
+      expected: stalledOn('T-003 depends on T-001 (proposed)'),
+    },
+    {
+      given: 'T-001 done and not ticked, T-003 accepted',
+      events: [...allParked, done('T-001'), accept('T-003')],
+      expected: stalledOn('T-003 depends on T-001 (done)'),
+    },
+    {
+      given: 'T-001 skipped and T-003 accepted',
+      events: [...allParked, skip('T-001'), accept('T-003')],
+      expected: stalledOn('T-003 depends on T-001 (skipped)'),
+    },
+    {
+      given: 'T-002 blocked and T-001 halted',
+      events: [blocked('T-002'), halted('T-001')],
+      expected: HALTED,
+    },
+    {
+      given: 'T-001 done and T-002 parked',
+      events: [done('T-001'), park('T-002')],
+      expected: proposed('T-003, T-004'),
+    },
+    {
+      given: 'the parks in another project',
+      events: ['T-001', 'T-002', 'T-003', 'T-004'].map((id) => park(id, OTHER)),
+      expected: proposed('T-001, T-002, T-003, T-004'),
+    },
+    { given: 'all parked', events: allParked, expected: DONE },
+  ])(
+    'Given $given, When read, Then the project is $expected.state',
+    ({ events, expected }) => {
+      // Arrange
+      const sut = restingState;
+
+      // Act
+      const result = sut({ events, path: TOY, items: ITEMS });
+
+      // Assert
+      expect(result).toEqual(expected);
+    },
+  );
+});
+
+describe('tell', () => {
+  const project: Project = {
+    name: 'toy',
+    path: TOY,
+    backlog: 'BACKLOG.md',
+    engine: 'craft',
+    channel: 'cli',
+    policy: {},
+  };
+  let home: string;
+
+  const states = (path: string) =>
+    readJournal(journalPath(home)).filter(
+      (event) => event.kind === 'state' && event.path === path,
+    );
+
+  beforeEach(() => {
+    home = mkdtempSync(join(tmpdir(), 'craftory-state-'));
+    vi.spyOn(console, 'log').mockImplementation(() => {});
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    rmSync(home, { recursive: true, force: true });
+  });
+
+  it('Given a state already told, When told again, Then it is printed twice and journalled once', () => {
+    // Arrange
+    const sut = tell;
+    const message = `toy is halted: ${HALTED.reason}\n  ends with: ${ITEM_ORDER}`;
+
+    // Act
+    sut(home, project, HALTED);
+    sut(home, project, HALTED);
+
+    // Assert
+    expect(vi.mocked(console.log).mock.calls).toEqual([[message], [message]]);
+    expect(states(TOY)).toEqual([
+      { kind: 'state', path: TOY, ...HALTED, at: expect.any(String) },
+    ]);
+  });
+
+  const launch: Transition = {
+    kind: 'launch',
+    path: TOY,
+    item: 'T-001',
+    prompt: '/craft:run T-001',
+    flags: [],
+    approvals: {},
+    stateDir: '/work/runs/1',
+  };
+  const order = itemOrder('accept', TOY, 'T-001');
+
+  it.each([
+    { given: 'a launch', between: launch, second: HALTED, count: 2 },
+    {
+      given: 'a launch in another project',
+      between: { ...launch, path: OTHER },
+      second: HALTED,
+      count: 1,
+    },
+    {
+      given: 'a state of another project with another reason',
+      between: { kind: 'state', path: OTHER, ...PAUSED } as const,
+      second: HALTED,
+      count: 1,
+    },
+    {
+      given: 'an order and then another reason',
+      between: order,
+      second: { ...HALTED, reason: 'another reason' },
+      count: 2,
+    },
+    {
+      given: 'an order and then another state with the same reason',
+      between: order,
+      second: { ...HALTED, state: 'waiting' } as const,
+      count: 2,
+    },
+  ])(
+    'Given $given, When told again, Then the project has $count state events',
+    ({ between, second, count }) => {
+      // Arrange
+      const sut = tell;
+      sut(home, project, HALTED);
+      appendEvent(journalPath(home), between);
+
+      // Act
+      sut(home, project, second);
+
+      // Assert
+      expect(states(TOY)).toHaveLength(count);
+    },
+  );
+});
