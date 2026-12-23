@@ -13,6 +13,7 @@ import type { Project } from '../src/registry.ts';
 import {
   type Launch,
   launchSession,
+  livenessOf,
   stopSession,
 } from '../src/session-host.ts';
 import { sessionSettings } from '../src/session-settings.ts';
@@ -223,5 +224,61 @@ describe('stopSession', () => {
     expect(calls(root).map(({ args, cwd }) => ({ args, cwd }))).toEqual([
       { args: ['stop', SHORT_ID], cwd: checkout },
     ]);
+  });
+});
+
+describe('livenessOf', () => {
+  let root: string;
+
+  beforeEach(() => {
+    root = realpathSync(mkdtempSync(join(tmpdir(), 'craftory-test-')));
+  });
+
+  afterEach(() => {
+    rmSync(root, { recursive: true, force: true });
+  });
+
+  it.each([
+    { given: 'a session listed with a pid', mode: 'ok', expected: 'alive' },
+    {
+      given: 'a session listed with a pid and no status',
+      mode: 'restarted',
+      expected: 'alive',
+    },
+    {
+      given: 'a session listed without a pid',
+      mode: 'exited',
+      expected: 'dead',
+    },
+    {
+      given: 'a session the listing lacks',
+      mode: 'unlisted',
+      expected: 'unknown',
+    },
+    { given: 'an empty listing', mode: 'gap', expected: 'unknown' },
+  ])(
+    'Given $given, When its liveness is read, Then it is $expected',
+    ({ mode, expected }) => {
+      // Arrange
+      const sut = livenessOf;
+
+      // Act
+      const result = sut(stubClaude(root, mode, FULL_ID), FULL_ID);
+
+      // Assert
+      expect(result).toBe(expected);
+      expect(calls(root).map(({ args }) => args)).toEqual([LISTING_ARGS]);
+    },
+  );
+
+  it('Given a missing claude, When the liveness of a session is read, Then it is unknown', () => {
+    // Arrange
+    const sut = livenessOf;
+
+    // Act
+    const result = sut(join(root, 'missing'), FULL_ID);
+
+    // Assert
+    expect(result).toBe('unknown');
   });
 });

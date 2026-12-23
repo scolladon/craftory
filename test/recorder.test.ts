@@ -9,7 +9,7 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { readEvents, recordEvent } from '../src/recorder.ts';
+import { eventsOf, readEvents, recordEvent } from '../src/recorder.ts';
 
 const INSTANT = '2026-12-21T09:30:00.000Z';
 const EARLIER_BYTES = 'earlier bytes\n';
@@ -152,6 +152,38 @@ describe('recorder', () => {
       expect(() => sut(home)).toThrow(
         expect.objectContaining({ code: 'ENOENT' }),
       );
+    });
+  });
+
+  describe('eventsOf', () => {
+    it('Given the events of two sessions, When the events of one are read, Then only its events are given, in order', () => {
+      // Arrange
+      const sut = eventsOf;
+      const first = { session_id: 's-1', hook_event_name: 'PreToolUse' };
+      const other = { session_id: 's-2', hook_event_name: 'Stop' };
+      const last = { session_id: 's-1', hook_event_name: 'Stop' };
+      for (const payload of [first, other, last])
+        recordEvent(home, JSON.stringify(payload));
+
+      // Act
+      const result = sut(home, 's-1');
+
+      // Assert
+      expect(result).toEqual([
+        { at: INSTANT, payload: first },
+        { at: INSTANT, payload: last },
+      ]);
+    });
+
+    it('Given no recorded event, When the events of a session are read, Then there is none', () => {
+      // Arrange
+      const sut = eventsOf;
+
+      // Act
+      const result = sut(home, 's-1');
+
+      // Assert
+      expect(result).toEqual([]);
     });
   });
 });

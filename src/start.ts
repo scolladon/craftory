@@ -15,6 +15,7 @@ import type { Project } from './registry.ts';
 import { nextItem, recordElection, type Scope } from './scheduler.ts';
 import { type AwaitingMerge, awaitedMerge, standingEvent } from './scope.ts';
 import { stopSession } from './session-host.ts';
+import { silenceOf } from './silence.ts';
 import {
   createStateDir,
   holdsStatus,
@@ -50,6 +51,7 @@ type Delivery = {
 type End = { readonly status: Status; readonly outcome: Transition };
 
 const POLL_INTERVAL_MS = 1000;
+const POLLS_PER_LOOK = 10;
 const MERGE_POLL_INTERVAL_MS = 60_000;
 
 const delay = (duration: number): Promise<void> =>
@@ -139,12 +141,33 @@ const newStateDir = (home: string): string => {
   return createStateDir(runs);
 };
 
-const handedOff = async (
+const silentRun = (
   { home, project }: Start,
   stateDir: string,
-): Promise<void> => {
-  while (!holdsStatus(stateDir) && openRun(home, project.path) !== undefined)
+): OpenRun | undefined =>
+  holdsStatus(stateDir) ? undefined : openRun(home, project.path);
+
+const silentRunAtNextLook = async (
+  run: Start,
+  stateDir: string,
+): Promise<OpenRun | undefined> => {
+  let open = silentRun(run, stateDir);
+  for (let poll = 0; poll < POLLS_PER_LOOK && open !== undefined; poll += 1) {
     await delay(POLL_INTERVAL_MS);
+    open = silentRun(run, stateDir);
+  }
+  return open;
+};
+
+const handedOff = async (run: Start, stateDir: string): Promise<void> => {
+  let told: string | undefined;
+  let open = await silentRunAtNextLook(run, stateDir);
+  while (open !== undefined) {
+    const silence = silenceOf(run.claude, run.home, open);
+    if (silence !== undefined && silence !== told) console.log(silence);
+    told = silence;
+    open = await silentRunAtNextLook(run, stateDir);
+  }
 };
 
 const freshScope = ({ home, project }: Start): Scope => {
