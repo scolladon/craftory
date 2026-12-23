@@ -56,10 +56,20 @@ const fullIdOf = (launch: Launch, shortId: string): string => {
 };
 
 // The listing at times prints nothing while the session lives.
-export const livenessOf = (claude: string, fullId: string): Liveness => {
+const listedSession = (
+  claude: string,
+  fullId: string,
+): ListedSession | undefined => {
   const { stdout } = spawnSync(claude, LISTING, { encoding: 'utf8' });
   const listed: readonly ListedSession[] = JSON.parse(stdout || EMPTY_LISTING);
-  const session = listed.find(({ sessionId }) => sessionId === fullId);
+  return listed.find(({ sessionId }) => sessionId === fullId);
+};
+
+export const pidOf = (claude: string, fullId: string): number | undefined =>
+  listedSession(claude, fullId)?.pid;
+
+export const livenessOf = (claude: string, fullId: string): Liveness => {
+  const session = listedSession(claude, fullId);
   if (session === undefined) return 'unknown';
   return session.pid === undefined ? 'dead' : 'alive';
 };

@@ -4,6 +4,8 @@ import type { Status } from './status.ts';
 
 export type Origin = 'cli';
 
+export type StopCause = 'status' | 'pause' | 'copy';
+
 export type Transition =
   | {
       readonly kind: 'launch';
@@ -20,6 +22,18 @@ export type Transition =
       readonly name: string;
       readonly shortId: string;
       readonly fullId: string;
+    }
+  | {
+      readonly kind: 'stop';
+      readonly path: string;
+      readonly shortId: string;
+      readonly cause: StopCause;
+    }
+  | {
+      readonly kind: 'leftover';
+      readonly path: string;
+      readonly pid: number;
+      readonly command: string;
     }
   | { readonly kind: 'run'; readonly runId: string }
   | {

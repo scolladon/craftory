@@ -24,7 +24,7 @@ const ITEMS = [
 ];
 const OTHER_PULL_REQUEST = 'https://example.test/other/pull/1';
 const CLOSED_REASON = 'the pull request is closed or not one of the project: ';
-const FINISHED_KINDS = ['launch', 'session', 'status', 'done', 'run'];
+const FINISHED_KINDS = ['launch', 'session', 'status', 'done', 'stop', 'run'];
 const ITEM_ORDER = 'craftory accept, skip or park <item>';
 const told = (state: string, reason: string, endedBy: string): string =>
   `toy is ${state}: ${reason}\n  ends with: ${endedBy}`;
@@ -176,7 +176,7 @@ describe('the loop', () => {
       expect.objectContaining({ kind: 'election', item: 'T-003' }),
     );
     expect(calls(root).map(({ args }) => args[0])).toEqual(
-      ITEMS.flatMap(() => ['--bg', 'agents', 'stop']),
+      ITEMS.flatMap(() => ['--bg', 'agents', 'agents', 'stop']),
     );
     expect(callsOf('stop').map(({ args, cwd }) => ({ args, cwd }))).toEqual(
       [1, 2, 3].map((session) => ({
@@ -277,6 +277,7 @@ describe('the loop', () => {
         'session',
         'status',
         'awaiting-merge',
+        'stop',
         'run',
         'state',
         'done',
@@ -326,8 +327,9 @@ describe('the loop', () => {
       await refusal;
 
       // Assert
-      expect(kinds().slice(-5)).toEqual([
+      expect(kinds().slice(-6)).toEqual([
         'awaiting-merge',
+        'stop',
         'run',
         'state',
         'blocked',
@@ -431,17 +433,17 @@ describe('the loop', () => {
   it('Given two starts that wait for the same merge, When the pull request is merged, Then one launches the next item and the other throws that it is building', async () => {
     // Arrange
     const sut = start;
-    const first = expect(sut(run)).rejects.toThrow('T-002 is blocked');
-    await finish(1, 'OPEN');
-    const second = expect(sut(run)).rejects.toThrow(
+    const first = expect(sut(run)).rejects.toThrow(
       'an item is building: toy-T-002-2',
     );
+    await finish(1, 'OPEN');
+    const second = expect(sut(run)).rejects.toThrow('T-002 is blocked');
 
     // Act
     await decide('MERGED');
-    await second;
-    await finish(2, 'CLOSED');
     await first;
+    await finish(2, 'CLOSED');
+    await second;
 
     // Assert
     expect(prompts()).toEqual(['/craft:run T-001', '/craft:run T-002']);
@@ -508,6 +510,7 @@ describe('the loop', () => {
       'start',
       'status',
       'blocked',
+      'stop',
       'run',
       'state',
     ]);

@@ -375,6 +375,7 @@ describe('craftory', () => {
       'session',
       'status',
       'done',
+      'stop',
       'run',
       'state',
     ]);

@@ -6,6 +6,7 @@ import { delay } from './delay.ts';
 import { journalPath, runsPath } from './home.ts';
 import { appendEvent, readJournalSoFar, type Transition } from './journal.ts';
 import { printable } from './printable.ts';
+import { exited } from './processes.ts';
 import {
   heldState,
   type ProjectState,
@@ -15,7 +16,7 @@ import {
 import type { Project } from './registry.ts';
 import { nextItem, recordElection, type Scope } from './scheduler.ts';
 import { type AwaitingMerge, awaitedMerge, standingEvent } from './scope.ts';
-import { stopSession } from './session-host.ts';
+import { pidOf, stopSession } from './session-host.ts';
 import { silenceOf } from './silence.ts';
 import {
   createStateDir,
@@ -92,7 +93,12 @@ const endOf = (gh: string, { name, path, item, stateDir }: OpenRun): End => {
   return { status, outcome: { kind, path, item, reason: printable(content) } };
 };
 
-const recordEnd = ({ claude, gh, home, project }: Start): void => {
+const recordEnd = async ({
+  claude,
+  gh,
+  home,
+  project,
+}: Start): Promise<void> => {
   const run = openRun(home, project.path);
   if (run === undefined) return;
   const { path, shortId, fullId } = run;
@@ -100,7 +106,10 @@ const recordEnd = ({ claude, gh, home, project }: Start): void => {
   const journal = journalPath(home);
   appendEvent(journal, { kind: 'status', path, status });
   appendEvent(journal, outcome);
+  const pid = pidOf(claude, fullId);
   stopSession(claude, path, shortId);
+  appendEvent(journal, { kind: 'stop', path, shortId, cause: 'status' });
+  await exited(pid);
   recordRunId(home, fullId);
 };
 
@@ -119,7 +128,7 @@ const lookAtMerge = async (run: Start, merge: AwaitingMerge): Promise<void> => {
     return appendEvent(journalPath(run.home), outcome);
   await delay(MERGE_POLL_INTERVAL_MS);
   // Another start may have launched an item during the delay: this throws then.
-  recordEnd(run);
+  await recordEnd(run);
 };
 
 const mergeDecided = async (run: Start): Promise<void> => {
@@ -199,7 +208,7 @@ const build = async (
 ): Promise<void> => {
   launchCraft({ ...run, item, stateDir });
   await handedOff(run, stateDir);
-  recordEnd(run);
+  await recordEnd(run);
   await mergeDecided(run);
 };
 
@@ -223,7 +232,7 @@ export const start = async (run: Start): Promise<void> => {
   const { path } = run.project;
   const journal = journalPath(run.home);
   appendEvent(journal, { kind: 'start', path, origin: 'cli' });
-  recordEnd(run);
+  await recordEnd(run);
   await mergeDecided(run);
   const item = namedItem(run);
   if (item !== undefined) return buildFrom(run, item);
