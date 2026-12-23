@@ -352,6 +352,31 @@ describe('a hand-off', () => {
       // Assert
       expect(end).toContain(`an item is building: ${NAME}`);
       expect(new Set(commands())).toEqual(new Set(['agents']));
+      expect(console.log).toHaveBeenCalledWith(
+        `${NAME} may have started: looking for it`,
+      );
+    });
+
+    it('Given another start that settles the hand-off meanwhile, When this one goes on, Then it launches the item', async () => {
+      // Arrange
+      const sut = start;
+      list('[]');
+
+      // Act
+      const started = sut(run);
+      started.catch(() => undefined);
+      await vi.advanceTimersByTimeAsync(LATE_MS);
+      append({
+        kind: 'settled',
+        path: run.project.path,
+        stateDir: join(root, 'run-1'),
+      });
+      stubClaude(root, 'faithful', FULL_ID);
+      const end = await toEnd(started);
+
+      // Assert
+      expect(end).toBe('ended');
+      expect(spent()[0]).toBe('/craft:run T-001');
     });
 
     it('Given another start that launches meanwhile, When this one ends its look, Then it launches nothing', async () => {
@@ -508,6 +533,26 @@ describe('a hand-off', () => {
         ),
       ).toHaveLength(1);
       expect(spent()[0]).toBe('stop aaaaaaa1');
+    });
+
+    it('Given an outcome of another item since the launch, When start is asked, Then the run is ended with its own outcome', async () => {
+      // Arrange
+      const sut = start;
+      const { path } = run.project;
+      append({ kind: 'done', path, item: 'T-002' });
+      const before = kinds();
+
+      // Act
+      await toEnd(sut(run));
+
+      // Assert
+      expect(kinds().slice(before.length, before.length + 5)).toEqual([
+        'start',
+        'status',
+        'done',
+        'stop',
+        'settled',
+      ]);
     });
 
     it.each(OUTCOMES)(

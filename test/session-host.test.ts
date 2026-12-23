@@ -354,6 +354,11 @@ describe('namedSession', () => {
       listed: [{ name: FIRST_NAME, sessionId: 'x' }],
       expected: undefined,
     },
+    {
+      given: 'a session of that name with no full id',
+      listed: [{ name: FIRST_NAME, id: '0badc0de' }],
+      expected: undefined,
+    },
   ])(
     'Given a listing with $given, When a session is looked for by its name, Then it is $expected',
     ({ listed, expected }) => {
