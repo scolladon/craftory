@@ -74,5 +74,6 @@ export const launchSession = (launch: Launch): void => {
     ]),
   );
   const fullId = fullIdOf(launch, shortId);
-  appendEvent(journal, { kind: 'session', name, shortId, fullId });
+  const { path } = launch.project;
+  appendEvent(journal, { kind: 'session', path, name, shortId, fullId });
 };

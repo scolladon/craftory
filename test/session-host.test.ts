@@ -53,6 +53,7 @@ const LAUNCH: Transition = {
 };
 const SESSION: Transition = {
   kind: 'session',
+  path: '/work/other',
   name: 'other-F-001-1',
   shortId: '544e751c',
   fullId: '544e751c-0357-4aa0-aa41-db1a822f8ee5',
@@ -109,7 +110,7 @@ describe('launchSession', () => {
     rmSync(root, { recursive: true, force: true });
   });
 
-  it('Given a project and a home with no journal, When a session is launched, Then the journal holds its name, its short id and its full id', () => {
+  it('Given a project and a home with no journal, When a session is launched, Then the journal holds the path of the project, its name, its short id and its full id', () => {
     // Arrange
     const sut = launchSession;
 
@@ -120,6 +121,7 @@ describe('launchSession', () => {
     expect(readJournal(join(home, 'journal'))).toEqual([
       {
         kind: 'session',
+        path: checkout,
         name: FIRST_NAME,
         shortId: SHORT_ID,
         fullId: FULL_ID,

@@ -71,7 +71,7 @@ const recordEnd = ({ claude, gh, home }: Start): void => {
   const { path, item, shortId, fullId } = run;
   const { status, delivery } = endOf(gh, run);
   const journal = journalPath(home);
-  appendEvent(journal, { kind: 'status', status });
+  appendEvent(journal, { kind: 'status', path, status });
   if (delivery !== undefined) {
     appendEvent(journal, { ...delivery, path, item });
     stopSession(claude, path, shortId);

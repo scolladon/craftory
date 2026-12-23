@@ -13,12 +13,17 @@ export type Transition =
     }
   | {
       readonly kind: 'session';
+      readonly path: string;
       readonly name: string;
       readonly shortId: string;
       readonly fullId: string;
     }
   | { readonly kind: 'run'; readonly runId: string }
-  | { readonly kind: 'status'; readonly status: Status }
+  | {
+      readonly kind: 'status';
+      readonly path: string;
+      readonly status: Status;
+    }
   | {
       readonly kind: 'accept' | 'park' | 'done' | 'blocked';
       readonly path: string;

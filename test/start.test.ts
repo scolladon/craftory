@@ -135,6 +135,7 @@ describe('start', () => {
       expect.objectContaining({ kind: 'session', name: 'toy-T-001-1' }),
       expect.objectContaining({
         kind: 'status',
+        path: run.project.path,
         status: { kind: 'finished', url: URL },
       }),
       expect.objectContaining({ kind: 'done', item: 'T-001' }),

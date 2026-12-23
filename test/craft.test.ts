@@ -150,6 +150,7 @@ describe('craft', () => {
           },
           {
             kind: 'session',
+            path: launch.project.path,
             name: 'toy-T-001-1',
             shortId: SHORT_ID,
             fullId: FULL_ID,
