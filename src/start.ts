@@ -96,19 +96,32 @@ const hasOutcome = ({ item, since }: Run): boolean =>
       OUTCOMES.includes(event.kind) && 'item' in event && event.item === item,
   );
 
-const journalEnd = ({ gh, home, project }: Start): void => {
-  const run = unsettledRun(home, project.path);
-  if (run === undefined || hasOutcome(run)) return;
+// Another start may have settled the run and launched the next one since it was read.
+const stillUnsettled = (
+  home: string,
+  { path, stateDir }: Run,
+): Run | undefined => {
+  const last = unsettledRun(home, path);
+  return last?.stateDir === stateDir ? last : undefined;
+};
+
+const journalEnd = ({ gh, home }: Start, run: Run): void => {
+  if (hasOutcome(run)) return;
   const { path } = run;
   const { status, outcome } = endOf(gh, run);
+  const last = stillUnsettled(home, run);
+  if (last === undefined || hasOutcome(last)) return;
   const journal = journalPath(home);
   if (openRun(home, path) !== undefined)
     appendEvent(journal, { kind: 'status', path, status });
   appendEvent(journal, outcome);
 };
 
-const settleRun = async ({ claude, home, project }: Start): Promise<void> => {
-  const run = unsettledRun(home, project.path);
+const settleRun = async (
+  { claude, home }: Start,
+  ended: Run,
+): Promise<void> => {
+  const run = stillUnsettled(home, ended);
   if (run === undefined) return;
   const hasStatus = run.since.some(({ kind }) => kind === 'status');
   const pid = pidOf(claude, run.fullId);
@@ -118,17 +131,20 @@ const settleRun = async ({ claude, home, project }: Start): Promise<void> => {
   if (hasStatus) recordRunId(home, run.fullId);
 };
 
-const recordEnd = async (run: Start): Promise<void> => {
-  if (openRun(run.home, run.project.path) === undefined) return;
-  journalEnd(run);
-  await settleRun(run);
+const endRun = async (start: Start, run: Run | undefined): Promise<void> => {
+  if (run === undefined) return;
+  journalEnd(start, run);
+  await settleRun(start, run);
 };
+
+const recordEnd = (run: Start): Promise<void> =>
+  endRun(run, openRun(run.home, run.project.path));
 
 // What a craftory that was killed left undone.
 const carryOut = async (run: Start): Promise<void> => {
-  await findLaunched(run.claude, run.home, run.project.path);
-  journalEnd(run);
-  await settleRun(run);
+  const { claude, home, project } = run;
+  await findLaunched(claude, home, project.path);
+  await endRun(run, unsettledRun(home, project.path));
 };
 
 const heldIn = ({ home, project }: Start): ProjectState | undefined =>

@@ -92,8 +92,8 @@ export const findLaunched = async (
 
 // A launch that never started is the next step itself.
 export const promptAfter = ({
-  prompt,
+  item,
   session,
   stateDir,
 }: HandOff): string | undefined =>
-  session === undefined ? prompt : readElection(stateDir)?.prompt;
+  session === undefined ? item : readElection(stateDir)?.prompt;

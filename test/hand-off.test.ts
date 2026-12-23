@@ -12,11 +12,13 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type * as Journal from '../src/journal.ts';
 import { appendEvent, readJournal, type Transition } from '../src/journal.ts';
+import { recordEvent } from '../src/recorder.ts';
 import { type Start, start } from '../src/start.ts';
 import { calls, stubClaude } from './claude.ts';
 import { stubGh } from './gh.ts';
 import { createAuthor, git, publish, remoteIn } from './git.ts';
 import { startProcess } from './process.ts';
+import { TRANSCRIPT } from './session.ts';
 
 type Cut = { readonly line: number; readonly when: 'before' | 'after' };
 
@@ -29,6 +31,7 @@ const NAME = 'toy-T-001-1';
 const POLL_MS = 1000;
 const MAX_POLLS = 60;
 const LATE_MS = 8 * POLL_MS;
+const PULL_REQUEST = 'https://example.test/toy/pull/1';
 const HAND_OFF_LINES = 12;
 const ELECTION_LINE = 9;
 const cutting = vi.hoisted(
@@ -68,14 +71,30 @@ const CUTS = Array.from(
 ]);
 
 const STATUS = { kind: 'unknown', line: 'cut' } as const;
+const REFUSED = { item: 'T-001', reason: 'cut' } as const;
+const OUTCOMES = [
+  (path: string): Transition => ({ kind: 'blocked', path, ...REFUSED }),
+  (path: string): Transition => ({ kind: 'halted', path, ...REFUSED }),
+  (path: string): Transition => ({
+    kind: 'awaiting-merge',
+    path,
+    item: 'T-001',
+    url: PULL_REQUEST,
+  }),
+].map((outcome) => ({ outcome, kind: outcome('').kind }));
 const CLOSINGS = [
   {
     cause: 'status' as const,
+    runIds: 1,
     closing: (path: string): readonly Transition[] => [
       { kind: 'status', path, status: STATUS },
     ],
   },
-  { cause: 'pause' as const, closing: (): readonly Transition[] => [] },
+  {
+    cause: 'pause' as const,
+    runIds: 0,
+    closing: (): readonly Transition[] => [],
+  },
 ];
 
 describe('a hand-off', () => {
@@ -87,16 +106,34 @@ describe('a hand-off', () => {
     appendEvent(join(home, 'journal'), event);
   const journal = () => readJournal(join(home, 'journal'));
   const kinds = () => journal().map(({ kind }) => kind);
-  const launchIn = (stateDir: string): Transition => ({
+  const launchIn = (
+    stateDir: string,
+    item = 'T-001',
+    name = NAME,
+    prompt = `/craft:run ${item}`,
+  ): Transition => ({
     kind: 'launch',
     path: run.project.path,
-    item: 'T-001',
-    name: NAME,
-    prompt: '/craft:run T-001',
+    item,
+    name,
+    prompt,
     flags: [],
     approvals: {},
     stateDir,
   });
+  const sessionOf = (name: string, shortId: string): Transition => ({
+    kind: 'session',
+    path: run.project.path,
+    name,
+    shortId,
+    fullId: FULL_ID,
+  });
+  const recordTurn = () => {
+    recordEvent(
+      home,
+      JSON.stringify({ session_id: FULL_ID, transcript_path: TRANSCRIPT }),
+    );
+  };
   // A kill can make `claude stop` run again: a stop right after the same stop counts once.
   const spent = () =>
     calls(root)
@@ -138,7 +175,7 @@ describe('a hand-off', () => {
       claude: stubClaude(root, 'faithful', FULL_ID),
       gh: stubGh(root, {
         state: 'MERGED',
-        url: 'https://example.test/toy/pull/1',
+        url: PULL_REQUEST,
       }),
       home,
       project: {
@@ -315,28 +352,202 @@ describe('a hand-off', () => {
       expect(new Set(commands())).toEqual(new Set(['agents']));
       expect(kinds()).not.toContain('settled');
     });
-  });
 
-  it.each(CLOSINGS)(
-    'Given craftory killed after the stop of a run ended by $cause, When it is started again, Then the process the run left is ended once',
-    async ({ cause, closing }) => {
+    it('Given another start that writes the session line meanwhile, When this one ends its look, Then the line is there once', async () => {
       // Arrange
       const sut = start;
-      const { path } = run.project;
-      const stateDir = join(root, 'run-1');
-      const session = { shortId: 'aaaaaaa1', fullId: FULL_ID };
-      append(launchIn(stateDir));
-      append({ kind: 'session', path, name: NAME, ...session });
-      for (const event of closing(path)) append(event);
-      append({ kind: 'blocked', path, item: 'T-001', reason: 'cut' });
-      append({ kind: 'stop', path, shortId: session.shortId, cause });
-      const left = startProcess({ CRAFT_DRIVER_STATE: stateDir });
-      const exit = once(left.child, 'exit');
+      list('[]');
+
+      // Act
+      const started = sut(run);
+      started.catch(() => undefined);
+      await vi.advanceTimersByTimeAsync(LATE_MS);
+      append(sessionOf(NAME, '92888960'));
+      list(LISTED);
+      const end = await toEnd(started);
+
+      // Assert
+      expect(end).toContain(`an item is building: ${NAME}`);
+      expect(kinds().filter((kind) => kind === 'session')).toHaveLength(1);
+    });
+
+    it('Given a flag of the launch that names another item, When the session never started, Then the item of the launch is built first', async () => {
+      // Arrange
+      const sut = start;
+      append(
+        launchIn(
+          join(root, 'run-2'),
+          'T-003',
+          'toy-T-003-1',
+          '/craft:run --config T-002 T-003',
+        ),
+      );
 
       // Act
       await toEnd(sut(run));
 
       // Assert
+      expect(spent()[0]).toBe('/craft:run T-003');
+    });
+  });
+
+  describe('a run that wrote its status', () => {
+    let stateDir: string;
+
+    // The lines of the other start come while `gh` answers this one.
+    const meanwhile = (...events: readonly Transition[]) => {
+      const lines = join(root, 'meanwhile');
+      const at = new Date().toISOString();
+      writeFileSync(
+        lines,
+        events.map((event) => `${JSON.stringify({ ...event, at })}\n`).join(''),
+      );
+      writeFileSync(
+        run.gh,
+        `#!/bin/sh\ncat '${lines}' >> '${join(home, 'journal')}'\n: > '${lines}'\necho '${JSON.stringify([{ state: 'MERGED', url: PULL_REQUEST }])}'\n`,
+      );
+    };
+    const ended = (): readonly Transition[] => {
+      const { path } = run.project;
+      const status = { kind: 'finished', url: PULL_REQUEST } as const;
+      return [
+        { kind: 'status', path, status },
+        { kind: 'done', path, item: 'T-001' },
+      ];
+    };
+
+    beforeEach(() => {
+      stateDir = join(root, 'run-1');
+      mkdirSync(stateDir);
+      writeFileSync(join(stateDir, 'status'), `FINISHED ${PULL_REQUEST}\n`);
+      append(launchIn(stateDir));
+      append(sessionOf(NAME, 'aaaaaaa1'));
+      recordTurn();
+    });
+
+    it('Given another start that ends the run and launches the next item meanwhile, When this one goes on, Then it stops nothing, launches nothing and journals nothing', async () => {
+      // Arrange
+      const sut = start;
+      const { path } = run.project;
+      const next = 'toy-T-002-2';
+      const others: readonly Transition[] = [
+        ...ended(),
+        { kind: 'stop', path, shortId: 'aaaaaaa1', cause: 'status' },
+        { kind: 'settled', path, stateDir },
+        launchIn(join(root, 'run-2'), 'T-002', next),
+        sessionOf(next, 'aaaaaaa2'),
+      ];
+      const before = kinds();
+      meanwhile(...others);
+
+      // Act
+      const end = await toEnd(sut(run));
+
+      // Assert
+      expect(end).toBe(`an item is building: ${next}`);
+      expect(kinds()).toEqual([
+        ...before,
+        'start',
+        ...others.map(({ kind }) => kind),
+      ]);
+      expect(() => spent()).toThrow('ENOENT');
+    });
+
+    it('Given another start that journals the outcome meanwhile, When this one goes on, Then the outcome is there once', async () => {
+      // Arrange
+      const sut = start;
+      meanwhile(...ended());
+
+      // Act
+      await toEnd(sut(run));
+
+      // Assert
+      expect(
+        journal().filter(
+          (event) => event.kind === 'done' && event.item === 'T-001',
+        ),
+      ).toHaveLength(1);
+      expect(spent()[0]).toBe('stop aaaaaaa1');
+    });
+
+    it.each(OUTCOMES)(
+      'Given craftory killed after the outcome $kind, When it is started again, Then the run is settled with that one outcome',
+      async ({ outcome, kind }) => {
+        // Arrange
+        const sut = start;
+        const { path } = run.project;
+        const gh = stubGh(root, { state: 'OPEN', url: PULL_REQUEST });
+        append({ kind: 'status', path, status: STATUS });
+        append(outcome(path));
+        const before = kinds();
+
+        // Act
+        await toEnd(sut({ ...run, gh }));
+
+        // Assert
+        expect(kinds().slice(before.length, before.length + 3)).toEqual([
+          'start',
+          'stop',
+          'settled',
+        ]);
+        expect(kinds().filter((other) => other === kind)).toHaveLength(1);
+      },
+    );
+
+    it('Given craftory killed while the session exits, When it is started again, Then the run is settled only after the exit', async () => {
+      // Arrange
+      const sut = start;
+      const { path } = run.project;
+      const { child, pid } = startProcess();
+      const listing = JSON.stringify([
+        { id: 'aaaaaaa1', sessionId: FULL_ID, pid },
+      ]);
+      writeFileSync(
+        run.claude,
+        `#!/bin/sh\n[ "$1" = agents ] && echo '${listing}'\nexit 0\n`,
+      );
+      for (const event of ended()) append(event);
+      append({ kind: 'stop', path, shortId: 'aaaaaaa1', cause: 'status' });
+
+      // Act
+      const started = sut(run);
+      started.catch(() => undefined);
+      await vi.advanceTimersByTimeAsync(LATE_MS);
+      const whileAlive = kinds();
+      const exit = once(child, 'exit');
+      child.kill('SIGKILL');
+      await exit;
+      await toEnd(started);
+
+      // Assert
+      expect(whileAlive).not.toContain('settled');
+      expect(kinds()).toContain('settled');
+    });
+  });
+
+  it.each(CLOSINGS)(
+    'Given craftory killed after the stop of a run ended by $cause, When it is started again, Then the process the run left is ended once and $runIds run id is journaled',
+    async ({ cause, closing, runIds }) => {
+      // Arrange
+      const sut = start;
+      const { path } = run.project;
+      const stateDir = join(root, 'run-1');
+      const shortId = 'aaaaaaa1';
+      append(launchIn(stateDir));
+      append(sessionOf(NAME, shortId));
+      recordTurn();
+      for (const event of closing(path)) append(event);
+      append({ kind: 'blocked', path, item: 'T-001', reason: 'cut' });
+      append({ kind: 'stop', path, shortId, cause });
+      const left = startProcess({ CRAFT_DRIVER_STATE: stateDir });
+      const exit = once(left.child, 'exit');
+
+      // Act
+      const end = await toEnd(sut(run));
+
+      // Assert
+      expect(end).toBe('ended');
+      expect(kinds().filter((kind) => kind === 'run')).toHaveLength(runIds);
       expect(await exit).toEqual([null, 'SIGKILL']);
       expect(kinds().filter((kind) => kind === 'leftover')).toHaveLength(1);
       expect(
