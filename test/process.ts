@@ -1,12 +1,12 @@
 import { type ChildProcess, spawn } from 'node:child_process';
 import { once } from 'node:events';
 
-// Every pid a test may signal. The guard of the tests refuses the others.
-export const startedPids = new Set<number>();
-
 const IDLE = 'setTimeout(() => {}, 60_000)';
 
 export type Started = { readonly child: ChildProcess; readonly pid: number };
+
+// By pid, the processes a test may signal. The guard of the tests refuses the others.
+export const started = new Map<number, Started>();
 
 export const startProcess = (
   env: Readonly<Record<string, string>> = {},
@@ -17,8 +17,9 @@ export const startProcess = (
     stdio: 'ignore',
   });
   if (child.pid === undefined) throw new Error('the process did not start');
-  startedPids.add(child.pid);
-  return { child, pid: child.pid };
+  const one = { child, pid: child.pid };
+  started.set(child.pid, one);
+  return one;
 };
 
 export const endProcess = async ({ child }: Started): Promise<void> => {
@@ -26,4 +27,9 @@ export const endProcess = async ({ child }: Started): Promise<void> => {
   const exit = once(child, 'exit');
   child.kill('SIGKILL');
   await exit;
+};
+
+export const endStarted = async (): Promise<void> => {
+  for (const one of started.values()) await endProcess(one);
+  started.clear();
 };

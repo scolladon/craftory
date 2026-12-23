@@ -1,23 +1,19 @@
+import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { endProcess, exited, processesOf } from '../src/processes.ts';
 import * as own from './process.ts';
 
 const VARIABLE = 'CRAFT_DRIVER_STATE';
-const STATE_DIR = '/home of tests/run-a1B2c3';
+// The whole machine is searched: another run of these tests must not match.
+const STATE_DIR = `/home of tests/run-${randomUUID()}`;
 
 describe('processes', () => {
-  const started: own.Started[] = [];
-  const run = (...given: Parameters<typeof own.startProcess>): own.Started => {
-    const one = own.startProcess(...given);
-    started.push(one);
-    return one;
-  };
+  const run = own.startProcess;
 
-  afterEach(async () => {
+  afterEach(() => {
     vi.useRealTimers();
     vi.restoreAllMocks();
-    for (const one of started.splice(0)) await own.endProcess(one);
   });
 
   it('Given a process that runs, When it is ended, Then it is killed', async () => {

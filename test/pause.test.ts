@@ -1,3 +1,4 @@
+import { once } from 'node:events';
 import {
   mkdirSync,
   mkdtempSync,
@@ -181,22 +182,20 @@ describe('cutRun', () => {
     const left = startProcess({
       CRAFT_DRIVER_STATE: join(runsPath(home), stateDir),
     });
+    const exit = once(left.child, 'exit');
 
     // Act
     const cut = sut(claude, home, project);
     const atOnce = kinds();
-    const leftAlone = left.child.signalCode;
     await endProcess(session);
     await cut;
 
     // Assert
     expect(atOnce).toEqual(['launch', 'session', 'stop', 'blocked']);
-    expect(leftAlone).toBeNull();
     expect(readJournal(journalPath(home)).at(-1)).toEqual(
       expect.objectContaining({ kind: 'leftover', pid: left.pid }),
     );
-    await endProcess(left);
-    expect(left.child.signalCode).toBe('SIGKILL');
+    expect(await exit).toEqual([null, 'SIGKILL']);
   });
 
   it('Given a start that waits for the hand-off, When the run is cut, Then start fails on the blocked item and looks at the session no more', async () => {
