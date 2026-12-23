@@ -28,7 +28,9 @@ appendFileSync(
   `${JSON.stringify({ args, cwd: process.cwd(), env: Object.keys(process.env) })}\n`,
 );
 
-const LIVE = { pid: 4343, status: 'busy' };
+// Over the highest pid of macOS and of Linux: no process can have it.
+const NO_PROCESS = 99_999_999;
+const LIVE = { pid: NO_PROCESS, status: 'busy' };
 // A listed session keeps its entry after its process ended, without these two.
 // Just after a restart of the supervisor, a live session has no status yet.
 const PROCESS_BY_MODE: Readonly<Record<string, object>> = {
