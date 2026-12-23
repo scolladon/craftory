@@ -1,4 +1,5 @@
 import {
+  appendFileSync,
   cpSync,
   mkdirSync,
   mkdtempSync,
@@ -343,7 +344,7 @@ describe('start', () => {
     });
   });
 
-  it('Given a run of another project nobody waited for, When an item is started, Then the outcome of each is journaled, asked and its session stopped in its own project', async () => {
+  it('Given a run of another project nobody waited for, When an item is started in each project, Then the missed run is ended by the start on its own project', async () => {
     // Arrange
     const sut = start;
     const project = {
@@ -351,7 +352,7 @@ describe('start', () => {
       name: 'other',
       path: join(root, 'other'),
     };
-    mkdirSync(project.path);
+    cpSync(join(template, 'checkout'), project.path, { recursive: true });
     launchCraft({ ...run, project, stateDir: createStateDir(root) });
     endTurn(launchArgs(), FULL_ID);
     writeStatus(launchArgs(), `FINISHED ${URL}\n`);
@@ -359,18 +360,46 @@ describe('start', () => {
 
     // Act
     await sut({ ...run, item: 'T-002' });
+    await sut({ ...run, project, item: 'T-002' });
 
     // Assert
-    const paths = [project.path, run.project.path];
-    const [missed, built] = journal().filter(({ kind }) => kind === 'done');
-    expect(missed).toMatchObject({ path: project.path, item: 'T-001' });
-    expect(built).toMatchObject({ path: run.project.path, item: 'T-002' });
+    const paths = [run.project.path, project.path, project.path];
+    expect(journal().filter(({ kind }) => kind === 'done')).toEqual([
+      expect.objectContaining({ path: run.project.path, item: 'T-002' }),
+      expect.objectContaining({ path: project.path, item: 'T-001' }),
+      expect.objectContaining({ path: project.path, item: 'T-002' }),
+    ]);
     expect(ghCalls(root).map((call) => call.split(' ')[0])).toEqual(paths);
     expect(
       calls(root)
         .filter(({ args }) => args[0] === 'stop')
         .map(({ args, cwd }) => ({ args, cwd })),
     ).toEqual(paths.map((cwd) => ({ args: ['stop', SHORT_ID], cwd })));
+  });
+
+  it('Given a session line written with no path, When an item is started, Then the line matches no project and the item is launched', async () => {
+    // Arrange
+    const sut = start;
+    launchCraft({ ...run, stateDir: createStateDir(root) });
+    const [launch, session] = journal();
+    const lines = [launch, { ...session, path: undefined }];
+    rmSync(join(home, 'journal'));
+    for (const line of lines)
+      appendFileSync(join(home, 'journal'), `${JSON.stringify(line)}\n`);
+
+    // Act
+    await sut({ ...run, claude: stubClaude(root, 'finished', FULL_ID) });
+
+    // Assert
+    expect(kinds()).toEqual([
+      'launch',
+      'session',
+      'launch',
+      'session',
+      'status',
+      'done',
+      'run',
+    ]);
   });
 
   it('Given a launch that was refused, When the item is started again, Then it is launched', async () => {

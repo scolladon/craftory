@@ -46,8 +46,10 @@ const MERGE_POLL_INTERVAL_MS = 60_000;
 const pause = (duration: number): Promise<void> =>
   new Promise((resolve) => setTimeout(resolve, duration));
 
-const openRun = (home: string): OpenRun | undefined => {
-  const events = readJournalSoFar(journalPath(home));
+const openRun = (home: string, path: string): OpenRun | undefined => {
+  const events = readJournalSoFar(journalPath(home)).filter(
+    (event) => 'path' in event && event.path === path,
+  );
   const last = events.findLast(
     (event) => event.kind === 'session' || event.kind === 'status',
   );
@@ -65,8 +67,8 @@ const endOf = (gh: string, { name, path, stateDir }: OpenRun): End => {
   return { status, delivery: { kind: outcomeOf(gh, path, url), url } };
 };
 
-const recordEnd = ({ claude, gh, home }: Start): void => {
-  const run = openRun(home);
+const recordEnd = ({ claude, gh, home, project }: Start): void => {
+  const run = openRun(home, project.path);
   if (run === undefined) return;
   const { path, item, shortId, fullId } = run;
   const { status, delivery } = endOf(gh, run);
