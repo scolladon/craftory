@@ -4,7 +4,7 @@ import { launchCraft, recordRunId } from './craft.ts';
 import { GRACE_PERIOD_MS, resumeCrashed } from './crash.ts';
 import { fetchDefaultBranch, readFromDefaultBranch } from './default-branch.ts';
 import { delay } from './delay.ts';
-import { settle } from './hand-off.ts';
+import { openRun, type Run, settle } from './hand-off.ts';
 import { journalPath, runsPath } from './home.ts';
 import { appendEvent, readJournalSoFar, type Transition } from './journal.ts';
 import { endLeftovers } from './leftovers.ts';
@@ -37,15 +37,6 @@ export type Start = {
   readonly item: string | undefined;
 };
 
-type OpenRun = {
-  readonly name: string;
-  readonly shortId: string;
-  readonly fullId: string;
-  readonly path: string;
-  readonly item: string;
-  readonly stateDir: string;
-};
-
 type Delivery = {
   readonly path: string;
   readonly item: string;
@@ -58,18 +49,6 @@ const POLL_INTERVAL_MS = 1000;
 const POLLS_PER_LOOK = 10;
 const LOOK_INTERVAL_MS = POLLS_PER_LOOK * POLL_INTERVAL_MS;
 const MERGE_POLL_INTERVAL_MS = 60_000;
-
-export const openRun = (home: string, path: string): OpenRun | undefined => {
-  const events = readJournalSoFar(journalPath(home)).filter(
-    (event) => 'path' in event && event.path === path,
-  );
-  const last = events.findLast(
-    ({ kind }) => kind === 'session' || kind === 'status' || kind === 'blocked',
-  );
-  const launch = events.findLast((event) => event.kind === 'launch');
-  if (last?.kind !== 'session' || launch === undefined) return undefined;
-  return { ...last, ...launch };
-};
 
 const deliveryOutcome = (
   gh: string,
@@ -84,7 +63,7 @@ const deliveryOutcome = (
   return { kind, path, item, reason };
 };
 
-const endOf = (gh: string, { name, path, item, stateDir }: OpenRun): End => {
+const endOf = (gh: string, { name, path, item, stateDir }: Run): End => {
   if (!holdsStatus(stateDir))
     throw new Error(`an item is building: ${name}, no status in ${stateDir}`);
   const content = readStatus(stateDir);
@@ -154,13 +133,13 @@ const newStateDir = (home: string): string => {
 const silentRun = (
   { home, project }: Start,
   stateDir: string,
-): OpenRun | undefined =>
+): Run | undefined =>
   holdsStatus(stateDir) ? undefined : openRun(home, project.path);
 
 const silentRunAtNextLook = async (
   run: Start,
   stateDir: string,
-): Promise<OpenRun | undefined> => {
+): Promise<Run | undefined> => {
   let open = silentRun(run, stateDir);
   for (let poll = 0; poll < POLLS_PER_LOOK && open !== undefined; poll += 1) {
     await delay(POLL_INTERVAL_MS);
@@ -170,7 +149,7 @@ const silentRunAtNextLook = async (
 };
 
 // `craftory pause --now` may cut the run while `claude` answers, before or during the resume.
-const resumeOpenRun = (run: Start, crashed: OpenRun): void => {
+const resumeRun = (run: Start, crashed: Run): void => {
   const { claude, home } = run;
   if (silentRun(run, crashed.stateDir) === undefined) return;
   resumeCrashed(claude, home, crashed);
@@ -190,7 +169,7 @@ const handedOff = async (run: Start, stateDir: string): Promise<void> => {
     told = silence;
     deadLooks = liveness === 'dead' ? deadLooks + 1 : 0;
     if (deadLooks * LOOK_INTERVAL_MS > GRACE_PERIOD_MS) {
-      resumeOpenRun(run, open);
+      resumeRun(run, open);
       deadLooks = 0;
     }
     open = await silentRunAtNextLook(run, stateDir);

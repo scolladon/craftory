@@ -87,7 +87,13 @@ describe('cutRun', () => {
     expect(stops()).toEqual([
       { args: ['stop', '92888960'], cwd: project.path },
     ]);
-    expect(kinds()).toEqual(['launch', 'session', 'stop', 'blocked']);
+    expect(kinds()).toEqual([
+      'launch',
+      'session',
+      'stop',
+      'blocked',
+      'settled',
+    ]);
     expect(readJournal(journalPath(home)).at(2)).toEqual({
       kind: 'stop',
       path: project.path,
@@ -95,7 +101,7 @@ describe('cutRun', () => {
       cause: 'pause',
       at: expect.any(String),
     });
-    expect(readJournal(journalPath(home)).at(-1)).toEqual({
+    expect(readJournal(journalPath(home)).at(-2)).toEqual({
       kind: 'blocked',
       path: project.path,
       item: 'T-001',
@@ -195,7 +201,7 @@ describe('cutRun', () => {
     // Assert
     expect(atOnce).toEqual(['launch', 'session', 'stop', 'blocked']);
     expect(whileItExits).toEqual(atOnce);
-    expect(readJournal(journalPath(home)).at(-1)).toEqual(
+    expect(readJournal(journalPath(home)).at(-2)).toEqual(
       expect.objectContaining({ kind: 'leftover', pid: left.pid }),
     );
     expect(await exit).toEqual([null, 'SIGKILL']);
@@ -245,6 +251,7 @@ describe('cutRun', () => {
       'session',
       'stop',
       'blocked',
+      'settled',
       'state',
     ]);
   });

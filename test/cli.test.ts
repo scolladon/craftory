@@ -246,7 +246,7 @@ describe('craftory', () => {
       { args: ['pause'], kinds: ['pause'], stopped: 0 },
       {
         args: ['pause', '--now'],
-        kinds: ['pause', 'stop', 'blocked'],
+        kinds: ['pause', 'stop', 'blocked', 'settled'],
         stopped: 1,
       },
     ])(
@@ -278,6 +278,12 @@ describe('craftory', () => {
             path: checkout,
             item: 'T-001',
             reason: 'cut by craftory pause --now',
+            at,
+          },
+          settled: {
+            kind: 'settled',
+            path: checkout,
+            stateDir: expect.any(String),
             at,
           },
         };
