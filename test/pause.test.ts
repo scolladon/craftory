@@ -2,8 +2,10 @@ import {
   mkdirSync,
   mkdtempSync,
   readdirSync,
+  readFileSync,
   realpathSync,
   rmSync,
+  writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -117,6 +119,24 @@ describe('cutRun', () => {
 
     // Assert
     expect(stops()).toEqual([]);
+    expect(kinds()).toEqual(['launch', 'session']);
+  });
+
+  it('Given a session that writes its status while it is stopped, When its run is cut, Then the status wins', () => {
+    // Arrange
+    const sut = cutRun;
+    launchOn(project);
+    const [stateDir = ''] = readdirSync(runsPath(home));
+    const status = join(runsPath(home), stateDir, 'status');
+    const claude = join(root, 'claude-that-finishes');
+    const script = `#!/bin/sh\necho FINISHED > '${status}'\n`;
+    writeFileSync(claude, script, { mode: 0o755 });
+
+    // Act
+    sut(claude, home, project);
+
+    // Assert
+    expect(readFileSync(status, 'utf8')).toBe('FINISHED\n');
     expect(kinds()).toEqual(['launch', 'session']);
   });
 

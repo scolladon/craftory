@@ -118,7 +118,7 @@ const lookAtMerge = async (run: Start, merge: AwaitingMerge): Promise<void> => {
   if (outcome.kind !== 'awaiting-merge')
     return appendEvent(journalPath(run.home), outcome);
   await delay(MERGE_POLL_INTERVAL_MS);
-  // Another start may have launched an item during the pause: this throws then.
+  // Another start may have launched an item during the delay: this throws then.
   recordEnd(run);
 };
 
@@ -192,6 +192,8 @@ const buildFrom = async (run: Start, first?: string): Promise<void> => {
     if (election !== undefined) recordElection(run.home, scope, election);
     tellRest(run, scope);
     refuseStopped(scope, item);
+    // A cut run leaves no status, even when its item was accepted again since.
+    if (!holdsStatus(stateDir)) throw new Error(`the run of ${item} was cut`);
     item = itemToBuild(scope, election?.prompt);
   }
 };

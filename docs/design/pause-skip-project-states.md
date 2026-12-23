@@ -154,14 +154,16 @@ craftory pause --now
 export const cutRun = (claude: string, home: string, { path }: Project): void => {
   const run = openRun(home, path); // exported by start.ts; a `blocked` line now closes a run
   if (run === undefined || holdsStatus(run.stateDir)) return;
-  const { item, shortId } = run;
+  const { item, shortId, stateDir } = run;
   stopSession(claude, path, shortId);
+  if (holdsStatus(stateDir)) return;
   appendEvent(journalPath(home), { kind: 'blocked', path, item, reason: CUT });
 };
 ```
 
-A status that is already written wins over the cut: a finished run is not lost. When the stop fails, the
-command exits 1, the pause stands and the run stays open.
+A status wins over the cut, already written or written during the stop: a finished run is not lost.
+A `start` whose run was cut ends, even when the item was accepted again before it looked. When the stop
+fails, the command exits 1, the pause stands and the run stays open.
 
 ### Edge behaviour
 
@@ -187,7 +189,9 @@ Limits:
   (PB12), and the item is blocked again, until the old run is discarded by hand. F-019 and F-020 lift
   this.
 - A `blocked` line journaled before this change has no reason. It prints `undefined`.
-- `pause` typed in the instant between the last look and a launch waits for the next hand-off.
+- `pause` typed in the instant between the last look and a launch waits for the next hand-off. So does
+  `pause --now` typed while `claude --bg` starts the session (0.7 s in the F-008 journal): the session
+  has no id yet. A second `pause --now` cuts it.
 - `claude stop` returns before the process exits (PB3). F-016 waits for it.
 
 ### Tried

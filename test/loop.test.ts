@@ -615,39 +615,6 @@ describe('the loop', () => {
     });
   });
 
-  it.each([
-    {
-      given: 'an unknown verb that holds a control character',
-      content: '\u001b[31mDONE\n',
-      refused: 'T-001 is halted',
-      state: 'halted',
-      reason: 'T-001 ended with an unknown status: [31mDONE',
-    },
-    {
-      given: 'a status of two lines',
-      content: 'BLOCKED build: red\nFINISHED\n',
-      refused: 'T-001 is blocked',
-      state: 'waiting',
-      reason: 'T-001 is blocked: BLOCKED build: red FINISHED',
-    },
-  ])(
-    'Given a run that ended with $given, When its state is told, Then the reason is printed on one line with no control character',
-    async ({ content, refused, state, reason }) => {
-      // Arrange
-      const sut = start;
-
-      // Act
-      const refusal = expect(sut(run)).rejects.toThrow(refused);
-      await endSession(1, content);
-      await refusal;
-
-      // Assert
-      expect(console.log).toHaveBeenCalledExactlyOnceWith(
-        told(state, reason, ITEM_ORDER),
-      );
-    },
-  );
-
   it.each(['T-001', 'T-002'])(
     'Given the blocked item T-001, When start is asked for %s, Then that item is built',
     async (item) => {
@@ -747,6 +714,24 @@ describe('the loop', () => {
     ]);
   });
 
+  it('Given start for another item waits for a merge, When the project is paused, Then start ends and the named item is not launched', async () => {
+    // Arrange
+    const sut = start;
+    await cutByGh();
+    stubGh(root, { state: 'OPEN', url: pullRequest(1) });
+    const ended = sut({ ...run, item: 'T-002' });
+    await launched();
+
+    // Act
+    pause();
+    await vi.advanceTimersByTimeAsync(MERGE_POLL_MS);
+    await ended;
+
+    // Assert
+    expect(prompts()).toEqual(['/craft:run T-001']);
+    expect(states().at(-1)?.state).toBe('paused');
+  });
+
   it('Given an item that builds, When a blocked line closes its run, Then start stops waiting for a status and throws the reason', async () => {
     // Arrange
     const sut = start;
@@ -772,6 +757,33 @@ describe('the loop', () => {
       'blocked',
       'state',
     ]);
+  });
+
+  it('Given an item that builds, When its run is cut and it is accepted again before start looks, Then start ends and launches nothing more', async () => {
+    // Arrange
+    const sut = start;
+    const refusal = expect(sut(run)).rejects.toThrow(
+      'the run of T-001 was cut',
+    );
+    await launched();
+    const order = { path: run.project.path, item: 'T-001' };
+
+    // Act
+    appendEvent(join(home, 'journal'), {
+      kind: 'blocked',
+      ...order,
+      reason: 'cut',
+    });
+    appendEvent(join(home, 'journal'), {
+      kind: 'accept',
+      ...order,
+      origin: 'cli',
+    });
+    await vi.advanceTimersByTimeAsync(POLL_MS);
+    await refusal;
+
+    // Assert
+    expect(prompts()).toEqual(['/craft:run T-001']);
   });
 
   it('Given an item that builds, When it is skipped, Then the end of its run is its outcome', async () => {

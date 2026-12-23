@@ -14,7 +14,8 @@ export const cutRun = (
 ): void => {
   const run = openRun(home, path);
   if (run === undefined || holdsStatus(run.stateDir)) return;
-  const { item, shortId } = run;
+  const { item, shortId, stateDir } = run;
   stopSession(claude, path, shortId);
+  if (holdsStatus(stateDir)) return;
   appendEvent(journalPath(home), { kind: 'blocked', path, item, reason: CUT });
 };
