@@ -1,0 +1,306 @@
+import { readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type * as Journal from '../src/journal.ts';
+import { start } from '../src/start.ts';
+import { calls } from './claude.ts';
+import {
+  type Cut,
+  cutAt,
+  nextPolls,
+  openScene,
+  RUN_ID,
+  type Scene,
+  toEnd,
+} from './scene.ts';
+import { TRANSCRIPT, writeStatus } from './session.ts';
+
+vi.mock('../src/journal.ts', async (original) => {
+  const { withCuts } = await import('./scene.ts');
+  return withCuts(await original<typeof Journal>());
+});
+
+const CLEANUP_NAME = 'toy-cleanup-T-001-2';
+const PROMPT = [
+  `The owner merged the pull request of the craft run ${RUN_ID}. Remove its worktree and its local branch.`,
+  'First check that this pull request is merged and holds every commit of the local branch. If not, change nothing and end blocked.',
+  '1. Remove the worktree with git worktree remove.',
+  '2. Delete the local branch.',
+  '',
+  `The branch is <type>/${RUN_ID}: git worktree list shows it with its worktree. Touch nothing of another run. What is already gone is fine.`,
+  'Never force the removal of a worktree. When a command refuses, stop there and end blocked. Ask no question: nobody answers.',
+  'Your last tool call is one of these two. The reason is one line, with no quote.',
+  `printf '%s\\n' 'FINISHED' > "$CRAFT_DRIVER_STATE/status.tmp" && mv "$CRAFT_DRIVER_STATE/status.tmp" "$CRAFT_DRIVER_STATE/status"`,
+  `printf '%s\\n' 'BLOCKED cleanup: <reason>' > "$CRAFT_DRIVER_STATE/status.tmp" && mv "$CRAFT_DRIVER_STATE/status.tmp" "$CRAFT_DRIVER_STATE/status"`,
+].join('\n');
+const NOT_REMOVED =
+  'what toy-T-001-1 left is not removed: no run id in its transcript';
+
+describe('the cleanup after a merge by the owner', () => {
+  let scene: Scene;
+
+  afterEach(() => {
+    scene.close();
+  });
+
+  // The session of the merged run keeps its recorded events: only the file they name changes.
+  const moveTranscript = (transcript: string): void => {
+    const events = join(scene.home, 'events');
+    writeFileSync(
+      events,
+      readFileSync(events, 'utf8').replaceAll(
+        JSON.stringify(TRANSCRIPT),
+        JSON.stringify(transcript),
+      ),
+    );
+  };
+
+  it('Given a run that ended not merged, When its pull request is merged, Then one system session is launched and the next item waits for its end', async () => {
+    // Arrange
+    const sut = start;
+    scene = openScene('lost', 'OPEN');
+
+    // Act
+    const started = sut(scene.run);
+    await nextPolls(1);
+    const whileOpen = scene.cleanups();
+    scene.decide('MERGED');
+    await nextPolls(65);
+    const whileItWorks = scene.launchesOf('T-002');
+    writeStatus(scene.cleanups()[0] ?? [], 'FINISHED\n');
+    const end = await toEnd(started);
+
+    // Assert
+    expect(whileOpen).toEqual([]);
+    expect(whileItWorks).toEqual([]);
+    expect(end).toBe('ended');
+    expect(scene.cleanups()).toHaveLength(1);
+    expect(scene.launchesOf('T-001')).toHaveLength(1);
+    expect(scene.launchesOf('T-002')).toHaveLength(1);
+    expect(scene.earlyLaunches()).toEqual([]);
+    expect(scene.kinds().slice(3, 20)).toEqual([
+      'start',
+      'launch',
+      'session',
+      'status',
+      'awaiting-merge',
+      'stop',
+      'settled',
+      'run',
+      'state',
+      'done',
+      'cleanup',
+      'session',
+      'status',
+      'stop',
+      'settled',
+      'launch',
+      'session',
+    ]);
+    expect(scene.leftInGit()).toEqual({
+      worktrees: 2,
+      branch: `+ feat/${RUN_ID}`,
+    });
+  });
+
+  it('Given a run to clean, When its system session is launched, Then its prompt names the run id and its journal line names the run', async () => {
+    // Arrange
+    const sut = start;
+    scene = openScene('unmerged');
+
+    // Act
+    const end = await toEnd(sut(scene.run));
+
+    // Assert
+    const lines = scene.journal();
+    const launch = lines.find((line) => line.kind === 'launch');
+    const cleanup = lines.find((line) => line.kind === 'cleanup');
+    expect(end).toBe('ended');
+    expect(scene.cleanups()[0]?.at(-1)).toBe(PROMPT);
+    expect(cleanup).toEqual({
+      kind: 'cleanup',
+      path: scene.path,
+      item: 'T-001',
+      name: CLEANUP_NAME,
+      prompt: PROMPT,
+      stateDir: expect.any(String),
+      cleans: launch?.stateDir,
+      at: expect.any(String),
+    });
+    expect(cleanup?.stateDir).not.toBe(launch?.stateDir);
+    expect(scene.printed()).not.toContainEqual(
+      expect.stringContaining('left something'),
+    );
+  });
+
+  it('Given a cleanup that ends blocked, When start goes on, Then it is told, the next items are built and no cleanup is tried again', async () => {
+    // Arrange
+    const sut = start;
+    scene = openScene('dirty');
+
+    // Act
+    const first = await toEnd(sut(scene.run));
+    const second = await toEnd(sut(scene.run));
+
+    // Assert
+    expect([first, second]).toEqual(['ended', 'ended']);
+    expect(scene.printed()).toContain(
+      `${CLEANUP_NAME} left something: BLOCKED cleanup: <reason>`,
+    );
+    expect(scene.cleanups()).toHaveLength(1);
+    expect(scene.launchesOf('T-003')).toHaveLength(1);
+    expect(scene.kinds()).not.toContain('blocked');
+  });
+
+  it('Given a cleanup whose status holds control characters, When it ends, Then they are not printed', async () => {
+    // Arrange
+    const sut = start;
+    scene = openScene('lost');
+
+    // Act
+    const started = sut(scene.run);
+    await nextPolls(15);
+    writeStatus(
+      scene.cleanups()[0] ?? [],
+      'BLOCKED cleanup: a\u001b[2J file\n',
+    );
+    await toEnd(started);
+
+    // Assert
+    expect(scene.printed()).toContain(
+      `${CLEANUP_NAME} left something: BLOCKED cleanup: a [2J file`,
+    );
+  });
+
+  it('Given a cleanup that dies, When the grace period is over, Then its own session is resumed once and the next item follows its end', async () => {
+    // Arrange
+    const sut = start;
+    scene = openScene('crashed');
+
+    // Act
+    const end = await toEnd(sut(scene.run));
+
+    // Assert
+    const resumes = calls(scene.root)
+      .map(({ args }) => args)
+      .filter((args) => args[1] === '--resume');
+    expect(end).toBe('ended');
+    expect(resumes).toHaveLength(1);
+    expect(resumes[0]?.[2]).toMatch(/^aaaaaaa2/);
+    expect(scene.launchesOf('T-002')).toHaveLength(1);
+    expect(scene.earlyLaunches()).toEqual([]);
+  });
+
+  it('Given a cleanup that works, When a newer start comes, Then the older one ends and the cleanup is not launched twice', async () => {
+    // Arrange
+    const sut = start;
+    scene = openScene('lost');
+
+    // Act
+    const older = toEnd(sut(scene.run));
+    await nextPolls(15);
+    const newer = sut(scene.run);
+    const olderEnd = await older;
+    writeStatus(scene.cleanups()[0] ?? [], 'FINISHED\n');
+    const newerEnd = await toEnd(newer);
+
+    // Assert
+    expect(olderEnd).toBe('a newer craftory start took over toy');
+    expect(newerEnd).toBe('ended');
+    expect(scene.cleanups()).toHaveLength(1);
+    expect(scene.launchesOf('T-002')).toHaveLength(1);
+  });
+
+  it('Given a paused project, When its last run is merged, Then the cleanup waits for the next start', async () => {
+    // Arrange
+    const sut = start;
+    scene = openScene('unmerged');
+    cutAt({ when: 'after', line: 3, kind: 'session' });
+    await toEnd(sut(scene.run));
+    cutAt(undefined);
+
+    // Act
+    const paused = sut(scene.run);
+    scene.append({ kind: 'pause', origin: 'cli', path: scene.path });
+    const pausedEnd = await toEnd(paused);
+    const whilePaused = scene.cleanups();
+    const end = await toEnd(sut(scene.run));
+
+    // Assert
+    expect([pausedEnd, end]).toEqual(['ended', 'ended']);
+    expect(whilePaused).toEqual([]);
+    expect(scene.cleanups()).toHaveLength(1);
+  });
+
+  it.each<Cut>([
+    { when: 'after', line: 5, kind: 'done' },
+    { when: 'after', line: 9, kind: 'cleanup' },
+    { when: 'before', line: 10, kind: 'session' },
+    { when: 'after', line: 10, kind: 'session' },
+    { when: 'after', line: 11, kind: 'status' },
+    { when: 'before', line: 13, kind: 'settled' },
+    { when: 'after', line: 13, kind: 'settled' },
+  ])(
+    'Given craftory killed $when the line $kind of a merge, When it is started again, Then one cleanup is over before one launch',
+    async (cut) => {
+      // Arrange
+      const sut = start;
+      scene = openScene('unmerged');
+      cutAt(cut);
+      const killed = await toEnd(sut(scene.run));
+      cutAt(undefined);
+
+      // Act
+      const end = await toEnd(sut(scene.run));
+
+      // Assert
+      expect(killed).toBe(`killed ${cut.when} ${cut.kind}`);
+      expect(end).toBe('ended');
+      expect(scene.cleanups()).toHaveLength(1);
+      expect(scene.launchesOf('T-001')).toHaveLength(1);
+      expect(scene.launchesOf('T-002')).toHaveLength(1);
+      expect(scene.earlyLaunches()).toEqual([]);
+    },
+  );
+
+  it.each([
+    { fault: 'is gone', transcript: undefined },
+    { fault: 'holds no run key', transcript: '{}\n' },
+  ])(
+    'Given a run merged by the owner whose transcript $fault, When start goes on, Then it says what is not removed, launches no cleanup and builds the next item',
+    async ({ transcript }) => {
+      // Arrange
+      const sut = start;
+      scene = openScene('unmerged', 'OPEN');
+      const started = sut(scene.run);
+      await nextPolls(1);
+      const moved = join(scene.root, 'moved.jsonl');
+      if (transcript !== undefined) writeFileSync(moved, transcript);
+      moveTranscript(moved);
+
+      // Act
+      scene.decide('MERGED');
+      const end = await toEnd(started);
+
+      // Assert
+      expect(end).toBe('ended');
+      expect(scene.printed()).toContain(NOT_REMOVED);
+      expect(scene.kinds()).not.toContain('cleanup');
+      expect(scene.cleanups()).toEqual([]);
+      expect(scene.launchesOf('T-002')).toHaveLength(1);
+    },
+  );
+
+  it('Given a run that craft merged, When it ends, Then no cleanup is launched', async () => {
+    // Arrange
+    const sut = start;
+    scene = openScene('faithful');
+
+    // Act
+    const end = await toEnd(sut(scene.run));
+
+    // Assert
+    expect(end).toBe('ended');
+    expect(scene.cleanups()).toEqual([]);
+  });
+});

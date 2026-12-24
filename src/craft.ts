@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { readFileSync, statSync } from 'node:fs';
 import { journalPath } from './home.ts';
 import { appendEvent, type Transition } from './journal.ts';
 import { readEvents } from './recorder.ts';
@@ -82,15 +82,22 @@ const stdoutOf = (line: string): string => {
   return entry.toolUseResult?.stdout ?? '';
 };
 
-const runIdIn = (transcript: string): string | undefined =>
-  readFileSync(transcript, 'utf8')
+// Claude Code removes old transcripts: one that is gone names no run.
+const runIdIn = (transcript: string): string | undefined => {
+  if (statSync(transcript, { throwIfNoEntry: false }) === undefined)
+    return undefined;
+  return readFileSync(transcript, 'utf8')
     .split(LINE_END)
     .filter((line) => line !== '')
     .map((line) => RUN_KEY.exec(stdoutOf(line))?.[1])
     .find((runId) => runId !== undefined);
+};
+
+export const findRunId = (home: string, fullId: string): string | undefined =>
+  runIdIn(transcriptOf(home, fullId));
 
 export const recordRunId = (home: string, fullId: string): void => {
-  const runId = runIdIn(transcriptOf(home, fullId));
+  const runId = findRunId(home, fullId);
   if (runId === undefined) return;
   appendEvent(journalPath(home), { kind: 'run', runId });
 };

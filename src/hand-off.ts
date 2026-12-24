@@ -7,7 +7,14 @@ import { deliveryOf, parseStatus } from './status.ts';
 
 type Of<Kind> = Extract<JournalEvent, { readonly kind: Kind }>;
 
-export type HandOff = Omit<Of<'launch'>, 'kind' | 'at'> & {
+type Opening = Of<'launch'> | Of<'cleanup'>;
+
+export type HandOff = Pick<
+  Opening,
+  'path' | 'item' | 'name' | 'prompt' | 'stateDir'
+> & {
+  // Set on a cleanup: the state directory of the run it cleans.
+  readonly cleans?: string;
   readonly session: Of<'session'> | undefined;
   readonly retry: Of<'retry'> | undefined;
   readonly since: readonly JournalEvent[];
@@ -18,6 +25,9 @@ export type Run = HandOff & {
   readonly fullId: string;
 };
 
+const isOpening = (event: JournalEvent): event is Opening =>
+  event.kind === 'launch' || event.kind === 'cleanup';
+
 const LOOKS = 10;
 const LOOK_INTERVAL_MS = 1000;
 
@@ -27,7 +37,7 @@ const runOf = (handOff: HandOff): Run | undefined => {
   return { ...handOff, shortId, fullId };
 };
 
-const linesOf = (home: string, path: string): readonly JournalEvent[] =>
+export const linesOf = (home: string, path: string): readonly JournalEvent[] =>
   readJournalSoFar(journalPath(home)).filter(
     (event) => 'path' in event && event.path === path,
   );
@@ -35,7 +45,7 @@ const linesOf = (home: string, path: string): readonly JournalEvent[] =>
 // A retry opens its launch again: the lines of the attempts before it are out of `since`.
 const handOffOf = (
   events: readonly JournalEvent[],
-  launch: Of<'launch'>,
+  launch: Opening,
 ): HandOff => {
   const retry = events
     .filter((event) => event.kind === 'retry')
@@ -47,19 +57,26 @@ const handOffOf = (
   return { ...launch, session, retry, since };
 };
 
-// The launch or the retry that comes last in the project, with the lines after it.
-export const lastHandOff = (
-  home: string,
-  path: string,
-): HandOff | undefined => {
-  const events = linesOf(home, path);
+const lastIn = (events: readonly JournalEvent[]): HandOff | undefined => {
   const last = events.findLast(
-    (event) => event.kind === 'launch' || event.kind === 'retry',
+    (event) => isOpening(event) || event.kind === 'retry',
   );
-  const launch = events
-    .filter((event) => event.kind === 'launch')
+  const opening = events
+    .filter(isOpening)
     .findLast(({ stateDir }) => stateDir === last?.stateDir);
-  return launch && handOffOf(events, launch);
+  return opening && handOffOf(events, opening);
+};
+
+// The launch, the cleanup or the retry that comes last in the project, with the lines after it.
+export const lastHandOff = (home: string, path: string): HandOff | undefined =>
+  lastIn(linesOf(home, path));
+
+// The same, with the cleanups left out.
+export const lastItemRun = (home: string, path: string): Run | undefined => {
+  const last = lastIn(
+    linesOf(home, path).filter(({ kind }) => kind !== 'cleanup'),
+  );
+  return last && runOf(last);
 };
 
 export const lastRunOf = (

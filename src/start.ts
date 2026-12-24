@@ -1,5 +1,12 @@
 import { mkdirSync } from 'node:fs';
 import { readItems } from './backlog.ts';
+import {
+  type Leftovers,
+  launchCleanup,
+  leftoversOf,
+  tellCleanup,
+  tellKept,
+} from './cleanup.ts';
 import { launchCraft, recordRunId } from './craft.ts';
 import { GRACE_PERIOD_MS, resumeCrashed } from './crash.ts';
 import { fetchDefaultBranch, readFromDefaultBranch } from './default-branch.ts';
@@ -60,7 +67,10 @@ type Delivery = {
   readonly url: string;
 };
 
-type End = { readonly status: Status; readonly outcome: Transition };
+type End = {
+  readonly status: Status;
+  readonly outcome: Transition | undefined;
+};
 
 const OUTCOMES: readonly string[] = [
   'done',
@@ -86,11 +96,13 @@ const deliveryOutcome = (
   return { kind, path, item, reason };
 };
 
-const endOf = (gh: string, { name, path, item, stateDir }: Run): End => {
+const endOf = (gh: string, run: Run): End => {
+  const { name, path, item, stateDir, cleans } = run;
   if (!holdsStatus(stateDir))
     throw new Error(`an item is building: ${name}, no status in ${stateDir}`);
   const content = readStatus(stateDir);
   const status = parseStatus(content);
+  if (cleans !== undefined) return { status, outcome: undefined };
   const url = deliveryOf(status);
   if (url !== undefined)
     return { status, outcome: deliveryOutcome(gh, { path, item, url }) };
@@ -113,7 +125,8 @@ const journalEnd = ({ gh, home }: Start, run: Run): void => {
   const journal = journalPath(home);
   if (openRun(home, path) !== undefined)
     appendEvent(journal, { kind: 'status', path, status });
-  appendEvent(journal, outcome);
+  if (outcome !== undefined) appendEvent(journal, outcome);
+  if (run.cleans !== undefined) tellCleanup(run);
 };
 
 const settleRun = async (
@@ -128,7 +141,7 @@ const settleRun = async (
   if (stillUnsettled(home, run) === undefined) return;
   stopSession(claude, home, run, hasStatus ? 'status' : 'pause');
   await settleAfterExit(home, run, pid);
-  if (hasStatus) recordRunId(home, run.fullId);
+  if (hasStatus && run.cleans === undefined) recordRunId(home, run.fullId);
 };
 
 const endRun = async (start: Start, run: Run | undefined): Promise<void> => {
@@ -297,6 +310,23 @@ const refuseOpen = ({ home, project }: Start, item: string): void => {
   );
 };
 
+const leftoversIn = (run: Start): Leftovers | undefined =>
+  heldIn(run) === undefined
+    ? leftoversOf(run.home, run.project.path)
+    : undefined;
+
+const cleanUp = async (run: Ordered): Promise<void> => {
+  const leftovers = leftoversIn(run);
+  if (leftovers === undefined) return;
+  const { run: merged, runId } = leftovers;
+  if (runId === undefined) return tellKept(merged);
+  refuseBuilding(run);
+  const stateDir = newStateDir(run.home);
+  launchCleanup({ ...run, stateDir }, { run: merged, runId });
+  await handedOff(run, stateDir);
+  await recordEnd(run);
+};
+
 const build = async (
   run: Ordered,
   item: string,
@@ -306,6 +336,7 @@ const build = async (
   await handedOff(run, stateDir);
   await recordEnd(run);
   await mergeDecided(run);
+  await cleanUp(run);
 };
 
 const buildFrom = async (run: Ordered, first?: string): Promise<void> => {
@@ -346,6 +377,7 @@ export const start = async (asked: Start): Promise<void> => {
   if (last !== undefined) await adopt(run, last);
   await endRun(run, unsettledRun(home, path));
   await mergeDecided(run);
+  await cleanUp(run);
   // The item that ended above is the one asked for: it is not built a second time.
   const named = ended?.item === item ? undefined : namedItem(run);
   if (named !== undefined) return buildFrom(run, named);

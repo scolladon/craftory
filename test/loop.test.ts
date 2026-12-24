@@ -261,63 +261,57 @@ describe('the loop', () => {
     },
   );
 
-  it.each([
-    { end: 'finished', content: finished(pullRequest(1)) },
-    { end: 'not merged', content: notMerged(pullRequest(1)) },
-  ])(
-    'Given a run that ended as $end and its pull request open, When the pull request is merged, Then the item is done and the item that depends on it is launched',
-    async ({ content }) => {
-      // Arrange
-      const sut = start;
-      stubGh(root, { state: 'OPEN', url: pullRequest(1) });
+  it('Given a run that ended as finished and its pull request open, When the pull request is merged, Then the item is done and the item that depends on it is launched', async () => {
+    // Arrange
+    const sut = start;
+    stubGh(root, { state: 'OPEN', url: pullRequest(1) });
 
-      // Act
-      const refusal = expect(sut(run)).rejects.toThrow('T-003 is blocked');
-      await endSession(1, content);
-      publishTicked('T-001', 'T-002');
-      await decide('MERGED');
-      const kindsAfter = kinds().slice(ITEMS.length);
-      await finish(2, 'CLOSED');
-      await refusal;
+    // Act
+    const refusal = expect(sut(run)).rejects.toThrow('T-003 is blocked');
+    await endSession(1, finished(pullRequest(1)));
+    publishTicked('T-001', 'T-002');
+    await decide('MERGED');
+    const kindsAfter = kinds().slice(ITEMS.length);
+    await finish(2, 'CLOSED');
+    await refusal;
 
-      // Assert
-      expect(kindsAfter).toEqual([
-        'start',
-        'launch',
-        'session',
-        'status',
-        'awaiting-merge',
-        'stop',
-        'settled',
-        'run',
-        'state',
-        'done',
-        'launch',
-        'session',
-      ]);
-      expect(prompts()).toEqual(['/craft:run T-001', '/craft:run T-003']);
-      expect(journal()).toContainEqual(
-        expect.objectContaining({
-          kind: 'awaiting-merge',
-          path: run.project.path,
-          item: 'T-001',
-          url: pullRequest(1),
-        }),
-      );
-      expect(console.log).toHaveBeenNthCalledWith(
-        1,
-        told(
-          'waiting',
-          `T-001 waits for the merge of ${pullRequest(1)}`,
-          'the pull request merged or closed',
-        ),
-      );
-      expect(callsOf('stop').map(({ args }) => args[1])).toEqual([
-        shortIdOf(1),
-        shortIdOf(2),
-      ]);
-    },
-  );
+    // Assert
+    expect(kindsAfter).toEqual([
+      'start',
+      'launch',
+      'session',
+      'status',
+      'awaiting-merge',
+      'stop',
+      'settled',
+      'run',
+      'state',
+      'done',
+      'launch',
+      'session',
+    ]);
+    expect(prompts()).toEqual(['/craft:run T-001', '/craft:run T-003']);
+    expect(journal()).toContainEqual(
+      expect.objectContaining({
+        kind: 'awaiting-merge',
+        path: run.project.path,
+        item: 'T-001',
+        url: pullRequest(1),
+      }),
+    );
+    expect(console.log).toHaveBeenNthCalledWith(
+      1,
+      told(
+        'waiting',
+        `T-001 waits for the merge of ${pullRequest(1)}`,
+        'the pull request merged or closed',
+      ),
+    );
+    expect(callsOf('stop').map(({ args }) => args[1])).toEqual([
+      shortIdOf(1),
+      shortIdOf(2),
+    ]);
+  });
 
   it.each([
     { end: 'finished', content: finished(pullRequest(1)) },
@@ -497,11 +491,16 @@ describe('the loop', () => {
     // Act
     const refusal = expect(sut(run)).rejects.toThrow('T-002 is blocked');
     await endSession(1, notMerged(pullRequest(1)));
-    await finish(2, 'CLOSED');
+    await endSession(2, 'FINISHED\n');
+    await finish(3, 'CLOSED');
     await refusal;
 
     // Assert
-    expect(prompts()).toEqual(['/craft:run T-001', '/craft:run T-002']);
+    expect(prompts()).toEqual([
+      '/craft:run T-001',
+      expect.stringContaining('the craft run reverse-text'),
+      '/craft:run T-002',
+    ]);
     expect(journal()).toContainEqual(
       expect.objectContaining({ kind: 'done', item: 'T-001' }),
     );
