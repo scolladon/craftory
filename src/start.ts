@@ -140,13 +140,6 @@ const endRun = async (start: Start, run: Run | undefined): Promise<void> => {
 const recordEnd = (run: Start): Promise<void> =>
   endRun(run, openRun(run.home, run.project.path));
 
-// What a craftory that was killed left undone.
-const carryOut = async (run: Start): Promise<void> => {
-  const { claude, home, project } = run;
-  await findLaunched(claude, home, project.path);
-  await endRun(run, unsettledRun(home, project.path));
-};
-
 const heldIn = ({ home, project }: Start): ProjectState | undefined =>
   heldState(readJournalSoFar(journalPath(home)), project.path);
 
@@ -297,12 +290,15 @@ const buildNext = (run: Start): Promise<void> => {
 };
 
 export const start = async (run: Start): Promise<void> => {
-  const { path } = run.project;
-  const journal = journalPath(run.home);
-  appendEvent(journal, { kind: 'start', path, origin: 'cli' });
-  await carryOut(run);
+  const { claude, home, project, item } = run;
+  const { path } = project;
+  appendEvent(journalPath(home), { kind: 'start', path, origin: 'cli' });
+  await findLaunched(claude, home, path);
+  const last = unsettledRun(home, path);
+  await endRun(run, last);
   await mergeDecided(run);
-  const item = namedItem(run);
-  if (item !== undefined) return buildFrom(run, item);
+  // The run that ended above is the one asked for: it is not built a second time.
+  const named = last?.item === item ? undefined : namedItem(run);
+  if (named !== undefined) return buildFrom(run, named);
   return buildNext(run);
 };

@@ -34,6 +34,7 @@ appendFileSync(
 );
 
 // Mode `faithful`: one session for each launch, dead once it is stopped. Each stop exits 0.
+// Mode `working`: the same, but the first session has no status until the test writes it.
 const recorded = (): readonly (readonly string[])[] =>
   readFileSync(record, 'utf8')
     .trimEnd()
@@ -58,6 +59,7 @@ const sessionAt = (launch: readonly string[], index: number): object => ({
 
 const endRunAt = (index: number): void => {
   process.stdout.write(`backgrounded · ${idAt(index)} · ${args[2]}\n`);
+  if (mode === 'working' && index === 0) return;
   endTurn(args, fullIdAt(index));
   if (args.at(-1) === ELECTING_PROMPT)
     writeElection(args, 'It is urgent.\n', '/craft:run T-003\n');
@@ -75,7 +77,7 @@ const faithful = (): void => {
   if (args[0] === '--bg') endRunAt(launches.length - 1);
 };
 
-if (mode === 'faithful') {
+if (mode === 'faithful' || mode === 'working') {
   faithful();
   process.exit(0);
 }
