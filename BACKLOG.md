@@ -218,7 +218,7 @@
   - engine: craft
   - Delivers: craftory journals a hand-off before it changes any file. Before it launches again it looks for the session by its name. On restart, a journaled hand-off that was not carried out is carried out first.
   - Evidence: a test kills craftory at each step of a hand-off, then restarts it: never two sessions, never a lost next step.
-- [ ] **F-018** Restart: adopt the live sessions from the journal
+- [x] **F-018** Restart: adopt the live sessions from the journal — [design](docs/design/restart-adopt-live-sessions.md)
   - covers: SUP-1
   - size: M
   - deps: F-017
