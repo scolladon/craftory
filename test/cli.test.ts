@@ -526,6 +526,22 @@ describe('craftory', () => {
     const names = () => launches().map(({ args }) => args[2]);
     const kindsOf = (kind: string) =>
       journal().filter((event) => event.kind === kind);
+    const closePullRequestOf = (item: string): void =>
+      appendEvent(journalFile(), {
+        kind: 'blocked',
+        path: checkout,
+        item,
+        reason: 'the pull request is closed',
+      });
+    const appendDiscard = (item: string, runId: string): void =>
+      appendEvent(journalFile(), {
+        kind: 'discard',
+        path: checkout,
+        item,
+        stateDir: stateDirOf(item),
+        runId,
+        origin: 'cli',
+      });
 
     it.each([
       {
@@ -626,6 +642,40 @@ describe('craftory', () => {
       expect(second).toMatchObject({ runId: 'reverse-text' });
       expect(first).toMatchObject({ runId: 'reverse-text' });
       expect(names().at(-1)).toBe('toy-T-001-4');
+    });
+
+    it('Given a discard of T-001 in the journal, When T-002 is retried afresh, Then its discard holds the run id of T-002', async () => {
+      // Arrange
+      const sut = retried;
+      await blockFirstItem();
+      await sut('start', 'T-002');
+      closePullRequestOf('T-002');
+      appendDiscard('T-001', 'other-run');
+      await sut('park', 'T-001');
+
+      // Act
+      await sut('retry', '--fresh', 'T-002');
+
+      // Assert
+      expect(kindsOf('discard').at(-1)).toMatchObject({
+        item: 'T-002',
+        runId: 'reverse-text',
+      });
+    });
+
+    it('Given a discard of T-001 not carried out yet, When T-002 is retried afresh, Then it is refused and T-001 is still discarded', async () => {
+      // Arrange
+      const sut = retried;
+      await blockFirstItem();
+      await sut('start', 'T-002');
+      closePullRequestOf('T-002');
+      appendDiscard('T-001', 'reverse-text');
+
+      // Act / Assert
+      await expect(sut('retry', '--fresh', 'T-002')).rejects.toThrow(
+        'the discard of T-001 has not ended: craftory start goes on with it',
+      );
+      expect(kindsOf('discard')).toHaveLength(1);
     });
 
     const cutWithTranscript = async (transcript: string): Promise<void> => {

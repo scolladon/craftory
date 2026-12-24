@@ -92,7 +92,10 @@ export const discardOf = (
     .find((event) => event.stateDir === stateDir);
 
 // A later launch or retry, or a later order on the item, ends the order.
-const pendingDiscard = (home: string, path: string): Discard | undefined => {
+export const pendingDiscard = (
+  home: string,
+  path: string,
+): Discard | undefined => {
   const events = linesOf(home, path);
   const last = events.findLast(({ kind }) =>
     ['discard', 'launch', 'retry'].includes(kind),
@@ -124,7 +127,7 @@ export const leftoversOf = (
     return undefined;
   if (discard !== undefined)
     return { run, runId: discard.runId, cause: 'discard' };
-  return { run, runId: findRunId(home, run.fullId), cause: 'merge' };
+  return { run, runId: findRunId(home, run), cause: 'merge' };
 };
 
 export const itemToRebuild = (

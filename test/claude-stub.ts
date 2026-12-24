@@ -44,7 +44,9 @@ appendFileSync(
 // Mode `blocked`: the same as `faithful`, but the first session ends blocked, then finished once it is resumed.
 // Mode `unmerged`: the same as `faithful`, but the first session ends not merged.
 // Modes `dirty`, `lost` and `crashed`: the same as `unmerged`, but a cleanup ends blocked, writes nothing, or dies.
-const UNMERGED = ['unmerged', 'dirty', 'lost', 'crashed'];
+// Mode `refused`: the same as `unmerged`, for each session of an item.
+// Mode `forgotten`: the same as `faithful`, but the first session is no longer listed, and a stop of it fails.
+const UNMERGED = ['unmerged', 'dirty', 'lost', 'crashed', 'refused'];
 const recorded = (): readonly (readonly string[])[] =>
   readFileSync(record, 'utf8')
     .trimEnd()
@@ -110,7 +112,7 @@ const endRunAt = (index: number): void => {
     if (mode !== 'lost' && mode !== 'crashed') report(args);
     return;
   }
-  if (UNMERGED.includes(mode) && index === 0) {
+  if (UNMERGED.includes(mode) && (index === 0 || mode === 'refused')) {
     writeStatus(args, NOT_MERGED);
     return;
   }
@@ -130,14 +132,20 @@ const faithful = (): void => {
   const listed = [
     INTERACTIVE_DECOY,
     BACKGROUND_DECOY,
-    ...launches.map(sessionAt),
+    ...launches.map(sessionAt).slice(mode === 'forgotten' ? 1 : 0),
   ];
+  if (mode === 'forgotten' && args[0] === 'stop' && args[1] === idAt(0)) {
+    process.stderr.write(`No session matching '${args[1]}'.\n`);
+    process.exit(1);
+  }
   if (args[0] === 'agents') process.stdout.write(JSON.stringify(listed));
   if (resumed) endResumed(launches);
   else if (args[0] === '--bg') endRunAt(launches.length - 1);
 };
 
-if (['faithful', 'working', 'blocked', ...UNMERGED].includes(mode)) {
+if (
+  ['faithful', 'working', 'blocked', 'forgotten', ...UNMERGED].includes(mode)
+) {
   faithful();
   process.exit(0);
 }

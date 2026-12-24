@@ -36,7 +36,6 @@ const FIRST_SEQUENCE = 1;
 const NAME_SEPARATOR = '-';
 const BACKGROUNDED = /backgrounded · (\S+)/;
 const LISTING = ['agents', '--json', '--all'];
-const EMPTY_LISTING = '[]';
 
 const nextSequence = (journal: string): number =>
   readJournalSoFar(journal).filter(({ kind }) => kind === 'session').length +
@@ -95,13 +94,26 @@ const fullIdOf = (launch: Launch, shortId: string): string => {
 };
 
 // The listing at times prints nothing while the session lives.
+const listedSessions = (
+  claude: string,
+): readonly ListedSession[] | undefined => {
+  const { stdout } = spawnSync(claude, LISTING, { encoding: 'utf8' });
+  return stdout ? JSON.parse(stdout) : undefined;
+};
+
 const listedSession = (
   claude: string,
   fullId: string,
-): ListedSession | undefined => {
-  const { stdout } = spawnSync(claude, LISTING, { encoding: 'utf8' });
-  const listed: readonly ListedSession[] = JSON.parse(stdout || EMPTY_LISTING);
-  return listed.find(({ sessionId }) => sessionId === fullId);
+): ListedSession | undefined =>
+  listedSessions(claude)?.find(({ sessionId }) => sessionId === fullId);
+
+// Claude Code forgets an old session: `claude stop` fails on it.
+export const isUnlisted = (claude: string, fullId: string): boolean => {
+  const listed = listedSessions(claude);
+  return (
+    listed !== undefined &&
+    !listed.some(({ sessionId }) => sessionId === fullId)
+  );
 };
 
 export const pidOf = (claude: string, fullId: string): number | undefined =>

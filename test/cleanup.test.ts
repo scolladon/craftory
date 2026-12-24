@@ -1,6 +1,7 @@
-import { readFileSync, writeFileSync } from 'node:fs';
+import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { runsPath } from '../src/home.ts';
 import type * as Journal from '../src/journal.ts';
 import { start } from '../src/start.ts';
 import { calls } from './claude.ts';
@@ -13,7 +14,7 @@ import {
   type Scene,
   toEnd,
 } from './scene.ts';
-import { TRANSCRIPT, writeStatus } from './session.ts';
+import { writeStatus } from './session.ts';
 
 vi.mock('../src/journal.ts', async (original) => {
   const { withCuts } = await import('./scene.ts');
@@ -49,8 +50,8 @@ describe('the cleanup after a merge by the owner', () => {
     writeFileSync(
       events,
       readFileSync(events, 'utf8').replaceAll(
-        JSON.stringify(TRANSCRIPT),
-        JSON.stringify(transcript),
+        /"transcript_path":"[^"]*"/g,
+        `"transcript_path":${JSON.stringify(transcript)}`,
       ),
     );
   };
@@ -288,8 +289,65 @@ describe('the cleanup after a merge by the owner', () => {
       expect(scene.kinds()).not.toContain('cleanup');
       expect(scene.cleanups()).toEqual([]);
       expect(scene.launchesOf('T-002')).toHaveLength(1);
+      expect(readdirSync(runsPath(scene.home))).toHaveLength(
+        scene.kinds().filter((kind) => kind === 'launch').length,
+      );
     },
   );
+
+  it('Given three runs that the owner merged, When start goes on, Then each one has its own cleanup before the next launch', async () => {
+    // Arrange
+    const sut = start;
+    scene = openScene('refused');
+
+    // Act
+    const end = await toEnd(sut(scene.run));
+
+    // Assert
+    expect(end).toBe('ended');
+    expect(scene.cleanups().map((args) => args[2])).toEqual([
+      'toy-cleanup-T-001-2',
+      'toy-cleanup-T-002-4',
+      'toy-cleanup-T-003-6',
+    ]);
+    expect(scene.earlyLaunches()).toEqual([]);
+  });
+
+  it('Given a newer start that sees the merge while gh answers, When the older one has its answer, Then it writes no second outcome', async () => {
+    // Arrange
+    const sut = start;
+    scene = openScene('unmerged', 'OPEN');
+    const older = toEnd(sut(scene.run));
+    await nextPolls(1);
+    scene.decide('MERGED');
+    const at = new Date().toISOString();
+    const { path } = scene;
+    const lines = [
+      { kind: 'start', path, origin: 'cli', at },
+      { kind: 'done', path, item: 'T-001', at },
+    ];
+    const meanwhile = join(scene.root, 'meanwhile');
+    writeFileSync(
+      meanwhile,
+      lines.map((line) => `${JSON.stringify(line)}\n`).join(''),
+    );
+    const gh = readFileSync(scene.run.gh, 'utf8');
+    writeFileSync(
+      scene.run.gh,
+      gh.replace(
+        'exec',
+        () => `cat '${meanwhile}' >> '${join(scene.home, 'journal')}'\nexec`,
+      ),
+    );
+
+    // Act
+    const end = await older;
+
+    // Assert
+    expect(end).toBe('a newer craftory start took over toy');
+    expect(scene.kinds().filter((kind) => kind === 'done')).toHaveLength(1);
+    expect(scene.cleanups()).toEqual([]);
+  });
 
   it('Given a run that craft merged, When it ends, Then no cleanup is launched', async () => {
     // Arrange

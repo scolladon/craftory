@@ -48,18 +48,21 @@ describe('the discard of a run', () => {
     scene.close();
   });
 
-  const firstLaunch = () => {
-    const launch = scene.journal().find((line) => line.kind === 'launch');
+  const firstLaunch = (item = 'T-001') => {
+    const launch = scene
+      .journal()
+      .filter((line) => line.kind === 'launch')
+      .find((line) => line.item === item);
     if (launch === undefined) throw new Error('no launch in the journal');
     return launch;
   };
 
-  const appendDiscard = (): void =>
+  const appendDiscard = (item = 'T-001'): void =>
     scene.append({
       kind: 'discard',
       path: scene.path,
-      item: 'T-001',
-      stateDir: firstLaunch().stateDir,
+      item,
+      stateDir: firstLaunch(item).stateDir,
       runId: RUN_ID,
       origin: 'cli',
     });
@@ -70,6 +73,14 @@ describe('the discard of a run', () => {
     await toEnd(start(scene.run));
     scene.decide('MERGED');
     appendDiscard();
+  };
+
+  // Both pull requests were closed: the owner can discard both runs.
+  const openTwoClosed = async (): Promise<void> => {
+    scene = openScene('unmerged', 'CLOSED');
+    await toEnd(start(scene.run));
+    await toEnd(start({ ...scene.run, item: 'T-002' }));
+    scene.decide('MERGED');
   };
 
   const linesFromDiscard = (): readonly JournalEvent[] => {
@@ -279,6 +290,107 @@ describe('the discard of a run', () => {
       'launch T-001',
       'launch T-003',
     ]);
+  });
+
+  it('Given a discarded item that is not the first of the backlog, When start is called, Then it is built right after its cleanup, before the others', async () => {
+    // Arrange
+    const sut = start;
+    scene = openScene('unmerged', 'CLOSED');
+    await toEnd(sut({ ...scene.run, item: 'T-002' }));
+    scene.decide('MERGED');
+    appendDiscard('T-002');
+
+    // Act
+    const end = await toEnd(sut(scene.run));
+
+    // Assert
+    const launched = linesFromDiscard().flatMap((line) =>
+      line.kind === 'launch' ? [line.item] : [],
+    );
+    expect(end).toBe('ended');
+    expect(launched).toEqual(['T-002', 'T-001', 'T-003']);
+  });
+
+  it('Given a discard that was not carried out, When another item is retried, Then no cleanup of the first one is launched', async () => {
+    // Arrange
+    const sut = start;
+    await openTwoClosed();
+    appendDiscard('T-001');
+    scene.append({
+      kind: 'retry',
+      path: scene.path,
+      stateDir: firstLaunch('T-002').stateDir,
+      origin: 'cli',
+    });
+
+    // Act
+    await toEnd(sut(scene.run));
+
+    // Assert
+    expect(scene.cleanups()).toEqual([]);
+  });
+
+  it('Given a cleanup that was cut, When the cleanup of another item ends well, Then the first run still counts as not cleaned', async () => {
+    // Arrange
+    const sut = start;
+    const { path } = await openTwoClosed().then(() => scene);
+    appendDiscard('T-001');
+    scene.answerAs('lost');
+    const cleaning = sut(scene.run);
+    await nextPolls(2);
+    const cut = [await toEnd(pauseNow()), await toEnd(cleaning)];
+    scene.append({ kind: 'park', path, item: 'T-001', origin: 'cli' });
+    scene.answerAs('unmerged');
+    appendDiscard('T-002');
+    await toEnd(sut(scene.run));
+    scene.append({ kind: 'accept', path, item: 'T-001', origin: 'cli' });
+
+    // Act
+    const end = await toEnd(sut({ ...scene.run, item: 'T-001' }));
+
+    // Assert
+    expect(cut).toEqual(['ended', 'ended']);
+    expect(end).toBe(
+      'what the run of T-001 left is not removed: craftory retry T-001 discards it again',
+    );
+    expect(scene.launchesOf('T-001')).toHaveLength(1);
+  });
+
+  it('Given a cleanup whose status holds control characters, When it ends, Then the reason of the blocked item holds none', async () => {
+    // Arrange
+    const sut = start;
+    await openDiscard('lost');
+
+    // Act
+    const started = sut(scene.run);
+    await nextPolls(2);
+    writeStatus(
+      scene.cleanups()[0] ?? [],
+      'BLOCKED cleanup: a\u001b[2J file\n',
+    );
+    await toEnd(started);
+
+    // Assert
+    expect(blockedLines().at(-1)?.reason).toBe('BLOCKED cleanup: a [2J file');
+  });
+
+  it('Given an old session that Claude Code no longer lists, When its run is discarded, Then it is not stopped and the cleanup is launched', async () => {
+    // Arrange
+    const sut = start;
+    await openDiscard('unmerged');
+    scene.answerAs('forgotten');
+
+    // Act
+    const end = await toEnd(sut(scene.run));
+
+    // Assert
+    expect(end).toBe('ended');
+    expect(kindsFromDiscard().slice(0, 3)).toEqual([
+      'discard',
+      'start',
+      'cleanup',
+    ]);
+    expect(scene.launchesOf('T-001')).toHaveLength(2);
   });
 
   it.each(['FINISHED', 'BLOCKED cleanup: a file is left'])(

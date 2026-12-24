@@ -43,7 +43,7 @@ import type { Project } from './registry.ts';
 import { isRetryPending, resumeRetried } from './retry.ts';
 import { nextItem, recordElection, type Scope } from './scheduler.ts';
 import { type AwaitingMerge, awaitedMerge, standingEvent } from './scope.ts';
-import { livenessOf, pidOf, stopSession } from './session-host.ts';
+import { isUnlisted, livenessOf, pidOf, stopSession } from './session-host.ts';
 import { silenceOf } from './silence.ts';
 import {
   createStateDir,
@@ -148,7 +148,7 @@ const settleRun = async (
   if (stillUnsettled(home, run) === undefined) return;
   stopSession(claude, home, run, hasStatus ? 'status' : 'pause');
   await settleAfterExit(home, run, pid);
-  if (hasStatus && run.cleans === undefined) recordRunId(home, run.fullId);
+  if (hasStatus && run.cleans === undefined) recordRunId(home, run);
 };
 
 const endRun = async (start: Start, run: Run | undefined): Promise<void> => {
@@ -171,6 +171,8 @@ const awaitedIn = (run: Start): AwaitingMerge | undefined => {
 
 const lookAtMerge = async (run: Start, merge: AwaitingMerge): Promise<void> => {
   const outcome = deliveryOutcome(run.gh, merge);
+  // Another start may have written its outcome while `gh` answered.
+  if (awaitedIn(run)?.at !== merge.at) return;
   if (outcome.kind !== 'awaiting-merge')
     return appendEvent(journalPath(run.home), outcome);
   await delay(MERGE_POLL_INTERVAL_MS);
@@ -244,6 +246,7 @@ const stopAndExit = async (
   cause: 'retry' | 'discard',
 ): Promise<void> => {
   const { claude, home } = run;
+  if (isUnlisted(claude, old.fullId)) return;
   const pid = pidOf(claude, old.fullId);
   refuseReplaced(run);
   stopSession(claude, home, old, cause);

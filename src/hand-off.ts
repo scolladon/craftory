@@ -11,7 +11,7 @@ type Opening = Of<'launch'> | Of<'cleanup'>;
 
 export type HandOff = Pick<
   Opening,
-  'path' | 'item' | 'name' | 'prompt' | 'stateDir'
+  'path' | 'item' | 'name' | 'prompt' | 'stateDir' | 'at'
 > & {
   // Set on a cleanup: the state directory of the run it cleans.
   readonly cleans?: string;

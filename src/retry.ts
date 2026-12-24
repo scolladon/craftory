@@ -1,4 +1,4 @@
-import { discardOf } from './cleanup.ts';
+import { discardOf, pendingDiscard } from './cleanup.ts';
 import { runIdOf } from './craft.ts';
 import { isOver, lastRunOf, type Run, unsettledHandOff } from './hand-off.ts';
 import { journalPath } from './home.ts';
@@ -37,16 +37,26 @@ const runToRetry = (home: string, path: string, item: string): Run => {
   return run;
 };
 
+// Only the last discard of a project is carried out.
+const refuseSecondDiscard = (home: string, { path, item }: Run): void => {
+  const pending = pendingDiscard(home, path);
+  if (pending !== undefined && pending.item !== item)
+    throw new Error(
+      `the discard of ${pending.item} has not ended: craftory start goes on with it`,
+    );
+};
+
 const orderFresh = (
   home: string,
   run: Run,
   message: string | undefined,
 ): void => {
-  const { path, item, stateDir, fullId } = run;
+  const { path, item, stateDir } = run;
   if (message !== undefined)
     throw new Error(`a new run of ${item} takes no message`);
+  refuseSecondDiscard(home, run);
   // The transcript may be gone since the first discard.
-  const runId = discardOf(home, run)?.runId ?? runIdOf(home, fullId);
+  const runId = discardOf(home, run)?.runId ?? runIdOf(home, run);
   appendEvent(journalPath(home), {
     kind: 'discard',
     path,
