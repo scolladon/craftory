@@ -4,7 +4,7 @@ import type { Status } from './status.ts';
 
 export type Origin = 'cli';
 
-export type StopCause = 'status' | 'pause' | 'copy' | 'retry';
+export type StopCause = 'status' | 'pause' | 'copy' | 'retry' | 'discard';
 
 export type ResumeCause = 'crash' | 'retry';
 
@@ -56,6 +56,25 @@ export type Transition =
       readonly stateDir: string;
       readonly origin: Origin;
       readonly message?: string;
+    }
+  | {
+      // The order to remove what the run in this state directory left, then to build its item again.
+      readonly kind: 'discard';
+      readonly path: string;
+      readonly item: string;
+      readonly stateDir: string;
+      readonly runId: string;
+      readonly origin: Origin;
+    }
+  | {
+      // The launch of a system session. `cleans` is the state directory of the run it cleans.
+      readonly kind: 'cleanup';
+      readonly path: string;
+      readonly item: string;
+      readonly name: string;
+      readonly prompt: string;
+      readonly stateDir: string;
+      readonly cleans: string;
     }
   | { readonly kind: 'run'; readonly runId: string }
   | {
