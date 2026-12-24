@@ -2,8 +2,8 @@ import { mkdirSync } from 'node:fs';
 import { readItems } from './backlog.ts';
 import {
   cleanupOutcome,
+  discardOf,
   isCleaned,
-  isDiscarded,
   itemToRebuild,
   type Leftovers,
   launchCleanup,
@@ -320,7 +320,7 @@ const refuseBuilding = (run: Ordered): void => {
 const refuseOpen = ({ home, project }: Start, item: string): void => {
   const last = lastRunOf(home, project.path, item);
   if (last === undefined || isCleaned(home, last)) return;
-  if (isDiscarded(home, last))
+  if (discardOf(home, last) !== undefined)
     throw new Error(
       `what the run of ${item} left is not removed: craftory retry ${item} discards it again`,
     );

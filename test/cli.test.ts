@@ -3,6 +3,7 @@ import {
   mkdirSync,
   mkdtempSync,
   readdirSync,
+  readFileSync,
   realpathSync,
   rmSync,
   writeFileSync,
@@ -596,6 +597,35 @@ describe('craftory', () => {
         'toy-cleanup-T-001-3',
         'toy-T-001-4',
       ]);
+    });
+
+    const loseTranscript = (): void => {
+      const events = join(home, 'events');
+      const recorded = readFileSync(events, 'utf8');
+      writeFileSync(
+        events,
+        recorded.replaceAll(
+          /"transcript_path":"[^"]*"/g,
+          `"transcript_path":${JSON.stringify(join(root, 'gone'))}`,
+        ),
+      );
+    };
+
+    it('Given a discard that failed and a transcript that is gone since, When the item is retried, Then it is discarded again with the same run id', async () => {
+      // Arrange
+      const sut = retried;
+      await blockFirstItem();
+      await invokeOn('dirty')('retry', '--fresh', 'T-001');
+      loseTranscript();
+
+      // Act
+      await sut('retry', 'T-001');
+
+      // Assert
+      const [first, second] = kindsOf('discard');
+      expect(second).toMatchObject({ runId: 'reverse-text' });
+      expect(first).toMatchObject({ runId: 'reverse-text' });
+      expect(names().at(-1)).toBe('toy-T-001-4');
     });
 
     const cutWithTranscript = async (transcript: string): Promise<void> => {

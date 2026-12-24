@@ -1,4 +1,4 @@
-import { isDiscarded } from './cleanup.ts';
+import { discardOf } from './cleanup.ts';
 import { runIdOf } from './craft.ts';
 import { isOver, lastRunOf, type Run, unsettledHandOff } from './hand-off.ts';
 import { journalPath } from './home.ts';
@@ -39,12 +39,14 @@ const runToRetry = (home: string, path: string, item: string): Run => {
 
 const orderFresh = (
   home: string,
-  { path, item, stateDir, fullId }: Run,
+  run: Run,
   message: string | undefined,
 ): void => {
+  const { path, item, stateDir, fullId } = run;
   if (message !== undefined)
     throw new Error(`a new run of ${item} takes no message`);
-  const runId = runIdOf(home, fullId);
+  // The transcript may be gone since the first discard.
+  const runId = discardOf(home, run)?.runId ?? runIdOf(home, fullId);
   appendEvent(journalPath(home), {
     kind: 'discard',
     path,
@@ -78,7 +80,9 @@ export const orderRetry = (
   refuseBusy(home, path);
   const run = runToRetry(home, path, item);
   const isFresh =
-    mode === 'fresh' || isOver(run.stateDir) || isDiscarded(home, run);
+    mode === 'fresh' ||
+    isOver(run.stateDir) ||
+    discardOf(home, run) !== undefined;
   const order = isFresh ? orderFresh : orderContinued;
   order(home, run, message);
 };

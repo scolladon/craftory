@@ -83,10 +83,13 @@ const cleanupStatus = (
 export const isCleaned = (home: string, run: Run): boolean =>
   cleanupStatus(home, run)?.kind === 'cleaned';
 
-export const isDiscarded = (home: string, { path, stateDir }: Run): boolean =>
-  linesOf(home, path).some(
-    (event) => event.kind === 'discard' && event.stateDir === stateDir,
-  );
+export const discardOf = (
+  home: string,
+  { path, stateDir }: Run,
+): Discard | undefined =>
+  linesOf(home, path)
+    .filter((event) => event.kind === 'discard')
+    .find((event) => event.stateDir === stateDir);
 
 // A later launch or retry, or a later order on the item, ends the order.
 const pendingDiscard = (home: string, path: string): Discard | undefined => {
