@@ -8,6 +8,7 @@ import { appendEvent } from './journal.ts';
 import { cutRun } from './pause.ts';
 import { printable } from './printable.ts';
 import { type Project, readProjects } from './registry.ts';
+import { orderRetry } from './retry.ts';
 import { start } from './start.ts';
 
 export type Invocation = {
@@ -30,6 +31,7 @@ const USAGE = [
   '       craftory accept <item>',
   '       craftory park <item>',
   '       craftory skip <item>',
+  '       craftory retry <item> [<message>]',
   '       craftory pause [--now]',
   '       craftory backlog lint',
 ].join(LINE_END);
@@ -72,12 +74,11 @@ const projectAt = (home: string, directory: string): Project => {
   return project;
 };
 
+const positionalsOf = (args: readonly string[]): readonly string[] =>
+  parseArgs({ args: [...args], allowPositionals: true }).positionals;
+
 const itemFrom = (args: readonly string[]): string => {
-  const { positionals } = parseArgs({
-    args: [...args],
-    allowPositionals: true,
-  });
-  const [item, ...others] = positionals;
+  const [item, ...others] = positionalsOf(args);
   if (!item || others.length > 0) throw new Error(USAGE);
   return item;
 };
@@ -106,6 +107,18 @@ const runStart = (
   const item = args.length === 0 ? undefined : itemFrom(args);
   const home = homeOf(invocation);
   return start({ claude, gh, home, project: projectAt(home, directory), item });
+};
+
+const runRetry = (
+  invocation: Invocation,
+  args: readonly string[],
+): Promise<void> => {
+  const [item, message, ...others] = positionalsOf(args);
+  if (!item || others.length > 0) throw new Error(USAGE);
+  const home = homeOf(invocation);
+  const project = projectAt(home, invocation.directory);
+  orderRetry(home, project, { item, message });
+  return runStart(invocation, []);
 };
 
 const orderItem = (
@@ -139,6 +152,7 @@ export const craftory = async (invocation: Invocation): Promise<void> => {
   if (command === 'start') return runStart(invocation, args);
   if (command === 'accept' || command === 'park' || command === 'skip')
     return orderItem(invocation, command, itemFrom(args));
+  if (command === 'retry') return runRetry(invocation, args);
   if (command === 'pause') return orderPause(invocation, args);
   if (words.join(WORD_SEPARATOR) === BACKLOG_LINT)
     return lintBacklog(projectAt(home, directory));

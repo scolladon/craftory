@@ -9,6 +9,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { appendEvent, readJournal } from '../src/journal.ts';
+import { cutRun } from '../src/pause.ts';
 import { type Start, start } from '../src/start.ts';
 import { calls, stubClaude } from './claude.ts';
 import { breakGh, ghCalls, stubGh } from './gh.ts';
@@ -616,27 +617,70 @@ describe('the loop', () => {
     },
   );
 
-  it('Given a halted project, When the item that halted it is accepted, Then the next start builds it again', async () => {
+  const stillOpen = new Error(
+    'the run of T-001 is still open: craftory retry T-001 continues it',
+  );
+
+  it.each([
+    {
+      state: 'blocked',
+      status: 'BLOCKED build: tests are red\n',
+      ended: 'T-001 is blocked',
+      item: 'T-001',
+      accepted: [],
+    },
+    {
+      state: 'halted then accepted',
+      status: 'DONE\n',
+      ended: 'T-001 is halted: DONE',
+      item: undefined,
+      accepted: ['T-001'],
+    },
+  ])(
+    'Given T-001 $state with its run open, When start would build it, Then it throws, names the retry and launches nothing',
+    async ({ status, ended, item, accepted }) => {
+      // Arrange
+      const sut = start;
+      const refusal = expect(sut(run)).rejects.toThrow(ended);
+      await endSession(1, status);
+      await refusal;
+      for (const id of accepted)
+        appendEvent(join(home, 'journal'), {
+          kind: 'accept',
+          origin: 'cli',
+          path: run.project.path,
+          item: id,
+        });
+
+      // Act
+      const again = expect(sut({ ...run, item })).rejects.toThrow(stillOpen);
+      await launched();
+
+      // Assert
+      expect(prompts()).toEqual(['/craft:run T-001']);
+      await again;
+    },
+  );
+
+  it('Given T-001 cut by a pause, with no status, When start is asked for it, Then it throws, names the retry and launches nothing', async () => {
     // Arrange
     const sut = start;
-    const refusal = expect(sut(run)).rejects.toThrow('T-001 is halted: DONE');
-    await endSession(1, 'DONE\n');
+    const refusal = expect(sut(run)).rejects.toThrow('T-001 is blocked');
+    await launched();
+    const cut = cutRun(run.claude, home, run.project);
+    await vi.advanceTimersByTimeAsync(POLL_MS);
+    await cut;
     await refusal;
-    appendEvent(join(home, 'journal'), {
-      kind: 'accept',
-      origin: 'cli',
-      path: run.project.path,
-      item: 'T-001',
-    });
 
     // Act
-    const again = expect(sut(run)).rejects.toThrow('T-001 is halted: DONE');
-    await endSession(2, 'DONE\n');
-    await again;
+    const again = expect(sut({ ...run, item: 'T-001' })).rejects.toThrow(
+      stillOpen,
+    );
+    await launched();
 
     // Assert
-    expect(prompts()).toEqual(['/craft:run T-001', '/craft:run T-001']);
-    expect(states()).toHaveLength(2);
+    expect(prompts()).toEqual(['/craft:run T-001']);
+    await again;
   });
 
   it('Given every item is ticked, When start is asked for no item, Then it ends and launches nothing', async () => {
@@ -658,27 +702,42 @@ describe('the loop', () => {
     });
   });
 
-  it.each(['T-001', 'T-002'])(
-    'Given the blocked item T-001, When start is asked for %s, Then that item is built',
-    async (item) => {
-      // Arrange
-      const sut = start;
-      const refusal = expect(sut(run)).rejects.toThrow('T-001 is blocked');
-      await endSession(1, 'BLOCKED build: tests are red\n');
-      await refusal;
+  it('Given the blocked item T-001, When start is asked for T-002, Then T-002 is built', async () => {
+    // Arrange
+    const sut = start;
+    const refusal = expect(sut(run)).rejects.toThrow('T-001 is blocked');
+    await endSession(1, 'BLOCKED build: tests are red\n');
+    await refusal;
 
-      // Act
-      const again = expect(sut({ ...run, item })).rejects.toThrow(
-        `${item} is blocked`,
-      );
-      await finish(2, 'CLOSED');
-      await again;
+    // Act
+    const again = expect(sut({ ...run, item: 'T-002' })).rejects.toThrow(
+      'T-002 is blocked',
+    );
+    await finish(2, 'CLOSED');
+    await again;
 
-      // Assert
-      expect(prompts()).toEqual(['/craft:run T-001', `/craft:run ${item}`]);
-      expect(states()).toHaveLength(2);
-    },
-  );
+    // Assert
+    expect(prompts()).toEqual(['/craft:run T-001', '/craft:run T-002']);
+    expect(states()).toHaveLength(2);
+  });
+
+  it('Given T-001 whose pull request was closed, When start is asked for it, Then it is built again', async () => {
+    // Arrange
+    const sut = start;
+    const refusal = expect(sut(run)).rejects.toThrow('T-001 is blocked');
+    await finish(1, 'CLOSED');
+    await refusal;
+
+    // Act
+    const again = expect(sut({ ...run, item: 'T-001' })).rejects.toThrow(
+      'T-001 is blocked',
+    );
+    await finish(2, 'CLOSED');
+    await again;
+
+    // Assert
+    expect(prompts()).toEqual(['/craft:run T-001', '/craft:run T-001']);
+  });
 
   it('Given a merged item that is not ticked, When only its dependent is open, Then the project is told as stalled', async () => {
     // Arrange

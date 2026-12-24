@@ -4,7 +4,9 @@ import type { Status } from './status.ts';
 
 export type Origin = 'cli';
 
-export type StopCause = 'status' | 'pause' | 'copy';
+export type StopCause = 'status' | 'pause' | 'copy' | 'retry';
+
+export type ResumeCause = 'crash' | 'retry';
 
 export type Transition =
   | {
@@ -45,6 +47,15 @@ export type Transition =
       readonly kind: 'resume';
       readonly path: string;
       readonly fullId: string;
+      // The lines written before a run could be retried have none: they follow a crash.
+      readonly cause?: ResumeCause;
+    }
+  | {
+      readonly kind: 'retry';
+      readonly path: string;
+      readonly stateDir: string;
+      readonly origin: Origin;
+      readonly message?: string;
     }
   | { readonly kind: 'run'; readonly runId: string }
   | {

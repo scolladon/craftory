@@ -29,8 +29,6 @@ const INSTANT = '2026-12-21T09:30:00.000Z';
 const SHORT_ID = '12c837a3';
 const FULL_ID = '12c837a3-f304-4644-9e1c-05cca156f1da';
 const COPY_ID = 'c0b1c0b1';
-const MESSAGE =
-  'Your session ended before the run did. Check the state of the work, then continue the same run to its end. If you were waiting for an answer from the owner, ask again: do not answer in their place.';
 const PURPOSE = 'F-005';
 const PROMPT = '/craft:run F-005';
 const FIRST_NAME = 'toy-F-005-1';
@@ -261,6 +259,7 @@ describe('resumeSession', () => {
   });
   const lines = () => readJournal(join(root, 'journal'));
   const at = expect.any(String);
+  const RETRY = { cause: 'retry', message: 'The key is rotated.' } as const;
 
   beforeEach(() => {
     root = realpathSync(mkdtempSync(join(tmpdir(), 'craftory-test-')));
@@ -272,19 +271,19 @@ describe('resumeSession', () => {
     rmSync(root, { recursive: true, force: true });
   });
 
-  it('Given a dead session, When it is resumed, Then claude resumes its full id in the checkout with a message and no option, and the resume is journaled', () => {
+  it('Given a dead session, When it is resumed, Then claude resumes its full id in the checkout with the message and no option, and the resume is journaled with its cause', () => {
     // Arrange
     const sut = resumeSession;
 
     // Act
-    sut(stubClaude(root, 'exited', FULL_ID), root, session());
+    sut(stubClaude(root, 'exited', FULL_ID), root, session(), RETRY);
 
     // Assert
     expect(calls(root).map(({ args, cwd }) => ({ args, cwd }))).toEqual([
-      { args: ['--bg', '--resume', FULL_ID, MESSAGE], cwd: checkout },
+      { args: ['--bg', '--resume', FULL_ID, RETRY.message], cwd: checkout },
     ]);
     expect(lines()).toEqual([
-      { kind: 'resume', path: checkout, fullId: FULL_ID, at },
+      { kind: 'resume', path: checkout, fullId: FULL_ID, cause: 'retry', at },
     ]);
   });
 
@@ -293,7 +292,7 @@ describe('resumeSession', () => {
     const sut = resumeSession;
 
     // Act
-    sut(stubClaude(root, 'copied', FULL_ID), root, session());
+    sut(stubClaude(root, 'copied', FULL_ID), root, session(), RETRY);
 
     // Assert
     expect(calls(root).at(-1)).toMatchObject({
@@ -312,7 +311,7 @@ describe('resumeSession', () => {
 
     // Act / Assert
     expect(() =>
-      sut(stubClaude(root, 'untrusted', FULL_ID), root, session()),
+      sut(stubClaude(root, 'untrusted', FULL_ID), root, session(), RETRY),
     ).toThrow('Workspace not trusted.');
     expect(lines().map(({ kind }) => kind)).toEqual(['resume']);
   });

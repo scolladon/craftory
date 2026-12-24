@@ -670,6 +670,7 @@ describe('start', () => {
           kind: 'resume',
           path: run.project.path,
           fullId: FULL_ID,
+          cause: 'crash',
           at: expect.any(String),
         });
         expect(printed()).toEqual([

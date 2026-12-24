@@ -28,7 +28,7 @@ export const endTurn = (launch: readonly string[], fullId: string): void => {
       });
 };
 
-const stateDirIn = (launch: readonly string[]): string =>
+export const stateDirIn = (launch: readonly string[]): string =>
   settingsIn(launch).env.CRAFT_DRIVER_STATE ?? '';
 
 export const writeStatus = (launch: readonly string[], content: string): void =>

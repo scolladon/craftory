@@ -2,6 +2,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { journalPath } from './home.ts';
 import {
   appendEvent,
+  type ResumeCause,
   readJournalSoFar,
   type StopCause,
   type Transition,
@@ -21,6 +22,7 @@ export type Launch = {
 export type Liveness = 'alive' | 'dead' | 'unknown';
 
 type StoppedSession = { readonly path: string; readonly shortId: string };
+type Resume = { readonly cause: ResumeCause; readonly message: string };
 type DeadSession = StoppedSession & { readonly fullId: string };
 
 type ListedSession = {
@@ -35,8 +37,6 @@ const NAME_SEPARATOR = '-';
 const BACKGROUNDED = /backgrounded · (\S+)/;
 const LISTING = ['agents', '--json', '--all'];
 const EMPTY_LISTING = '[]';
-const RESUME_MESSAGE =
-  'Your session ended before the run did. Check the state of the work, then continue the same run to its end. If you were waiting for an answer from the owner, ask again: do not answer in their place.';
 
 const nextSequence = (journal: string): number =>
   readJournalSoFar(journal).filter(({ kind }) => kind === 'session').length +
@@ -127,9 +127,10 @@ export const resumeSession = (
   claude: string,
   home: string,
   { path, shortId, fullId }: DeadSession,
+  { cause, message }: Resume,
 ): void => {
-  appendEvent(journalPath(home), { kind: 'resume', path, fullId });
-  const resume = ['--bg', '--resume', fullId, RESUME_MESSAGE];
+  appendEvent(journalPath(home), { kind: 'resume', path, fullId, cause });
+  const resume = ['--bg', '--resume', fullId, message];
   const answered = shortIdOf(runClaude(claude, path, resume));
   if (answered === shortId) return;
   // Another id is a copy of the session, which runs beside it with no guard.
