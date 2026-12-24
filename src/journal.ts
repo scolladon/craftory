@@ -4,7 +4,7 @@ import type { Status } from './status.ts';
 
 export type Origin = 'cli';
 
-export type StopCause = 'status' | 'pause' | 'copy';
+export type StopCause = 'status' | 'pause' | 'copy' | 'retry';
 
 export type Transition =
   | {
@@ -45,6 +45,13 @@ export type Transition =
       readonly kind: 'resume';
       readonly path: string;
       readonly fullId: string;
+    }
+  | {
+      readonly kind: 'retry';
+      readonly path: string;
+      readonly stateDir: string;
+      readonly origin: Origin;
+      readonly message?: string;
     }
   | { readonly kind: 'run'; readonly runId: string }
   | {

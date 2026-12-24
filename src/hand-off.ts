@@ -8,6 +8,7 @@ type Of<Kind> = Extract<JournalEvent, { readonly kind: Kind }>;
 
 export type HandOff = Omit<Of<'launch'>, 'kind' | 'at'> & {
   readonly session: Of<'session'> | undefined;
+  readonly retry: Of<'retry'> | undefined;
   readonly since: readonly JournalEvent[];
 };
 
@@ -19,7 +20,22 @@ export type Run = HandOff & {
 const LOOKS = 10;
 const LOOK_INTERVAL_MS = 1000;
 
-// The last launch of the project, with the lines of the project after it.
+// A retry opens its launch again: the lines of the attempts before it are out of `since`.
+const handOffOf = (
+  events: readonly JournalEvent[],
+  launch: Of<'launch'>,
+): HandOff => {
+  const retry = events
+    .filter((event) => event.kind === 'retry')
+    .findLast(({ stateDir }) => stateDir === launch.stateDir);
+  const session = events
+    .filter((event) => event.kind === 'session')
+    .findLast(({ name }) => name === launch.name);
+  const since = events.slice(events.indexOf(retry ?? launch) + 1);
+  return { ...launch, session, retry, since };
+};
+
+// The launch or the retry that comes last in the project, with the lines after it.
 export const lastHandOff = (
   home: string,
   path: string,
@@ -27,11 +43,13 @@ export const lastHandOff = (
   const events = readJournalSoFar(journalPath(home)).filter(
     (event) => 'path' in event && event.path === path,
   );
-  const launch = events.findLast((event) => event.kind === 'launch');
-  if (launch === undefined) return undefined;
-  const since = events.slice(events.indexOf(launch) + 1);
-  const session = since.findLast((event) => event.kind === 'session');
-  return { ...launch, session, since };
+  const last = events.findLast(
+    (event) => event.kind === 'launch' || event.kind === 'retry',
+  );
+  const launch = events
+    .filter((event) => event.kind === 'launch')
+    .findLast(({ stateDir }) => stateDir === last?.stateDir);
+  return launch && handOffOf(events, launch);
 };
 
 const isSettled = ({ since, stateDir }: HandOff): boolean =>
@@ -52,6 +70,16 @@ export const unsettledRun = (home: string, path: string): Run | undefined => {
   if (last?.session === undefined) return undefined;
   const { shortId, fullId } = last.session;
   return { ...last, shortId, fullId };
+};
+
+// Since it was read, the run may be settled, then followed by a launch or opened again by a retry.
+export const stillUnsettled = (
+  home: string,
+  { path, stateDir, retry }: Run,
+): Run | undefined => {
+  const last = unsettledRun(home, path);
+  const isSame = last?.stateDir === stateDir && last.retry?.at === retry?.at;
+  return isSame ? last : undefined;
 };
 
 export const openRun = (home: string, path: string): Run | undefined => {

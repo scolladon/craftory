@@ -10,7 +10,7 @@ import {
   openRun,
   promptAfter,
   type Run,
-  settle,
+  stillUnsettled,
   unsettledHandOff,
   unsettledRun,
 } from './hand-off.ts';
@@ -99,15 +99,6 @@ const hasOutcome = ({ item, since }: Run): boolean =>
       OUTCOMES.includes(event.kind) && 'item' in event && event.item === item,
   );
 
-// Another start may have settled the run and launched the next one since it was read.
-const stillUnsettled = (
-  home: string,
-  { path, stateDir }: Run,
-): Run | undefined => {
-  const last = unsettledRun(home, path);
-  return last?.stateDir === stateDir ? last : undefined;
-};
-
 const journalEnd = ({ gh, home }: Start, run: Run): void => {
   if (hasOutcome(run)) return;
   const { path } = run;
@@ -130,7 +121,6 @@ const settleRun = async (
   const pid = pidOf(claude, run.fullId);
   stopSession(claude, home, run, hasStatus ? 'status' : 'pause');
   await endLeftovers(home, run, pid);
-  settle(home, run);
   if (hasStatus) recordRunId(home, run.fullId);
 };
 

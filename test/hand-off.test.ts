@@ -12,6 +12,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type * as Journal from '../src/journal.ts';
 import { appendEvent, readJournal, type Transition } from '../src/journal.ts';
+import { cutRun } from '../src/pause.ts';
 import { recordEvent } from '../src/recorder.ts';
 import { type Start, start } from '../src/start.ts';
 import { calls, stubClaude } from './claude.ts';
@@ -607,6 +608,130 @@ describe('a hand-off', () => {
       expect(whileAlive).not.toContain('settled');
       expect(kinds()).toContain('settled');
     });
+  });
+
+  describe('a run opened again by a retry', () => {
+    const SHORT_ID = 'aaaaaaa1';
+    let stateDir: string;
+
+    const retried = (): Transition => ({
+      kind: 'retry',
+      path: run.project.path,
+      stateDir,
+      origin: 'cli',
+    });
+    const settled = (): Transition => ({
+      kind: 'settled',
+      path: run.project.path,
+      stateDir,
+    });
+    const laterRun = (): readonly Transition[] => {
+      const { path } = run.project;
+      const later = join(root, 'run-2');
+      const name = 'toy-T-002-2';
+      return [
+        launchIn(later, 'T-002', name),
+        sessionOf(name, 'aaaaaaa2'),
+        { kind: 'done', path, item: 'T-002' },
+        { kind: 'settled', path, stateDir: later },
+      ];
+    };
+
+    beforeEach(() => {
+      stateDir = join(root, 'run-1');
+      mkdirSync(stateDir);
+      append(launchIn(stateDir));
+      append(sessionOf(NAME, SHORT_ID));
+      recordTurn();
+    });
+
+    it.each([
+      { place: 'the last one', after: (): readonly Transition[] => [] },
+      { place: 'followed by a run of another item', after: laterRun },
+    ])(
+      'Given a retry of the run that was $place, When start is asked, Then it waits on that run and journals its new end once',
+      async ({ after }) => {
+        // Arrange
+        const sut = start;
+        const { path } = run.project;
+        append({ kind: 'status', path, status: STATUS });
+        append({ kind: 'blocked', path, ...REFUSED });
+        append({ kind: 'stop', path, shortId: SHORT_ID, cause: 'status' });
+        append(settled());
+        for (const event of after()) append(event);
+        append(retried());
+        append({ kind: 'resume', path, fullId: FULL_ID });
+        const before = kinds().length;
+
+        // Act
+        const started = sut(run);
+        started.catch(() => undefined);
+        await vi.advanceTimersByTimeAsync(LATE_MS);
+        const whileWaiting = kinds().slice(before);
+        writeFileSync(join(stateDir, 'status'), `FINISHED ${PULL_REQUEST}\n`);
+        await vi.advanceTimersByTimeAsync(POLL_MS);
+        const result = journal().slice(before + 1, before + 5);
+        await toEnd(started);
+
+        // Assert
+        expect(whileWaiting).toEqual(['start']);
+        expect(result.map(({ kind }) => kind)).toEqual([
+          'status',
+          'done',
+          'stop',
+          'settled',
+        ]);
+        expect(result[1]).toMatchObject({ item: 'T-001' });
+      },
+    );
+
+    it.each([
+      {
+        ender: 'start',
+        closing: (path: string): readonly Transition[] => [
+          { kind: 'blocked', path, ...REFUSED },
+        ],
+        end: () => start(run),
+      },
+      {
+        ender: 'pause --now',
+        closing: (): readonly Transition[] => [],
+        end: () => cutRun(run.claude, home, run.project),
+      },
+    ])(
+      'Given a $ender that waits for the exit of a session, When another process settles the run and it is retried, Then the first one ends no process and does not settle the retry',
+      async ({ closing, end }) => {
+        // Arrange
+        const sut = end;
+        const { child, pid } = startProcess();
+        const listing = JSON.stringify([
+          { id: SHORT_ID, sessionId: FULL_ID, pid },
+        ]);
+        writeFileSync(
+          run.claude,
+          `#!/bin/sh\n[ "$1" = agents ] && echo '${listing}'\nexit 0\n`,
+        );
+        for (const event of closing(run.project.path)) append(event);
+
+        // Act
+        const ending = sut();
+        ending.catch(() => undefined);
+        await vi.advanceTimersByTimeAsync(POLL_MS);
+        append(settled());
+        append(retried());
+        startProcess({ CRAFT_DRIVER_STATE: stateDir });
+        const exit = once(child, 'exit');
+        child.kill('SIGKILL');
+        await exit;
+        const result = await toEnd(ending);
+
+        // Assert
+        expect(result).toBe('ended');
+        const sinceRetry = kinds().slice(kinds().lastIndexOf('retry'));
+        expect(sinceRetry).not.toContain('leftover');
+        expect(sinceRetry).not.toContain('settled');
+      },
+    );
   });
 
   it.each(CLOSINGS)(
