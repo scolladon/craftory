@@ -707,6 +707,27 @@ describe('a hand-off', () => {
       expect(sinceResume).not.toContain('stop');
     });
 
+    it('Given another process that settles the run while its session is looked for, When nothing follows, Then the run is stopped and settled once', async () => {
+      // Arrange
+      const sut = start;
+      const { path } = run.project;
+      append({ kind: 'status', path, status: STATUS });
+      append({ kind: 'blocked', path, ...REFUSED });
+      const others: readonly Transition[] = [
+        { kind: 'stop', path, shortId: SHORT_ID, cause: 'status' },
+        settled(),
+      ];
+      answerLate(run.claude, '[]', others);
+
+      // Act
+      const result = await toEnd(sut(run));
+
+      // Assert
+      expect(result).toBe('ended');
+      expect(kinds().filter((kind) => kind === 'stop')).toHaveLength(1);
+      expect(kinds().filter((kind) => kind === 'settled')).toHaveLength(1);
+    });
+
     it.each([
       {
         ender: 'start',

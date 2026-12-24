@@ -236,6 +236,9 @@ describe('a retry', () => {
     expect(readFileSync(join(stateDir, 'status'), 'utf8')).toBe(
       `FINISHED ${PULL_REQUEST}\n`,
     );
+    expect(sinceRetry()).toContainEqual(
+      expect.objectContaining({ kind: 'resume', cause: 'retry' }),
+    );
     expect(console.log).toHaveBeenCalledWith(`${NAME} is resumed by a retry`);
   });
 
