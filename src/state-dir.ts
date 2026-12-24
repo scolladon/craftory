@@ -1,4 +1,4 @@
-import { lstatSync, mkdtempSync, readFileSync } from 'node:fs';
+import { lstatSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 
 const RUN_DIR_PREFIX = 'run-';
@@ -26,6 +26,9 @@ export const holdsStatus = (stateDir: string): boolean =>
 
 export const readStatus = (stateDir: string): string =>
   read(stateDir, STATUS_FILE);
+
+export const removeStatus = (stateDir: string): void =>
+  rmSync(join(stateDir, STATUS_FILE), { force: true });
 
 export const readElection = (stateDir: string): Election | undefined => {
   if (!holds(stateDir, PROMPT_FILE)) return undefined;

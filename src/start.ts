@@ -18,6 +18,7 @@ import { journalPath, runsPath } from './home.ts';
 import { appendEvent, readJournalSoFar, type Transition } from './journal.ts';
 import { endLeftovers } from './leftovers.ts';
 import { printable } from './printable.ts';
+import { exited } from './processes.ts';
 import {
   heldState,
   type ProjectState,
@@ -25,6 +26,7 @@ import {
   tell,
 } from './project-state.ts';
 import type { Project } from './registry.ts';
+import { isRetryPending, resumeRetried } from './retry.ts';
 import { nextItem, recordElection, type Scope } from './scheduler.ts';
 import { type AwaitingMerge, awaitedMerge, standingEvent } from './scope.ts';
 import { livenessOf, pidOf, stopSession } from './session-host.ts';
@@ -34,6 +36,7 @@ import {
   holdsStatus,
   readElection,
   readStatus,
+  removeStatus,
 } from './state-dir.ts';
 import { deliveryOf, parseStatus, type Status } from './status.ts';
 import { outcomeOf } from './vcs-host.ts';
@@ -199,12 +202,26 @@ const silentRunAtNextLook = async (
 };
 
 // `craftory pause --now` may cut the run while `claude` answers, before or during the resume.
-const resumeRun = (run: Ordered, crashed: Run): void => {
+const resumeRun = (
+  run: Ordered,
+  stopped: Run,
+  resume: typeof resumeCrashed | typeof resumeRetried,
+): void => {
   const { claude, home } = run;
-  if (silentRun(run, crashed.stateDir) === undefined) return;
-  resumeCrashed(claude, home, crashed);
-  if (openRun(home, crashed.path) === undefined)
-    stopSession(claude, home, crashed, 'pause');
+  if (silentRun(run, stopped.stateDir) === undefined) return;
+  resume(claude, home, stopped);
+  if (openRun(home, stopped.path) === undefined)
+    stopSession(claude, home, stopped, 'pause');
+};
+
+// A retry cut before its resume is carried out from its first step.
+const carryOutRetry = async (run: Ordered, open: Run): Promise<void> => {
+  const { claude, home } = run;
+  removeStatus(open.stateDir);
+  const pid = pidOf(claude, open.fullId);
+  stopSession(claude, home, open, 'retry');
+  await exited(pid);
+  resumeRun(run, open, resumeRetried);
 };
 
 const handedOff = async (run: Ordered, stateDir: string): Promise<void> => {
@@ -219,14 +236,16 @@ const handedOff = async (run: Ordered, stateDir: string): Promise<void> => {
     told = silence;
     deadLooks = liveness === 'dead' ? deadLooks + 1 : 0;
     if (deadLooks * LOOK_INTERVAL_MS > GRACE_PERIOD_MS) {
-      resumeRun(run, open);
+      resumeRun(run, open, resumeCrashed);
       deadLooks = 0;
     }
     open = await silentRunAtNextLook(run, stateDir);
   }
 };
 
-const adopt = async (run: Ordered, { name, stateDir }: Run): Promise<void> => {
+const adopt = async (run: Ordered, last: Run): Promise<void> => {
+  const { name, stateDir } = last;
+  if (isRetryPending(last)) await carryOutRetry(run, last);
   if (silentRun(run, stateDir) === undefined) return;
   console.log(`${name} is already building: start waits for its status`);
   await handedOff(run, stateDir);
