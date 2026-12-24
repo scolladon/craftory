@@ -130,7 +130,7 @@ Notes:
 | journal file missing on append | in | created by `appendFileSync` | the first append of any journal; free |
 | journal directory missing on append | in | throws `ENOENT` | no swallow (R5); free |
 | journal file missing on read | in, as no swallow only | throws `ENOENT` | the test proves nothing catches it. What a first start on a fresh home does is F-003/F-018 (D-1) |
-| torn last line (kill mid-write) | out, no test | throws `SyntaxError` (pinned) | not observed (D-1). The failure is loud, not silent. SUP-1 recovery is F-018 |
+| torn last line (kill mid-write) | out, no test | throws `SyntaxError` (pinned) | not observed (D-1). The failure is loud, not silent. The recovery waits for M6 (R-154) |
 | blank line in the middle | out | skipped by `filter` | craftory never writes one; no code is added for it |
 | a line of valid JSON with the wrong shape | out | returned as typed | craftory is the only writer (candidate 7) |
 | file permissions | out | `0644` under umask `022` | the home's owner-only mode is F-003 (PRJ-2) |
@@ -228,7 +228,7 @@ No property test. The table covers the three shapes a launch takes, and the pinn
 ## Out of scope
 
 - The craftory home, its layout, the journal's file name and its permissions: F-003.
-- Reading the journal on start, adopting sessions, recovering a torn line: F-018 (SUP-1).
+- Reading the journal on start, adopting sessions: F-018 (SUP-1). Recovering a torn line: M6 (R-154).
 - The event recorder hook and its event files: F-004.
 - Every transition other than a launch (stops, hand-offs, asks, orders, elections): the
   item that first journals each one adds its `kind`.
