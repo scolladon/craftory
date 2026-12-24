@@ -109,8 +109,9 @@ line, so nobody waited for attempt 2.
 | Change | Why |
 |---|---|
 | `stillUnsettled` also compares `retry?.at` | It names the attempt. No new field |
-| `endLeftovers(home, run, pid)` calls it after `exited(pid)`, and returns when the run is another one | The wait is where the retry can come |
-| `endLeftovers` writes `settled` itself. `settleRun` and `cutRun` no longer do | From the check to `settled` there is no wait |
+| `settleAfterExit(home, run, pid)` calls it after `exited(pid)`, and returns when the run is another one | The wait is where the retry can come |
+| `settleRun` calls it once more after `pidOf`, before `claude stop` | A retry can resume the session while `claude agents` answers |
+| `settleAfterExit` writes `settled` itself. `settleRun` and `cutRun` no longer do | From the check to `settled` there is no wait |
 
 A retry is refused while the last run is not settled. That alone leaves the case above: the faster process has
 written `settled`. The rest of the older process, `recordRunId` and the look for the next item, does no harm. A
@@ -158,11 +159,14 @@ const carryOutRetry = async (run: Ordered, open: Run): Promise<void> => {
   const { claude, home } = run;
   removeStatus(open.stateDir);
   const pid = pidOf(claude, open.fullId);
+  refuseReplaced(run);
   stopSession(claude, home, open, 'retry');
   await exited(pid);
   resumeRun(run, open, resumeRetried);
 };
 ```
+
+`refuseReplaced` comes after the answer of `claude agents`: a newer start may have resumed the session meanwhile.
 
 craft refuses to write a `status` over another one (exit 4 of its driver script, by craft's text). The removal is needed, not tidy.
 
