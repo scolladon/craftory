@@ -245,7 +245,7 @@ const cleanUp = async (run: Ordered): Promise<void> => {
 | The last run of an existing journal was merged by the owner | The first `start` launches one cleanup for it |
 | The transcript of a merged run is gone, or holds no run key | No cleanup. A line says what is not removed, and the loop goes on |
 | `retry --fresh T-002` with the discard of T-001 pending | Refused. The message names T-001 and `park T-001`, which drops its discard, also while a halt holds the cleanup back (R-182) |
-| The old session is no longer listed | A discard does not stop it: `claude stop` exits 1 on it (R-183). A plain retry still does, and `start` shows the failure (R-184) |
+| The old session is no longer listed | A discard does not stop it: `claude stop` exits 1 on it (R-183). A plain retry is refused before it is journaled, and the message names `retry --fresh` (R-184, R-185) |
 | The session printed the key of an older open run | Skipped: it is older than the launch (R-181) |
 
 Not covered: another run opened between the launch and the session's own `open`, and printed before it.
