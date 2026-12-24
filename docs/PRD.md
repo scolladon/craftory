@@ -325,6 +325,7 @@ Each requirement is one checkable statement. Ids are stable: the backlog traces 
   | a join | `/craft:run --join <run-id>` and the same `--policy` flags | the `YIELDED` line; `resume.prompt` must name the same run, else the item is blocked |
   | a plain item | the item's brief and the protocol block | SCH-1 |
   | a continued run (HND-7) | a fixed text, plus the owner's own words when the owner gave some | — |
+  | a cleanup (HND-7, HND-9) | a fixed text with the run id and the name of the state directory of the run to clean | the run key in the session's transcript (HND-8) |
 
   The engine's free text (`next.md`, the rest of `next.prompt`) is journaled and shown in
   the digest. It is not passed on.
@@ -369,7 +370,8 @@ Each requirement is one checkable statement. Ids are stable: the backlog traces 
 
 - **HND-1** One status contract for every engine, with craft's grammar: `FINISHED <url>`,
   `BLOCKED <phase>: <reason>`, `YIELDED <run-id> <phase>`. A turn end or an idle session is
-  never read as the end of a run. An unknown verb halts the project.
+  never read as the end of a run. An unknown verb halts the project. A system session that
+  cleans up delivers nothing, so it writes `FINISHED` with no URL.
 - **HND-2** The craft adapter passes `CRAFT_DRIVER_STATE` through the settings env, never
   through an exported variable. It follows craft's driver spec for each verb, with one
   exception: it builds the join prompt itself (SCH-3).
@@ -579,8 +581,9 @@ has data (CUT-8).
   per size from the settings. It is shown with the past error of estimates (E13). A policy
   says when the owner must approve it first: always, above a threshold, never.
 - **BUD-5** craftory starts no session its caps do not see (E12). A system session has
-  nothing outward approved, except the PRs of ORD-3, LIF-1 and LIF-2 and the teardown of
-  HND-9, under the project's approvals.
+  nothing outward approved, except the PRs of ORD-3, LIF-1 and LIF-2, the teardown of HND-9,
+  and the discard of HND-7, which closes the run's open PR and deletes its remote branch,
+  under the project's approvals.
 
 ### 7.12 Lifecycle — LIF
 

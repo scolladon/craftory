@@ -287,7 +287,7 @@ real discard shows it. A paid probe has to be asked for first.
 | C10 | The order in the journal | (a) A `discard` line first. It gives the item the standing `accepted`, and stays pending until a launch, a retry or an order on the item · (b) A `retry` line with a field | (a) | (b) opens the old run again, and its session would be resumed. Trade-off: opening-a-closed-run -> order-line-first. Basis: R-158, HND-5 |
 | C11 | A plain `retry` of an item that is `done` | (a) Refused · (b) Built again | (a) | One word typed by mistake would pay a whole run. `accept`, then `start`, still builds it. Trade-off: retry-of-a-done-item -> refused. Basis: R-162, the part that stays |
 
-PRD lines to amend: HND-1 (the bare `FINISHED`), SCH-3 (a row for a cleanup), BUD-5 (the discard of HND-7).
+PRD lines amended: HND-1 (the bare `FINISHED`), SCH-3 (a row for a cleanup), BUD-5 (the discard of HND-7).
 
 ## Test strategy
 
