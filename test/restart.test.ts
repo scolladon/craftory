@@ -155,29 +155,31 @@ describe('a restart', () => {
     expect(count('done')).toBe(3);
   });
 
-  it('Given craftory killed while it waited for the merge of T-001, When start is asked for T-001, Then T-001 is not built again and the elected item is next', async () => {
-    // Arrange
-    const sut = start;
-    stubGh(root, { state: 'OPEN', url: PULL_REQUEST });
-    void sut(run);
-    await pass(0);
-    endWork(FINISHED);
-    await pass(LOOK_MS);
-    kill();
-    stubGh(root, { state: 'MERGED', url: PULL_REQUEST });
+  it.each([
+    ['T-001', ['/craft:run T-003', '/craft:run T-002']],
+    ['T-002', ['/craft:run T-002', '/craft:run T-003']],
+  ])(
+    'Given craftory killed while it waited for the merge of T-001, When start is asked for %s, Then T-001 is not built again and %j are next',
+    async (item, next) => {
+      // Arrange
+      const sut = start;
+      stubGh(root, { state: 'OPEN', url: PULL_REQUEST });
+      void sut(run);
+      await pass(0);
+      endWork(FINISHED);
+      await pass(LOOK_MS);
+      kill();
+      stubGh(root, { state: 'MERGED', url: PULL_REQUEST });
 
-    // Act
-    const restarted = follow(sut({ ...run, item: 'T-001' }));
-    await pass(LOOK_MS);
+      // Act
+      const restarted = follow(sut({ ...run, item }));
+      await pass(LOOK_MS);
 
-    // Assert
-    expect(restarted.end).toBe('ended');
-    expect(builds()).toEqual([
-      '/craft:run T-001',
-      '/craft:run T-003',
-      '/craft:run T-002',
-    ]);
-  });
+      // Assert
+      expect(restarted.end).toBe('ended');
+      expect(builds()).toEqual(['/craft:run T-001', ...next]);
+    },
+  );
 
   it.each(['no item', 'T-001'])(
     'Given T-001 finished after craftory was killed, When start is asked for %s, Then T-001 is not built again and the elected item is next',

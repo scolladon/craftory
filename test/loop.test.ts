@@ -445,7 +445,7 @@ describe('the loop', () => {
     // Arrange
     const sut = start;
     const first = expect(sut(run)).rejects.toThrow(
-      'an item is building: toy-T-002-2, no status in ',
+      `an item is building: toy-T-002-2, no status in ${home}-runs/run-`,
     );
     await finish(1, 'OPEN');
     const second = expect(sut(run)).rejects.toThrow('T-002 is blocked');
