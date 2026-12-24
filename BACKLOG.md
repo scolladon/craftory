@@ -225,7 +225,7 @@
   - engine: craft
   - Delivers: craftory can be killed at any point. On start it reads its journal, adopts the live sessions and goes on. Killing craftory stops no session.
   - Evidence: tests against the stub: craftory is killed while a session works, then restarted: the session was not stopped, it is adopted, and its `FINISHED` is handled once.
-- [ ] **F-019** `retry`: continue the same run
+- [x] **F-019** `retry`: continue the same run — [design](docs/design/retry-continue-same-run.md)
   - covers: HND-7
   - size: M
   - deps: PB3, PB12, F-014, F-016
