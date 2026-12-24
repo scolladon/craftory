@@ -232,7 +232,7 @@
   - engine: craft
   - Delivers: `retry` on an item whose run the engine still has open: craftory removes the old `status`, makes sure the session is stopped, and resumes it by its full id with a fixed text, plus the owner's own words when the owner gave some. It never starts a second run of an item whose run is open.
   - Evidence: tests against the stub: a blocked item is retried and ends `FINISHED` under the same session id and the same run; a retry while the session is alive resumes nothing.
-- [ ] **F-020** Cleanup by a system session: a merged PR, a discarded run, a closed run
+- [x] **F-020** Cleanup by a system session: a merged PR, a discarded run, a closed run — [design](docs/design/cleanup-by-system-session.md)
   - covers: HND-7, HND-9
   - size: M
   - deps: PB12, F-013, F-019
