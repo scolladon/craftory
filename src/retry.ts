@@ -37,12 +37,12 @@ const runToRetry = (home: string, path: string, item: string): Run => {
   return run;
 };
 
-// Only the last discard of a project is carried out.
+// Only the last discard of a project is carried out. A halt holds it back.
 const refuseSecondDiscard = (home: string, { path, item }: Run): void => {
   const pending = pendingDiscard(home, path);
   if (pending !== undefined && pending.item !== item)
     throw new Error(
-      `the discard of ${pending.item} has not ended: craftory start goes on with it`,
+      `the discard of ${pending.item} has not ended: craftory start carries it out, craftory park ${pending.item} drops it`,
     );
 };
 

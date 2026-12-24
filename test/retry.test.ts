@@ -242,6 +242,20 @@ describe('a retry', () => {
     expect(console.log).toHaveBeenCalledWith(`${NAME} is resumed by a retry`);
   });
 
+  it('Given an old session that Claude Code no longer lists, When its item is retried, Then start says that the stop failed and resumes nothing', async () => {
+    // Arrange
+    const sut = start;
+    retry();
+    stubClaude(root, 'forgotten', FULL_ID);
+
+    // Act
+    const result = await toEnd(sut(run));
+
+    // Assert
+    expect(result).toContain('No session matching');
+    expect(resumeCalls()).toEqual([]);
+  });
+
   it('Given a retry with the words of the owner, When the session is resumed, Then they follow the fixed text in one argument', async () => {
     // Arrange
     const sut = start;

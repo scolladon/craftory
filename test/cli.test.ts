@@ -21,6 +21,7 @@ import { createStateDir } from '../src/state-dir.ts';
 import { calls, stubClaude } from './claude.ts';
 import { stubGh } from './gh.ts';
 import { createAuthor, git, publish, remoteIn } from './git.ts';
+import { OPENED_AT } from './session.ts';
 
 const ENTRY = join(import.meta.dirname, '..', 'craftory.ts');
 const ENTRY_TIMEOUT_MS = 4000;
@@ -673,9 +674,73 @@ describe('craftory', () => {
 
       // Act / Assert
       await expect(sut('retry', '--fresh', 'T-002')).rejects.toThrow(
-        'the discard of T-001 has not ended: craftory start goes on with it',
+        'the discard of T-001 has not ended: craftory start carries it out, craftory park T-001 drops it',
       );
       expect(kindsOf('discard')).toHaveLength(1);
+    });
+
+    it('Given a discard of T-001 held back by the halt of T-002, When T-001 is parked, Then T-002 can be retried afresh', async () => {
+      // Arrange
+      const sut = retried;
+      await blockFirstItem();
+      await sut('start', 'T-002');
+      closePullRequestOf('T-002');
+      appendEvent(journalFile(), {
+        kind: 'halted',
+        path: checkout,
+        item: 'T-002',
+        reason: 'PAUSED',
+      });
+      appendDiscard('T-001', 'reverse-text');
+
+      // Act
+      await sut('park', 'T-001');
+      await sut('retry', '--fresh', 'T-002');
+
+      // Assert
+      expect(names().slice(2)).toEqual(['toy-cleanup-T-002-3', 'toy-T-002-4']);
+    });
+
+    it('Given a discard of T-001 not carried out yet, When T-001 is retried afresh again, Then it is discarded and built again', async () => {
+      // Arrange
+      const sut = retried;
+      await blockFirstItem();
+      appendDiscard('T-001', 'reverse-text');
+
+      // Act
+      await sut('retry', '--fresh', 'T-001');
+
+      // Assert
+      expect(names()).toEqual([
+        'toy-T-001-1',
+        'toy-cleanup-T-001-2',
+        'toy-T-001-3',
+      ]);
+    });
+
+    it('Given a run opened in the second of its launch, When it is retried afresh later, Then the discard holds its run id', async () => {
+      // Arrange
+      const sut = retried;
+      await blockFirstItem();
+      const launchedAt = '2026-12-01T10:00:00';
+      const launch = journal().find(({ kind }) => kind === 'launch');
+      const lines = readFileSync(journalFile(), 'utf8');
+      writeFileSync(
+        journalFile(),
+        lines.replaceAll(launch?.at ?? '', `${launchedAt}.500Z`),
+      );
+      const transcript = join(stateDirOf('T-001'), 'transcript.jsonl');
+      const recorded = readFileSync(transcript, 'utf8');
+      writeFileSync(
+        transcript,
+        recorded.replaceAll(OPENED_AT, `${launchedAt}Z`),
+      );
+
+      // Act
+      await sut('retry', '--fresh', 'T-001');
+
+      // Assert
+      expect(kindsOf('discard')).toMatchObject([{ runId: 'reverse-text' }]);
     });
 
     const cutWithTranscript = async (transcript: string): Promise<void> => {

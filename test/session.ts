@@ -14,7 +14,7 @@ const TRANSCRIPT = join(
 
 // Later than any launch of a test, whose clock is not the one of a stub.
 const KEY_TIME = /(reverse-text@)\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z/g;
-const OPENED_AT = '9999-12-31T23:59:59Z';
+export const OPENED_AT = '9999-12-31T23:59:59Z';
 
 const settingsIn = (launch: readonly string[]): SessionSettings =>
   JSON.parse(launch[launch.indexOf('--settings') + 1] ?? '');

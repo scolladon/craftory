@@ -246,7 +246,6 @@ const stopAndExit = async (
   cause: 'retry' | 'discard',
 ): Promise<void> => {
   const { claude, home } = run;
-  if (isUnlisted(claude, old.fullId)) return;
   const pid = pidOf(claude, old.fullId);
   refuseReplaced(run);
   stopSession(claude, home, old, cause);
@@ -341,7 +340,8 @@ const leftoversIn = (run: Start): Leftovers | undefined =>
 const cleanUp = async (run: Ordered): Promise<void> => {
   const found = leftoversIn(run);
   // The owner may have the old session open in this worktree.
-  if (found?.cause === 'discard') await stopAndExit(run, found.run, 'discard');
+  if (found?.cause === 'discard' && !isUnlisted(run.claude, found.run.fullId))
+    await stopAndExit(run, found.run, 'discard');
   const leftovers = leftoversIn(run);
   if (leftovers === undefined) return;
   const { run: old, runId, cause } = leftovers;

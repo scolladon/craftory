@@ -313,41 +313,60 @@ describe('the cleanup after a merge by the owner', () => {
     expect(scene.earlyLaunches()).toEqual([]);
   });
 
-  it('Given a newer start that sees the merge while gh answers, When the older one has its answer, Then it writes no second outcome', async () => {
-    // Arrange
-    const sut = start;
-    scene = openScene('unmerged', 'OPEN');
-    const older = toEnd(sut(scene.run));
-    await nextPolls(1);
-    scene.decide('MERGED');
-    const at = new Date().toISOString();
-    const { path } = scene;
-    const lines = [
-      { kind: 'start', path, origin: 'cli', at },
-      { kind: 'done', path, item: 'T-001', at },
-    ];
-    const meanwhile = join(scene.root, 'meanwhile');
-    writeFileSync(
-      meanwhile,
-      lines.map((line) => `${JSON.stringify(line)}\n`).join(''),
-    );
-    const gh = readFileSync(scene.run.gh, 'utf8');
-    writeFileSync(
-      scene.run.gh,
-      gh.replace(
-        'exec',
-        () => `cat '${meanwhile}' >> '${join(scene.home, 'journal')}'\nexec`,
-      ),
-    );
+  it.each([
+    { newer: 'goes on', next: [] },
+    {
+      newer: 'waits for the next merge',
+      next: [
+        {
+          kind: 'awaiting-merge',
+          item: 'T-002',
+          url: 'https://example.test/toy/pull/2',
+        },
+      ],
+    },
+  ])(
+    'Given a newer start that sees the merge while gh answers and $newer, When the older one has its answer, Then it writes no second outcome',
+    async ({ next }) => {
+      // Arrange
+      const sut = start;
+      scene = openScene('unmerged', 'OPEN');
+      const older = toEnd(sut(scene.run));
+      await nextPolls(1);
+      scene.decide('MERGED');
+      const at = new Date().toISOString();
+      const { path } = scene;
+      const lines = [
+        { kind: 'start', origin: 'cli' },
+        { kind: 'done', item: 'T-001' },
+        ...next,
+      ];
+      const meanwhile = join(scene.root, 'meanwhile');
+      writeFileSync(
+        meanwhile,
+        lines
+          .map((line) => `${JSON.stringify({ ...line, path, at })}\n`)
+          .join(''),
+      );
+      const gh = readFileSync(scene.run.gh, 'utf8');
+      writeFileSync(
+        scene.run.gh,
+        gh.replace(
+          'exec',
+          () =>
+            `cat '${meanwhile}' >> '${join(scene.home, 'journal')}'; : > '${meanwhile}'\nexec`,
+        ),
+      );
 
-    // Act
-    const end = await older;
+      // Act
+      const end = await older;
 
-    // Assert
-    expect(end).toBe('a newer craftory start took over toy');
-    expect(scene.kinds().filter((kind) => kind === 'done')).toHaveLength(1);
-    expect(scene.cleanups()).toEqual([]);
-  });
+      // Assert
+      expect(end).toBe('a newer craftory start took over toy');
+      expect(scene.kinds().filter((kind) => kind === 'done')).toHaveLength(1);
+      expect(scene.cleanups()).toEqual([]);
+    },
+  );
 
   it('Given a run that craft merged, When it ends, Then no cleanup is launched', async () => {
     // Arrange

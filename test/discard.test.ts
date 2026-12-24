@@ -393,6 +393,33 @@ describe('the discard of a run', () => {
     expect(scene.launchesOf('T-001')).toHaveLength(2);
   });
 
+  it('Given a listing that prints nothing at first, When a run is discarded, Then its old session is stopped before the cleanup', async () => {
+    // Arrange
+    const sut = start;
+    await openDiscard('unmerged');
+    const looked = join(scene.root, 'looked');
+    const stub = readFileSync(scene.run.claude, 'utf8');
+    writeFileSync(
+      scene.run.claude,
+      stub.replace(
+        'exec',
+        () =>
+          `if [ "$1" = agents ] && [ ! -e '${looked}' ]; then : > '${looked}'; exit 0; fi\nexec`,
+      ),
+    );
+
+    // Act
+    await toEnd(sut(scene.run));
+
+    // Assert
+    expect(kindsFromDiscard().slice(0, 4)).toEqual([
+      'discard',
+      'start',
+      'stop',
+      'cleanup',
+    ]);
+  });
+
   it.each(['FINISHED', 'BLOCKED cleanup: a file is left'])(
     'Given an item parked during its cleanup, When the cleanup ends with %s, Then it stays parked and is not built',
     async (status) => {
