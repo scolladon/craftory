@@ -44,3 +44,9 @@ Principles distilled from the owner's rulings. The decisions phase cites an entr
 - **Rule:** Stop it always. A second stop of a stopped session succeeds and changes nothing, so no check comes before it. On a crashed session it was not measured.
 - **Evidence:** R-127, R-146
 - **Counter-cases:** none
+
+## D-8 — An item whose end was cut is not built again
+- **Trigger:** A design, a plan or a review proposes when a start that names an item builds it, after a kill.
+- **Rule:** The end of a run goes from its status to the merge of its pull request. If a part of it was left to do at the start, that start finishes it and does not build the item again.
+- **Evidence:** R-156, R-157
+- **Counter-cases:** none
