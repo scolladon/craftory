@@ -1,15 +1,16 @@
+import { isDiscarded } from './cleanup.ts';
+import { runIdOf } from './craft.ts';
 import { isOver, lastRunOf, type Run, unsettledHandOff } from './hand-off.ts';
 import { journalPath } from './home.ts';
 import { appendEvent, readJournalSoFar } from './journal.ts';
-import { printable } from './printable.ts';
 import type { Project } from './registry.ts';
-import { awaitedMerge } from './scope.ts';
+import { awaitedMerge, standingOf } from './scope.ts';
 import { resumeSession } from './session-host.ts';
-import { readStatus } from './state-dir.ts';
 
 export type RetryOrder = {
   readonly item: string;
   readonly message: string | undefined;
+  readonly mode: 'continue' | 'fresh';
 };
 
 const RETRY_MESSAGE =
@@ -27,22 +28,38 @@ const refuseBusy = (home: string, path: string): void => {
     throw new Error(`${merge.item} waits for the merge of ${merge.url}`);
 };
 
-const stateDirToRetry = (home: string, path: string, item: string): string => {
+const runToRetry = (home: string, path: string, item: string): Run => {
   const run = lastRunOf(home, path, item);
   if (run === undefined) throw new Error(`${item} has no run to continue`);
-  const { stateDir } = run;
-  if (!isOver(stateDir)) return stateDir;
-  const status = printable(readStatus(stateDir));
-  throw new Error(`the run of ${item} is over: ${status}`);
+  const events = readJournalSoFar(journalPath(home));
+  if (isOver(run.stateDir) && standingOf(events, path, item) === 'done')
+    throw new Error(`${item} is done`);
+  return run;
 };
 
-export const orderRetry = (
+const orderFresh = (
   home: string,
-  { path }: Project,
-  { item, message }: RetryOrder,
+  { path, item, stateDir, fullId }: Run,
+  message: string | undefined,
 ): void => {
-  refuseBusy(home, path);
-  const stateDir = stateDirToRetry(home, path, item);
+  if (message !== undefined)
+    throw new Error(`a new run of ${item} takes no message`);
+  const runId = runIdOf(home, fullId);
+  appendEvent(journalPath(home), {
+    kind: 'discard',
+    path,
+    item,
+    stateDir,
+    runId,
+    origin: 'cli',
+  });
+};
+
+const orderContinued = (
+  home: string,
+  { path, stateDir }: Run,
+  message: string | undefined,
+): void => {
   const words = message === undefined ? {} : { message };
   appendEvent(journalPath(home), {
     kind: 'retry',
@@ -51,6 +68,19 @@ export const orderRetry = (
     origin: 'cli',
     ...words,
   });
+};
+
+export const orderRetry = (
+  home: string,
+  { path }: Project,
+  { item, message, mode }: RetryOrder,
+): void => {
+  refuseBusy(home, path);
+  const run = runToRetry(home, path, item);
+  const isFresh =
+    mode === 'fresh' || isOver(run.stateDir) || isDiscarded(home, run);
+  const order = isFresh ? orderFresh : orderContinued;
+  order(home, run, message);
 };
 
 export const isRetryPending = ({ retry, since }: Run): boolean =>

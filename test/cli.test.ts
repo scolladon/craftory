@@ -14,6 +14,7 @@ import { craftory } from '../src/cli.ts';
 import { launchCraft } from '../src/craft.ts';
 import { runsPath } from '../src/home.ts';
 import { appendEvent, readJournal } from '../src/journal.ts';
+import { recordEvent } from '../src/recorder.ts';
 import { readProjects } from '../src/registry.ts';
 import { createStateDir } from '../src/state-dir.ts';
 import { calls, stubClaude } from './claude.ts';
@@ -500,20 +501,9 @@ describe('craftory', () => {
         message: 'T-001 has no run to continue',
       },
       {
-        state: 'a run that ended finished',
-        setUp: () => endWith(`FINISHED ${PULL_REQUEST}`),
-        message: `the run of T-001 is over: FINISHED ${PULL_REQUEST}`,
-      },
-      {
-        state: 'a run that ended not merged',
-        setUp: () => endWith(`BLOCKED integrate: not merged ${PULL_REQUEST}`),
-        message: `the run of T-001 is over: BLOCKED integrate: not merged ${PULL_REQUEST}`,
-      },
-      {
-        state: 'a run that ended not merged with a control character',
-        setUp: () => endWith('BLOCKED integrate: not merged feat/x\u001b[2J'),
-        message:
-          'the run of T-001 is over: BLOCKED integrate: not merged feat/x [2J',
+        state: 'an item that is done',
+        setUp: () => invoke('start', 'T-001'),
+        message: 'T-001 is done',
       },
     ])(
       'Given $state, When T-001 is retried, Then it throws, journals nothing and calls no claude',
@@ -526,6 +516,144 @@ describe('craftory', () => {
 
         // Act / Assert
         await expect(sut('retry', 'T-001')).rejects.toThrow(new Error(message));
+        expect(journaled).not.toHaveLength(0);
+        expect(journal()).toEqual(journaled);
+        expect(calls(root)).toEqual(called);
+      },
+    );
+
+    const names = () => launches().map(({ args }) => args[2]);
+    const kindsOf = (kind: string) =>
+      journal().filter((event) => event.kind === kind);
+
+    it.each([
+      {
+        order: 'a blocked item is retried afresh',
+        setUp: blockFirstItem,
+        args: ['retry', '--fresh', 'T-001'],
+      },
+      {
+        order: 'an item whose run ended finished is retried',
+        setUp: () => endWith(`FINISHED ${PULL_REQUEST}`),
+        args: ['retry', 'T-001'],
+      },
+      {
+        order: 'an item whose run ended not merged is retried',
+        setUp: () => endWith(`BLOCKED integrate: not merged ${PULL_REQUEST}`),
+        args: ['retry', 'T-001'],
+      },
+    ])(
+      'When $order, Then the discard of its run is journaled, one cleanup is launched, and the item is built again to its end',
+      async ({ setUp, args }) => {
+        // Arrange
+        const sut = retried;
+        await setUp();
+        const discarded = stateDirOf('T-001');
+
+        // Act
+        await sut(...args);
+
+        // Assert
+        expect(kindsOf('discard')).toEqual([
+          {
+            kind: 'discard',
+            path: checkout,
+            item: 'T-001',
+            stateDir: discarded,
+            runId: 'reverse-text',
+            origin: 'cli',
+            at: expect.any(String),
+          },
+        ]);
+        expect(names()).toEqual([
+          'toy-T-001-1',
+          'toy-cleanup-T-001-2',
+          'toy-T-001-3',
+        ]);
+        expect(resumes()).toHaveLength(0);
+        expect(stateDirOf('T-001')).not.toBe(discarded);
+        expect(journal()).toContainEqual(
+          expect.objectContaining({ kind: 'done', item: 'T-001' }),
+        );
+      },
+    );
+
+    it('Given a discard that failed, When the item is retried, Then it is discarded again and not resumed', async () => {
+      // Arrange
+      const sut = retried;
+      await blockFirstItem();
+      await invokeOn('dirty')('retry', '--fresh', 'T-001');
+
+      // Act
+      await sut('retry', 'T-001');
+
+      // Assert
+      expect(kindsOf('discard')).toHaveLength(2);
+      expect(resumes()).toHaveLength(0);
+      expect(names()).toEqual([
+        'toy-T-001-1',
+        'toy-cleanup-T-001-2',
+        'toy-cleanup-T-001-3',
+        'toy-T-001-4',
+      ]);
+    });
+
+    const cutWithTranscript = async (transcript: string): Promise<void> => {
+      launchItem('T-001', 'working');
+      await retried('pause', '--now');
+      recordEvent(
+        home,
+        JSON.stringify({
+          session_id: FIRST_ID,
+          transcript_path: transcript,
+          hook_event_name: 'Stop',
+        }),
+      );
+    };
+    const NO_RUN_ID = `no run id in the transcript of the session ${FIRST_ID}`;
+
+    it.each([
+      {
+        refused: 'a done item',
+        setUp: () => invoke('start', 'T-001'),
+        words: [],
+        message: 'T-001 is done',
+      },
+      {
+        refused: 'a message on a blocked item',
+        setUp: blockFirstItem,
+        words: ['go on'],
+        message: 'a new run of T-001 takes no message',
+      },
+      {
+        refused: 'a run with no run key',
+        setUp: async () => {
+          const transcript = join(root, 'transcript');
+          writeFileSync(transcript, '');
+          await cutWithTranscript(transcript);
+        },
+        words: [],
+        message: NO_RUN_ID,
+      },
+      {
+        refused: 'a run whose transcript is gone',
+        setUp: () => cutWithTranscript(join(root, 'gone')),
+        words: [],
+        message: NO_RUN_ID,
+      },
+    ])(
+      'Given $refused, When T-001 is retried afresh, Then it throws, journals nothing and calls no claude',
+      async ({ setUp, words, message }) => {
+        // Arrange
+        const sut = retried;
+        await setUp();
+        const journaled = journal();
+        const called = calls(root);
+
+        // Act / Assert
+        await expect(
+          sut('retry', '--fresh', 'T-001', ...words),
+        ).rejects.toThrow(new Error(message));
         expect(journaled).not.toHaveLength(0);
         expect(journal()).toEqual(journaled);
         expect(calls(root)).toEqual(called);
@@ -582,6 +710,7 @@ describe('craftory', () => {
     [['skip']],
     [['skip', 'T-001', 'T-002']],
     [['retry']],
+    [['retry', '--fresh']],
     [['retry', 'T-001', 'the', 'key']],
     [['backlog']],
     [['backlog', 'show']],
@@ -594,7 +723,7 @@ describe('craftory', () => {
 
       // Act / Assert
       await expect(sut(...args)).rejects.toThrow(
-        /^usage: craftory init [^\n]+\n {21}\[--engine <engine>\] \[--config <name>\] \[--channel <channel>\]\n {21}\[--policy <action>=<verdict>\]\.\.\.\n {7}craftory start \[<item>\]\n {7}craftory accept <item>\n {7}craftory park <item>\n {7}craftory skip <item>\n {7}craftory retry <item> \[<message>\]\n {7}craftory pause \[--now\]\n {7}craftory backlog lint$/,
+        /^usage: craftory init [^\n]+\n {21}\[--engine <engine>\] \[--config <name>\] \[--channel <channel>\]\n {21}\[--policy <action>=<verdict>\]\.\.\.\n {7}craftory start \[<item>\]\n {7}craftory accept <item>\n {7}craftory park <item>\n {7}craftory skip <item>\n {7}craftory retry \[--fresh\] <item> \[<message>\]\n {7}craftory pause \[--now\]\n {7}craftory backlog lint$/,
       );
     },
   );

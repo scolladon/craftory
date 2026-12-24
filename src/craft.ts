@@ -96,6 +96,13 @@ const runIdIn = (transcript: string): string | undefined => {
 export const findRunId = (home: string, fullId: string): string | undefined =>
   runIdIn(transcriptOf(home, fullId));
 
+export const runIdOf = (home: string, fullId: string): string => {
+  const runId = findRunId(home, fullId);
+  if (runId === undefined)
+    throw new Error(`no run id in the transcript of the session ${fullId}`);
+  return runId;
+};
+
 export const recordRunId = (home: string, fullId: string): void => {
   const runId = findRunId(home, fullId);
   if (runId === undefined) return;
