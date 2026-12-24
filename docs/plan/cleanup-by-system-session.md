@@ -82,8 +82,21 @@ Smaller ones:
 - The two tests of test/loop.test.ts on `not merged`: one gets a cleanup between its items. The other one loses its
   `not merged` row, which the first test of Part 2 replaces.
 
-Kept as the design says, and wider than it looks: when the transcript of a run merged by the owner is gone, `start`
-throws, and so does each later `start` of that project, with an item or not. No order gets out of it. Do not change it here.
+A third fault of the design: when the transcript of a run merged by the owner is gone, each later `start` of that project
+threw, and no order got out of it. **Amendment A** fixes it, and wins over the diffs below:
+
+- src/craft.ts, Part 2: `runIdIn` gives `undefined` when the transcript file is not there. `recordRunId` then stays silent,
+  as for a transcript with no run key. Part 2 exports `findRunId(home, fullId): string | undefined`, used by
+  `recordRunId` too, in place of `runIdOf`. Part 4 adds `runIdOf`, which throws `no run id in the transcript of the
+  session <id>` when `findRunId` gives nothing.
+- src/cleanup.ts, Part 2: the `runId` of `Leftovers` is `string | undefined`, read with `findRunId`. `launchCleanup` takes a
+  run id that is known.
+- src/start.ts, Part 2: `cleanUp` launches nothing when the run id is unknown. It prints
+  `what toy-T-001-1 left is not removed: no run id in its transcript`, and the loop goes on. Each later `start` prints it
+  again, until another item is launched.
+- Red test, Part 2: `Given a run merged by the owner whose transcript is gone, When start goes on, Then it says what is not
+  removed, launches no cleanup and builds the next item`. Without the amendment it ends with `ENOENT`.
+- Red test, Part 2, in the same file: a transcript with no run key gives the same line.
 
 ## Rules, for each part
 

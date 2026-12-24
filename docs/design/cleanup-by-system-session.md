@@ -188,7 +188,10 @@ const cleanUp = async (run: Ordered): Promise<void> => {
 - `stopAndExit` is taken out of `carryOutRetry`. It holds `pidOf`, `refuseReplaced`, `stopSession` and `exited`. The owner may
   have attached the old session: the worktree must not go away under it.
 - `endOf` asks `endedCleanup` for the outcome of a cleanup. `journalEnd` writes no outcome line when there is none.
-- `refuseOpen` lets an item through when `isCleaned` is true for its last run.
+- `refuseOpen` lets an item through when `isCleaned` is true for its last run. It refuses a run that is discarded and not
+  cleaned, over or not: an item accepted again would else be built on what is left.
+- `openRun` does not see a cleanup cut by `pause --now` (`isCutCleanup`: a `stop` line with the cause `pause`, no status).
+  Else a waiting `start` resumed it after 90 s, while its process still lived.
 
 ### `src/retry.ts` and `src/cli.ts`
 
@@ -240,8 +243,9 @@ const cleanUp = async (run: Ordered): Promise<void> => {
 | The worktree has uncommitted changes | git refuses, `BLOCKED cleanup`. The owner commits or removes them, then retries |
 | `start T-001` when its pull request was closed | Built on top of what is left, as today. `retry` is the way with a cleanup |
 | The last run of an existing journal was merged by the owner | The first `start` launches one cleanup for it |
+| The transcript of a merged run is gone, or holds no run key | No cleanup. A line says what is not removed, and the loop goes on |
 
-Limits, not seen: a transcript deleted before a late merge makes `start` throw. A kill between `done` and `cleanup`, followed
+Limits, not seen: a kill between `done` and `cleanup`, followed
 by a `retry` of another item, leaves the worktree there. Commits that are on the remote branch alone go with it, but the
 pull request keeps those it has.
 
