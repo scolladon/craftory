@@ -6,6 +6,8 @@ export type Origin = 'cli';
 
 export type StopCause = 'status' | 'pause' | 'copy' | 'retry';
 
+export type ResumeCause = 'crash' | 'retry';
+
 export type Transition =
   | {
       readonly kind: 'launch';
@@ -45,6 +47,8 @@ export type Transition =
       readonly kind: 'resume';
       readonly path: string;
       readonly fullId: string;
+      // The lines written before a run could be retried have none: they follow a crash.
+      readonly cause?: ResumeCause;
     }
   | {
       readonly kind: 'retry';
