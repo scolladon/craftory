@@ -1,6 +1,6 @@
 # Plan — restart-adopt-live-sessions
 
-> Source: design doc `docs/design/restart-adopt-live-sessions.md` · Rulings `R-149 to R-155`
+> Source: design doc `docs/design/restart-adopt-live-sessions.md` · Rulings `R-149 to R-156`
 > The plan is the implementation script AND the knowledge handoff. Part agents start
 > with zero context: whatever a part block omits is paid later as agent rediscovery.
 > `plan-lint.sh` enforces the schema below — the plan phase cannot close without it.
@@ -23,12 +23,15 @@ Everything was built in this order in a throwaway copy. Each RED reason and each
 | After | `npm test` | Tests |
 |---|---|---|
 | today | passes | 463 |
-| Part 1 | passes | 465 |
-| Part 2 | passes | 476 |
+| Part 1 | passes | 466 |
+| Part 2 | passes | 477 |
 
 What differs from the design and its prototype:
 
-- The final src/start.ts is the one of the prototype. No function is over 20 lines, no nesting is over 2.
+- The final src/start.ts is the one of the prototype, except that `start` reads the unsettled run in place of the open
+  one, and `adopt` asks `silentRun` (R-156). That last change was not replayed in the throwaway copy: if a count or a
+  hunk differs, the rule in "What must hold" decides.
+- No function is over 20 lines, no nesting is over 2.
 - The stub gets one new mode, not two. `dead` is not needed: the present mode `exited`, given the full id of the
   first session, lists it with no pid and answers a resume with the same id.
 - Rows of the edge table with no test in the prototype, tested here: `pause --now` during an adopted wait,
@@ -85,7 +88,7 @@ Helpers in test/, read-only unless a part names them:
 ### Context
 
 - `src/start.ts`: `carryOut(run: Start): Promise<void>` goes, inlined in `start(run: Start): Promise<void>`,
-  which now needs the run that was open. `start` keeps its signature.
+  which now needs the run that was not settled. `start` keeps its signature.
 - `test/claude-stub.ts`: a new mode `working`.
 - `test/restart.test.ts`: new. Part 2 extends it.
 
@@ -96,13 +99,13 @@ Used as they are, in src/hand-off.ts: `findLaunched(claude, home, path): Promise
 
 What must hold:
 
-- `open` is read after `findLaunched`, which can write the missing `session` line, and before `endRun`, which
-  closes the run.
-- With no item asked and no open run, `open?.item === item` compares undefined with undefined. `named` is then
+- `last` is read after `findLaunched`, which can write the missing `session` line, and before `endRun`, which
+  settles the run.
+- With no item asked and no such run, `last?.item === item` compares undefined with undefined. `named` is then
   undefined, and `buildNext` runs, as before.
-- A run closed by `pause --now` is not open: `start T-001` after it builds T-001 again, as before.
-- A run closed by a `status` line but not settled (a kill while its session exits) is not open either, so
-  `start T-001` builds T-001 again, as before. The design keeps to the open run: do not widen it here.
+- A run closed by `pause --now` is settled by it: `start T-001` after it builds T-001 again, as before.
+- A run closed by a `status` line but not settled (a kill while its session exits) counts too: `start T-001`
+  finishes its end and does not build T-001 again.
 - An open run with no status still throws `an item is building` in this part. Part 2 changes that.
 
 ### TDD steps
@@ -112,7 +115,8 @@ Red run: `npx vitest run test/restart.test.ts`.
 | Entry | Test | Why |
 |---|---|---|
 | RED | `Given T-001 finished after craftory was killed, When start is asked for T-001, …` | `start` ends the missed run, then builds the item it was asked for: the commands hold `/craft:run T-001` twice |
-| GUARD | the same, asked for `no item` | the hand-off already goes on with the elected item |
+| RED | `Given craftory killed after T-001 was journaled as done, …` | the same: T-001 is built a second time |
+| GUARD | the first one, asked for `no item` | the hand-off already goes on with the elected item |
 
 The mode of the stub:
 
@@ -249,6 +253,33 @@ describe('a restart', () => {
     rmSync(root, { recursive: true, force: true });
   });
 
+  it('Given craftory killed after T-001 was journaled as done, When start is asked for T-001, Then its end is finished and T-001 is not built again', async () => {
+    // Arrange
+    const sut = start;
+    const { path } = run.project;
+    await killedAtWork();
+    endWork(FINISHED);
+    append({
+      kind: 'status',
+      path,
+      status: { kind: 'finished', url: PULL_REQUEST },
+    });
+    append({ kind: 'done', path, item: 'T-001' });
+
+    // Act
+    const closed = follow(sut({ ...run, item: 'T-001' }));
+    await pass(LOOK_MS);
+
+    // Assert
+    expect(closed.end).toBe('ended');
+    expect(spent().slice(0, 3)).toEqual([
+      '/craft:run T-001',
+      'stop aaaaaaa1',
+      '/craft:run T-003',
+    ]);
+    expect(count('done')).toBe(3);
+  });
+
   it.each(['no item', 'T-001'])(
     'Given T-001 finished after craftory was killed, When start is asked for %s, Then T-001 is not built again and the elected item is next',
     async (asked) => {
@@ -311,13 +342,13 @@ index 1962a20..97ca8c9 100644
 +  const { path } = project;
 +  appendEvent(journalPath(home), { kind: 'start', path, origin: 'cli' });
 +  await findLaunched(claude, home, path);
-+  const open = openRun(home, path);
-+  await endRun(run, unsettledRun(home, path));
++  const last = unsettledRun(home, path);
++  await endRun(run, last);
    await mergeDecided(run);
 -  const item = namedItem(run);
 -  if (item !== undefined) return buildFrom(run, item);
-+  // The run that was open is the one asked for: it is not built a second time.
-+  const named = open?.item === item ? undefined : namedItem(run);
++  // The run that ended above is the one asked for: it is not built a second time.
++  const named = last?.item === item ? undefined : namedItem(run);
 +  if (named !== undefined) return buildFrom(run, named);
    return buildNext(run);
  };
@@ -329,7 +360,7 @@ REFACTOR: none.
 
 `npx vitest run test/restart.test.ts test/start.test.ts test/hand-off.test.ts test/loop.test.ts && npm run typecheck && npm run lint`
 
-Then the phase gate, `npm test`: 27 files, 465 tests.
+Then the phase gate, `npm test`: 27 files, 466 tests.
 
 ### Commit
 
@@ -368,7 +399,7 @@ What must hold:
 - `resumeRun` calls `silentRun` after the listing, so a start that came during the listing stops the resume.
 - `startsOf` filters on the path: a start of another project ends nothing. Guard: the first test of
   test/parallel.test.ts, where two projects start one after the other and both end well.
-- `adopt` prints nothing when the status is there already. Guard: the test of Part 1, which gets one more line.
+- `adopt` prints nothing when the status is there already, or when the run is closed. Guard: the test of Part 1, which gets one more line.
 - An adopted run that ends blocked, halted or cut is told, and `start` does not throw. This needs no code: only
   `buildFrom` throws, for the item it built.
 - The count of dead looks lives in memory and the resumes in the journal, so a restart gives the 90 s again and
@@ -654,7 +685,7 @@ index 97ca8c9..c45a7b5 100644
  };
  
 +const adopt = async (run: Start, { name, stateDir }: Run): Promise<void> => {
-+  if (holdsStatus(stateDir)) return;
++  if (silentRun(run, stateDir) === undefined) return;
 +  console.log(`${name} is already building: start waits for its status`);
 +  await handedOff(run, stateDir);
 +};
@@ -665,11 +696,12 @@ index 97ca8c9..c45a7b5 100644
 @@ -295,6 +301,7 @@ export const start = async (run: Start): Promise<void> => {
    appendEvent(journalPath(home), { kind: 'start', path, origin: 'cli' });
    await findLaunched(claude, home, path);
-   const open = openRun(home, path);
-+  if (open !== undefined) await adopt(run, open);
-   await endRun(run, unsettledRun(home, path));
+   const last = unsettledRun(home, path);
+-  await endRun(run, last);
++  if (last !== undefined) await adopt(run, last);
++  await endRun(run, unsettledRun(home, path));
    await mergeDecided(run);
-   // The run that was open is the one asked for: it is not built a second time.
+   // The run that ended above is the one asked for: it is not built a second time.
 ```
 
 Green run: test/restart.test.ts and test/hand-off.test.ts pass. In test/start.test.ts, four cases time out after
@@ -1093,7 +1125,7 @@ index c45a7b5..197bfaf 100644
  
 -const adopt = async (run: Start, { name, stateDir }: Run): Promise<void> => {
 +const adopt = async (run: Ordered, { name, stateDir }: Run): Promise<void> => {
-   if (holdsStatus(stateDir)) return;
+   if (silentRun(run, stateDir) === undefined) return;
    console.log(`${name} is already building: start waits for its status`);
    await handedOff(run, stateDir);
 @@ -252,14 +267,16 @@ const namedItem = (run: Start): string | undefined =>
@@ -1145,8 +1177,8 @@ index c45a7b5..197bfaf 100644
    appendEvent(journalPath(home), { kind: 'start', path, origin: 'cli' });
 +  const run = { ...asked, order: startsOf(asked) };
    await findLaunched(claude, home, path);
-   const open = openRun(home, path);
-   if (open !== undefined) await adopt(run, open);
+   const last = unsettledRun(home, path);
+   if (last !== undefined) await adopt(run, last);
 ```
 
 REFACTOR: none.
@@ -1157,7 +1189,7 @@ Checked: without `refuseReplaced` in `refuseBuilding`, the test of test/loop.tes
 
 `npx vitest run test/restart.test.ts test/start.test.ts test/hand-off.test.ts test/loop.test.ts test/parallel.test.ts && npm run typecheck && npm run lint`
 
-Then the phase gate, `npm test`: 27 files, 476 tests.
+Then the phase gate, `npm test`: 27 files, 477 tests.
 
 ### Commit
 
