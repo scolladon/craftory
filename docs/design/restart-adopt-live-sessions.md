@@ -77,7 +77,7 @@ const refuseReplaced = (run: Ordered): void => {
 };
 
 const adopt = async (run: Ordered, { name, stateDir }: Run): Promise<void> => {
-  if (holdsStatus(stateDir)) return;
+  if (silentRun(run, stateDir) === undefined) return;
   console.log(`${name} is already building: start waits for its status`);
   await handedOff(run, stateDir);
 };
@@ -88,12 +88,12 @@ export const start = async (asked: Start): Promise<void> => {
   appendEvent(journalPath(home), { kind: 'start', path, origin: 'cli' });
   const run = { ...asked, order: startsOf(asked) };
   await findLaunched(claude, home, path);
-  const open = openRun(home, path);
-  if (open !== undefined) await adopt(run, open);
+  const last = unsettledRun(home, path);
+  if (last !== undefined) await adopt(run, last);
   await endRun(run, unsettledRun(home, path));
   await mergeDecided(run);
-  // The run that was open is the one asked for: it is not built a second time.
-  const named = open?.item === item ? undefined : namedItem(run);
+  // The run that ended above is the one asked for: it is not built a second time.
+  const named = last?.item === item ? undefined : namedItem(run);
   if (named !== undefined) return buildFrom(run, named);
   return buildNext(run);
 };
@@ -101,7 +101,7 @@ export const start = async (asked: Start): Promise<void> => {
 
 | Now | Then |
 |---|---|
-| `carryOut` | inlined in `start`, which needs the open run |
+| `carryOut` | inlined in `start`, which needs the run that was not settled |
 | `silentRun(run, stateDir)` | calls `refuseReplaced` first. It runs at each poll, and again before a resume |
 | `refuseBuilding` | calls `refuseReplaced` first |
 | `silentRunAtNextLook`, `resumeRun`, `handedOff`, `build`, `buildFrom`, `buildNext` | take `Ordered` |
@@ -132,6 +132,7 @@ On 2026-12-24, two real processes of `start` against stub commands: a listing ta
 |---|---|
 | A launch with no `session` line, its session at work | Found by name, then adopted by the same start |
 | The run ended while craftory was dead | As today (F-017). New: `start T-001` no longer builds T-001 again after it |
+| Killed after the `status` line, before `settled`, then `start T-001` | The end is finished, and T-001 is not built again (R-156). The same after a `pause --now` that was killed halfway: a second `start T-001` builds it |
 | The session is dead with no status | The 90 s start again. Earlier resumes count, from the journal (C4) |
 | Two resumes used | The line with the two ways out is printed again. No resume |
 | `pause --now` while an adopted run waits | The run is closed, `start` tells the pause and ends |
