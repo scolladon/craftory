@@ -5,13 +5,15 @@ import { journalPath } from './home.ts';
 import { appendEvent, readJournalSoFar } from './journal.ts';
 import type { Project } from './registry.ts';
 import { awaitedMerge, standingOf } from './scope.ts';
-import { resumeSession } from './session-host.ts';
+import { isUnlisted, resumeSession } from './session-host.ts';
 
 export type RetryOrder = {
   readonly item: string;
   readonly message: string | undefined;
   readonly mode: 'continue' | 'fresh';
 };
+
+type Host = { readonly claude: string; readonly home: string };
 
 const RETRY_MESSAGE =
   'The owner has removed what blocked this run. Continue the same run to its end.';
@@ -47,7 +49,7 @@ const refuseSecondDiscard = (home: string, { path, item }: Run): void => {
 };
 
 const orderFresh = (
-  home: string,
+  { home }: Host,
   run: Run,
   message: string | undefined,
 ): void => {
@@ -68,10 +70,16 @@ const orderFresh = (
 };
 
 const orderContinued = (
-  home: string,
-  { path, stateDir }: Run,
+  { claude, home }: Host,
+  { path, item, stateDir, fullId }: Run,
   message: string | undefined,
 ): void => {
+  if (isUnlisted(claude, fullId))
+    throw new Error(
+      `the session of ${item} is no longer listed: craftory retry --fresh ${item} discards its run`,
+    );
+  // Another start may have gone on while `claude` answered.
+  refuseBusy(home, path);
   const words = message === undefined ? {} : { message };
   appendEvent(journalPath(home), {
     kind: 'retry',
@@ -83,10 +91,11 @@ const orderContinued = (
 };
 
 export const orderRetry = (
-  home: string,
+  host: Host,
   { path }: Project,
   { item, message, mode }: RetryOrder,
 ): void => {
+  const { home } = host;
   refuseBusy(home, path);
   const run = runToRetry(home, path, item);
   const isFresh =
@@ -94,7 +103,7 @@ export const orderRetry = (
     isOver(run.stateDir) ||
     discardOf(home, run) !== undefined;
   const order = isFresh ? orderFresh : orderContinued;
-  order(home, run, message);
+  order(host, run, message);
 };
 
 export const isRetryPending = ({ retry, since }: Run): boolean =>

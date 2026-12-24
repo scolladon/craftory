@@ -123,7 +123,7 @@ const runRetry = (
   if (!item || others.length > 0) throw new Error(USAGE);
   const home = homeOf(invocation);
   const project = projectAt(home, invocation.directory);
-  orderRetry(home, project, {
+  orderRetry({ claude: invocation.claude, home }, project, {
     item,
     message,
     mode: values.fresh ? 'fresh' : 'continue',

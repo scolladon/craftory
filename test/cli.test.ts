@@ -596,6 +596,60 @@ describe('craftory', () => {
       },
     );
 
+    it('Given a blocked item whose session is no longer listed, When it is retried, Then only a fresh retry is accepted', async () => {
+      // Arrange
+      const sut = invokeOn('forgotten');
+      await blockFirstItem();
+
+      // Act
+      const refused = sut('retry', 'T-001');
+
+      // Assert
+      await expect(refused).rejects.toThrow(
+        'the session of T-001 is no longer listed: craftory retry --fresh T-001 discards its run',
+      );
+      expect(kindsOf('retry')).toEqual([]);
+      await sut('retry', '--fresh', 'T-001');
+      expect(names().at(-1)).toBe('toy-T-001-3');
+    });
+
+    it('Given a merge that another start waits for while the sessions are listed, When a blocked item is retried, Then it is refused', async () => {
+      // Arrange
+      const sut = craftory;
+      await blockFirstItem();
+      const claude = stubClaude(root, 'blocked', FULL_ID);
+      const line = JSON.stringify({
+        kind: 'awaiting-merge',
+        path: checkout,
+        item: 'T-002',
+        url: PULL_REQUEST,
+        at: new Date().toISOString(),
+      });
+      const stub = readFileSync(claude, 'utf8');
+      writeFileSync(
+        claude,
+        stub.replace(
+          'exec',
+          () => `echo '${line}' >> '${journalFile()}'\nexec`,
+        ),
+      );
+
+      // Act
+      const refused = sut({
+        args: ['retry', 'T-001'],
+        claude,
+        directory: checkout,
+        gh: stubGh(root, MERGED),
+        userHome: root,
+      });
+
+      // Assert
+      await expect(refused).rejects.toThrow(
+        `T-002 waits for the merge of ${PULL_REQUEST}`,
+      );
+      expect(kindsOf('retry')).toEqual([]);
+    });
+
     it('Given a discard that failed, When the item is retried, Then it is discarded again and not resumed', async () => {
       // Arrange
       const sut = retried;
