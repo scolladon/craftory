@@ -7,7 +7,7 @@ Principles distilled from the owner's rulings. The decisions phase cites an entr
 - **Trigger:** A design, a plan or a review proposes handling, an abstraction or a setting for a case that has not been observed.
 - **Rule:** Build the smallest code that makes the item's evidence pass. Leave the case out and fix it when it happens.
 - **Evidence:** R-001, R-048
-- **Counter-cases:** R-013 — a field of a format persisted on disk that the evidence already names is added now, because lines written without it cannot be fixed later; R-041 — a path put in a shell command is quoted now, because an unquoted one can fail silently and write outside the home; R-065 — the state directory is written on the launch event now, because a run whose launch line lacks it can never have its missed status read; R-120 — the state of the project, with what start waits for, is printed now, because without it a wait looks like a build and nobody merges the PR
+- **Counter-cases:** R-013 — a field of a format persisted on disk that the evidence already names is added now, because lines written without it cannot be fixed later; R-041 — a path put in a shell command is quoted now, because an unquoted one can fail silently and write outside the home; R-149 — the state directory is written on the launch event, because a run whose launch line lacks it can never be adopted, nor have its missed status read; R-120 — the state of the project, with what start waits for, is printed now, because without it a wait looks like a build and nobody merges the PR
 
 ## D-2 — A command returns nothing; a query answers
 - **Trigger:** A design, a plan or a review proposes a function that changes state and also returns a value it derives.
