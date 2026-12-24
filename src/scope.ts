@@ -3,6 +3,7 @@ import type { JournalEvent } from './journal.ts';
 
 const STANDINGS = {
   accept: 'accepted',
+  discard: 'accepted',
   park: 'parked',
   done: 'done',
   'awaiting-merge': 'awaiting-merge',

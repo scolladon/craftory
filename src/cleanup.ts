@@ -1,9 +1,11 @@
+import { basename } from 'node:path';
 import { findRunId } from './craft.ts';
-import { lastItemRun, linesOf, type Run } from './hand-off.ts';
+import { lastItemRun, lastRunOf, linesOf, type Run } from './hand-off.ts';
 import { journalPath } from './home.ts';
-import { appendEvent } from './journal.ts';
+import { appendEvent, type JournalEvent, type Transition } from './journal.ts';
 import { printable } from './printable.ts';
 import type { Project } from './registry.ts';
+import { standingEvent } from './scope.ts';
 import { launchSession, nextName } from './session-host.ts';
 import { sessionSettings } from './session-settings.ts';
 import { readStatus } from './state-dir.ts';
@@ -12,9 +14,12 @@ import { parseStatus, type Status } from './status.ts';
 export type Leftovers = {
   readonly run: Run;
   readonly runId: string | undefined;
+  readonly cause: 'merge' | 'discard';
 };
 // The leftovers that a session can be told of.
 type NamedLeftovers = Leftovers & { readonly runId: string };
+
+type Discard = Extract<JournalEvent, { readonly kind: 'discard' }>;
 
 type CleanupLaunch = {
   readonly claude: string;
@@ -37,9 +42,17 @@ const mergeSteps = (runId: string): readonly string[] => [
   '2. Delete the local branch.',
 ];
 
-const promptFor = ({ runId }: NamedLeftovers): string =>
+const discardSteps = (runId: string, { stateDir }: Run): readonly string[] => [
+  `The owner discards the craft run ${runId}. Remove what it left, so that a new run can take the same names.`,
+  '1. Remove the worktree with git worktree remove.',
+  `2. Keep its commits: rename the local branch to discarded/${runId}-${basename(stateDir)}.`,
+  '3. Close the pull request of the branch if one is open, then delete the remote branch if there is one.',
+  `4. Last, remove the ledger: the files craft-runs/${runId}.* in the directory that git rev-parse --git-common-dir prints.`,
+];
+
+const promptFor = ({ run, runId, cause }: NamedLeftovers): string =>
   [
-    ...mergeSteps(runId),
+    ...(cause === 'merge' ? mergeSteps(runId) : discardSteps(runId, run)),
     '',
     `The branch is <type>/${runId}: git worktree list shows it with its worktree. Touch nothing of another run. What is already gone is fine.`,
     'Never force the removal of a worktree. When a command refuses, stop there and end blocked. Ask no question: nobody answers.',
@@ -49,19 +62,40 @@ const promptFor = ({ runId }: NamedLeftovers): string =>
   ].join(LINE_END);
 
 // The status of the last cleanup of a run. A cleanup that was cut, or never started, has none.
+// A new discard asks for a new cleanup.
 const cleanupStatus = (
   home: string,
   { path, stateDir }: Run,
 ): Status | undefined => {
   const events = linesOf(home, path);
   const last = events.findLastIndex(
-    (event) => event.kind === 'cleanup' && event.cleans === stateDir,
+    (event) =>
+      (event.kind === 'cleanup' && event.cleans === stateDir) ||
+      (event.kind === 'discard' && event.stateDir === stateDir),
   );
-  if (last === -1) return undefined;
+  if (events[last]?.kind !== 'cleanup') return undefined;
   const end = events
     .slice(last)
     .find(({ kind }) => kind === 'status' || kind === 'settled');
   return end?.kind === 'status' ? end.status : undefined;
+};
+
+export const isCleaned = (home: string, run: Run): boolean =>
+  cleanupStatus(home, run)?.kind === 'cleaned';
+
+export const isDiscarded = (home: string, { path, stateDir }: Run): boolean =>
+  linesOf(home, path).some(
+    (event) => event.kind === 'discard' && event.stateDir === stateDir,
+  );
+
+// A later launch or retry, or a later order on the item, ends the order.
+const pendingDiscard = (home: string, path: string): Discard | undefined => {
+  const events = linesOf(home, path);
+  const last = events.findLast(({ kind }) =>
+    ['discard', 'launch', 'retry'].includes(kind),
+  );
+  if (last?.kind !== 'discard') return undefined;
+  return standingEvent(events, path, last.item) === last ? last : undefined;
 };
 
 // craft removes what a run left when it merges by itself: the status is then `FINISHED`.
@@ -78,10 +112,36 @@ export const leftoversOf = (
   home: string,
   path: string,
 ): Leftovers | undefined => {
-  const run = mergedByOwner(home, path);
+  const discard = pendingDiscard(home, path);
+  const run =
+    discard === undefined
+      ? mergedByOwner(home, path)
+      : lastRunOf(home, path, discard.item);
   if (run === undefined || cleanupStatus(home, run) !== undefined)
     return undefined;
-  return { run, runId: findRunId(home, run.fullId) };
+  if (discard !== undefined)
+    return { run, runId: discard.runId, cause: 'discard' };
+  return { run, runId: findRunId(home, run.fullId), cause: 'merge' };
+};
+
+export const itemToRebuild = (
+  home: string,
+  path: string,
+): string | undefined => {
+  const item = pendingDiscard(home, path)?.item;
+  const run = item === undefined ? undefined : lastRunOf(home, path, item);
+  return run && isCleaned(home, run) ? item : undefined;
+};
+
+// After a merge the item is done: a cleanup that failed changes nothing for it.
+export const cleanupOutcome = (
+  home: string,
+  { path, item, stateDir }: Run,
+): Transition | undefined => {
+  const content = readStatus(stateDir);
+  if (parseStatus(content).kind === 'cleaned') return undefined;
+  if (pendingDiscard(home, path) === undefined) return undefined;
+  return { kind: 'blocked', path, item, reason: printable(content) };
 };
 
 export const tellKept = ({ name }: Run): void =>

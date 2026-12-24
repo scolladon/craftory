@@ -124,9 +124,16 @@ export const stillUnsettled = (
   return isSame ? last : undefined;
 };
 
+// `craftory pause --now` blocks no item when it cuts a cleanup: its stop line is the only sign.
+export const isCutCleanup = ({ cleans, since, stateDir }: HandOff): boolean =>
+  cleans !== undefined &&
+  !holdsStatus(stateDir) &&
+  since.some((event) => event.kind === 'stop' && event.cause === 'pause');
+
 export const openRun = (home: string, path: string): Run | undefined => {
   const run = unsettledRun(home, path);
-  const closed = run?.since.some(
+  if (run === undefined || isCutCleanup(run)) return undefined;
+  const closed = run.since.some(
     ({ kind }) => kind === 'status' || kind === 'blocked',
   );
   return closed ? undefined : run;

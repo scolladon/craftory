@@ -1,6 +1,10 @@
 import { mkdirSync } from 'node:fs';
 import { readItems } from './backlog.ts';
 import {
+  cleanupOutcome,
+  isCleaned,
+  isDiscarded,
+  itemToRebuild,
   type Leftovers,
   launchCleanup,
   leftoversOf,
@@ -13,6 +17,7 @@ import { fetchDefaultBranch, readFromDefaultBranch } from './default-branch.ts';
 import { delay } from './delay.ts';
 import {
   findLaunched,
+  isCutCleanup,
   isOver,
   lastHandOff,
   lastRunOf,
@@ -96,13 +101,14 @@ const deliveryOutcome = (
   return { kind, path, item, reason };
 };
 
-const endOf = (gh: string, run: Run): End => {
+const endOf = ({ gh, home }: Start, run: Run): End => {
   const { name, path, item, stateDir, cleans } = run;
   if (!holdsStatus(stateDir))
     throw new Error(`an item is building: ${name}, no status in ${stateDir}`);
   const content = readStatus(stateDir);
   const status = parseStatus(content);
-  if (cleans !== undefined) return { status, outcome: undefined };
+  if (cleans !== undefined)
+    return { status, outcome: cleanupOutcome(home, run) };
   const url = deliveryOf(status);
   if (url !== undefined)
     return { status, outcome: deliveryOutcome(gh, { path, item, url }) };
@@ -116,10 +122,11 @@ const hasOutcome = ({ item, since }: Run): boolean =>
       OUTCOMES.includes(event.kind) && 'item' in event && event.item === item,
   );
 
-const journalEnd = ({ gh, home }: Start, run: Run): void => {
-  if (hasOutcome(run)) return;
+const journalEnd = (start: Start, run: Run): void => {
+  const { home } = start;
+  if (hasOutcome(run) || isCutCleanup(run)) return;
   const { path } = run;
-  const { status, outcome } = endOf(gh, run);
+  const { status, outcome } = endOf(start, run);
   const last = stillUnsettled(home, run);
   if (last === undefined || hasOutcome(last)) return;
   const journal = journalPath(home);
@@ -231,14 +238,22 @@ const resumeRun = (
     stopSession(claude, home, stopped, 'pause');
 };
 
+const stopAndExit = async (
+  run: Ordered,
+  old: Run,
+  cause: 'retry' | 'discard',
+): Promise<void> => {
+  const { claude, home } = run;
+  const pid = pidOf(claude, old.fullId);
+  refuseReplaced(run);
+  stopSession(claude, home, old, cause);
+  await exited(pid);
+};
+
 // A retry cut before its resume is carried out from its first step.
 const carryOutRetry = async (run: Ordered, open: Run): Promise<void> => {
-  const { claude, home } = run;
   removeStatus(open.stateDir);
-  const pid = pidOf(claude, open.fullId);
-  refuseReplaced(run);
-  stopSession(claude, home, open, 'retry');
-  await exited(pid);
+  await stopAndExit(run, open, 'retry');
   resumeRun(run, open, resumeRetried);
 };
 
@@ -290,8 +305,8 @@ const tellRest = ({ home, project }: Start, scope: Scope): void => {
   if (state !== undefined) tell(home, project, state);
 };
 
-const namedItem = (run: Start): string | undefined =>
-  heldIn(run) === undefined ? run.item : undefined;
+const namedItem = (run: Start, item?: string): string | undefined =>
+  heldIn(run) === undefined ? item : undefined;
 
 // Another start may have launched an item while this one waited for a session to exit.
 const refuseBuilding = (run: Ordered): void => {
@@ -304,7 +319,12 @@ const refuseBuilding = (run: Ordered): void => {
 
 const refuseOpen = ({ home, project }: Start, item: string): void => {
   const last = lastRunOf(home, project.path, item);
-  if (last === undefined || isOver(last.stateDir)) return;
+  if (last === undefined || isCleaned(home, last)) return;
+  if (isDiscarded(home, last))
+    throw new Error(
+      `what the run of ${item} left is not removed: craftory retry ${item} discards it again`,
+    );
+  if (isOver(last.stateDir)) return;
   throw new Error(
     `the run of ${item} is still open: craftory retry ${item} continues it`,
   );
@@ -316,13 +336,16 @@ const leftoversIn = (run: Start): Leftovers | undefined =>
     : undefined;
 
 const cleanUp = async (run: Ordered): Promise<void> => {
+  const found = leftoversIn(run);
+  // The owner may have the old session open in this worktree.
+  if (found?.cause === 'discard') await stopAndExit(run, found.run, 'discard');
   const leftovers = leftoversIn(run);
   if (leftovers === undefined) return;
-  const { run: merged, runId } = leftovers;
-  if (runId === undefined) return tellKept(merged);
+  const { run: old, runId, cause } = leftovers;
+  if (runId === undefined) return tellKept(old);
   refuseBuilding(run);
   const stateDir = newStateDir(run.home);
-  launchCleanup({ ...run, stateDir }, { run: merged, runId });
+  launchCleanup({ ...run, stateDir }, { run: old, runId, cause });
   await handedOff(run, stateDir);
   await recordEnd(run);
 };
@@ -379,7 +402,8 @@ export const start = async (asked: Start): Promise<void> => {
   await mergeDecided(run);
   await cleanUp(run);
   // The item that ended above is the one asked for: it is not built a second time.
-  const named = ended?.item === item ? undefined : namedItem(run);
+  const wanted = ended?.item === item ? undefined : item;
+  const named = namedItem(run, wanted ?? itemToRebuild(home, path));
   if (named !== undefined) return buildFrom(run, named);
   return buildNext(run);
 };
