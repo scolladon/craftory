@@ -119,9 +119,28 @@ describe('a retry', () => {
       await vi.advanceTimersByTimeAsync(POLL_MS);
     return end ?? 'still waiting';
   };
-  // A session that the owner attached: it is listed with a process that lives.
+  // The lines of another process come while `claude` answers a command that holds this word.
+  const meanwhile = (word: string, ...events: readonly Transition[]) => {
+    const lines = join(root, 'meanwhile');
+    const at = new Date().toISOString();
+    writeFileSync(
+      lines,
+      events.map((event) => `${JSON.stringify({ ...event, at })}\n`).join(''),
+    );
+    const write = `cat '${lines}' >> '${join(home, 'journal')}'; : > '${lines}'`;
+    const stub = readFileSync(run.claude, 'utf8');
+    writeFileSync(
+      run.claude,
+      stub.replace(
+        'exec',
+        () => `case " $* " in *' ${word} '*) ${write};; esac\nexec`,
+      ),
+    );
+  };
+  // A session that the owner attached: its process lives on after `claude stop`, which ends its listing.
   const attach = () => {
     const attached = startProcess();
+    const stopped = join(root, 'stopped');
     const listing = JSON.stringify([
       { id: 'aaaaaaa1', sessionId: BLOCKED_ID, pid: attached.pid },
     ]);
@@ -130,7 +149,8 @@ describe('a retry', () => {
       run.claude,
       stub.replace(
         'exec',
-        () => `[ "$1" = agents ] && echo '${listing}' && exit 0\nexec`,
+        () =>
+          `[ "$1" = stop ] && : > '${stopped}'\n[ "$1" = agents ] && [ ! -e '${stopped}' ] && echo '${listing}' && exit 0\nexec`,
       ),
     );
     const exit = async () => {
@@ -254,6 +274,67 @@ describe('a retry', () => {
     expect(whileAlive).toEqual(['retry', 'start', 'retry']);
     expect(result).toBe('ended');
     expect(resumeCalls()).toHaveLength(1);
+  });
+
+  it('Given a retried item that ended blocked again, When it is retried once more, Then its session is resumed with the new words', async () => {
+    // Arrange
+    const sut = start;
+    const { path } = run.project;
+    retry('the first words');
+    append({ kind: 'resume', path, fullId: BLOCKED_ID, cause: 'retry' });
+    append({ kind: 'blocked', path, item: 'T-001', reason: 'red again' });
+    append({ kind: 'settled', path, stateDir });
+    retry(WORDS);
+
+    // Act
+    const result = await toEnd(sut(run));
+
+    // Assert
+    expect(result).toBe('ended');
+    expect(resumeCalls()).toEqual([
+      ['--bg', '--resume', BLOCKED_ID, `${RETRY_TEXT}\n\n${WORDS}`],
+    ]);
+  });
+
+  it('Given a newer start that comes while the process is looked for, When this one goes on, Then it stops nothing and resumes nothing', async () => {
+    // Arrange
+    const sut = start;
+    const { path } = run.project;
+    retry();
+    meanwhile('agents', { kind: 'start', path, origin: 'cli' });
+
+    // Act
+    const result = await toEnd(sut(run));
+
+    // Assert
+    expect(result).toBe('a newer craftory start took over toy');
+    expect(sinceRetry().map(({ kind }) => kind)).toEqual([
+      'retry',
+      'start',
+      'start',
+    ]);
+    expect(calls(root).at(-1)?.args[0]).toBe('agents');
+  });
+
+  it('Given a run that is cut while its session is resumed, When the resume has answered, Then the session is stopped at once', async () => {
+    // Arrange
+    const sut = start;
+    const { path } = run.project;
+    retry();
+    meanwhile('--resume', {
+      kind: 'blocked',
+      path,
+      item: 'T-001',
+      reason: 'cut',
+    });
+
+    // Act
+    await toEnd(sut(run));
+
+    // Assert
+    const args = calls(root).map((call) => call.args);
+    const resumedAt = args.findIndex(([, option]) => option === '--resume');
+    expect(args[resumedAt + 1]).toEqual(['stop', 'aaaaaaa1']);
   });
 
   it.each(CUTS)(

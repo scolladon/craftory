@@ -4,7 +4,7 @@ import { appendEvent } from './journal.ts';
 import { endProcess, exited, processesOf } from './processes.ts';
 
 // While the session exits, its own last hooks still run: they are not leftovers.
-export const endLeftovers = async (
+export const settleAfterExit = async (
   home: string,
   run: Run,
   sessionPid: number | undefined,

@@ -685,6 +685,28 @@ describe('a hand-off', () => {
       },
     );
 
+    it('Given another process that settles the run while its session is looked for, When it is retried, Then the first one does not stop the resumed session', async () => {
+      // Arrange
+      const sut = start;
+      const { path } = run.project;
+      append({ kind: 'status', path, status: STATUS });
+      append({ kind: 'blocked', path, ...REFUSED });
+      const others: readonly Transition[] = [
+        { kind: 'stop', path, shortId: SHORT_ID, cause: 'status' },
+        settled(),
+        retried(),
+        { kind: 'resume', path, fullId: FULL_ID, cause: 'retry' },
+      ];
+      answerLate(run.claude, '[]', others);
+
+      // Act
+      await toEnd(sut(run));
+
+      // Assert
+      const sinceResume = kinds().slice(kinds().lastIndexOf('resume'));
+      expect(sinceResume).not.toContain('stop');
+    });
+
     it.each([
       {
         ender: 'start',

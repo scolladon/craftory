@@ -18,7 +18,7 @@ import {
 } from './hand-off.ts';
 import { journalPath, runsPath } from './home.ts';
 import { appendEvent, readJournalSoFar, type Transition } from './journal.ts';
-import { endLeftovers } from './leftovers.ts';
+import { settleAfterExit } from './leftovers.ts';
 import { printable } from './printable.ts';
 import { exited } from './processes.ts';
 import {
@@ -124,8 +124,10 @@ const settleRun = async (
   if (run === undefined) return;
   const hasStatus = run.since.some(({ kind }) => kind === 'status');
   const pid = pidOf(claude, run.fullId);
+  // A retry may have resumed the session while `claude` answered.
+  if (stillUnsettled(home, run) === undefined) return;
   stopSession(claude, home, run, hasStatus ? 'status' : 'pause');
-  await endLeftovers(home, run, pid);
+  await settleAfterExit(home, run, pid);
   if (hasStatus) recordRunId(home, run.fullId);
 };
 
@@ -221,6 +223,7 @@ const carryOutRetry = async (run: Ordered, open: Run): Promise<void> => {
   const { claude, home } = run;
   removeStatus(open.stateDir);
   const pid = pidOf(claude, open.fullId);
+  refuseReplaced(run);
   stopSession(claude, home, open, 'retry');
   await exited(pid);
   resumeRun(run, open, resumeRetried);
