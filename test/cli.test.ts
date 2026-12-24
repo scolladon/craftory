@@ -13,7 +13,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { craftory } from '../src/cli.ts';
 import { launchCraft } from '../src/craft.ts';
 import { runsPath } from '../src/home.ts';
-import { readJournal } from '../src/journal.ts';
+import { appendEvent, readJournal } from '../src/journal.ts';
 import { readProjects } from '../src/registry.ts';
 import { createStateDir } from '../src/state-dir.ts';
 import { calls, stubClaude } from './claude.ts';
@@ -40,14 +40,18 @@ describe('craftory', () => {
   let author: string;
   let print: ReturnType<typeof vi.spyOn>;
 
-  const invoke = (...args: readonly string[]): Promise<void> =>
-    craftory({
-      args,
-      claude: stubClaude(root, 'finished', FULL_ID),
-      directory: checkout,
-      gh: stubGh(root, MERGED),
-      userHome: root,
-    });
+  const invokeOn =
+    (mode: string) =>
+    (...args: readonly string[]): Promise<void> =>
+      craftory({
+        args,
+        claude: stubClaude(root, mode, FULL_ID),
+        directory: checkout,
+        gh: stubGh(root, MERGED),
+        userHome: root,
+      });
+
+  const invoke = invokeOn('finished');
 
   const launchItem = (item: string): void => {
     const claude = stubClaude(root, 'ok', FULL_ID);
@@ -310,6 +314,162 @@ describe('craftory', () => {
     });
   });
 
+  describe('retry', () => {
+    const FIRST_ID = `aaaaaaa1${FULL_ID.slice(8)}`;
+    const PULL_REQUEST = MERGED.url;
+    const retried = invokeOn('blocked');
+    const journalFile = () => join(home, 'journal');
+    const journal = () => readJournal(journalFile());
+    const launches = () =>
+      calls(root).filter(
+        ({ args }) => args[0] === '--bg' && args[1] !== '--resume',
+      );
+    const resumes = () =>
+      calls(root).filter(({ args }) => args[1] === '--resume');
+    const stateDirOf = (item: string): string =>
+      journal()
+        .flatMap((event) =>
+          event.kind === 'launch' && event.item === item
+            ? [event.stateDir]
+            : [],
+        )
+        .join('');
+
+    const blockFirstItem = async (): Promise<void> => {
+      await expect(retried('start', 'T-001')).rejects.toThrow(
+        'T-001 is blocked',
+      );
+    };
+    const endWith = async (status: string): Promise<void> => {
+      await blockFirstItem();
+      writeFileSync(join(stateDirOf('T-001'), 'status'), `${status}\n`);
+    };
+
+    beforeEach(async () => {
+      publish(
+        author,
+        'BACKLOG.md',
+        '- [ ] **T-001** First\n- [ ] **T-002** Second\n',
+      );
+      await invoke('init');
+    });
+
+    it('Given a blocked item, When it is retried with words, Then the order is journaled with them and the item ends done in the same session, launched once', async () => {
+      // Arrange
+      const sut = retried;
+      await blockFirstItem();
+      const words = 'The key is in "$HOME"; go on.';
+
+      // Act
+      await sut('retry', 'T-001', words);
+
+      // Assert
+      expect(journal()).toContainEqual({
+        kind: 'retry',
+        path: checkout,
+        stateDir: stateDirOf('T-001'),
+        origin: 'cli',
+        message: words,
+        at: expect.any(String),
+      });
+      expect(journal()).toContainEqual(
+        expect.objectContaining({ kind: 'done', item: 'T-001' }),
+      );
+      expect(resumes()).toHaveLength(1);
+      expect(resumes()[0]?.args[2]).toBe(FIRST_ID);
+      expect(resumes()[0]?.args.at(-1)?.endsWith(`\n\n${words}`)).toBe(true);
+      expect(launches()).toHaveLength(1);
+    });
+
+    it('Given another item built after the blocked one, When the blocked one is retried without words, Then its own session is resumed', async () => {
+      // Arrange
+      const sut = retried;
+      await blockFirstItem();
+      await sut('start', 'T-002');
+
+      // Act
+      await sut('retry', 'T-001');
+
+      // Assert
+      const orders = journal().filter((event) => event.kind === 'retry');
+      expect(orders).toEqual([
+        {
+          kind: 'retry',
+          path: checkout,
+          stateDir: stateDirOf('T-001'),
+          origin: 'cli',
+          at: expect.any(String),
+        },
+      ]);
+      expect(resumes().map(({ args }) => args[2])).toEqual([FIRST_ID]);
+      expect(launches()).toHaveLength(2);
+    });
+
+    it.each([
+      {
+        state: 'an item that works',
+        setUp: async () => launchItem('T-001'),
+        message: 'toy-T-001-1 has not ended: craftory start goes on with it',
+      },
+      {
+        state: 'a retry not carried out yet',
+        setUp: async () => {
+          await blockFirstItem();
+          appendEvent(journalFile(), {
+            kind: 'retry',
+            path: checkout,
+            stateDir: stateDirOf('T-001'),
+            origin: 'cli',
+          });
+        },
+        message: 'toy-T-001-1 has not ended: craftory start goes on with it',
+      },
+      {
+        state: 'a merge awaited for T-002',
+        setUp: async () => {
+          await blockFirstItem();
+          appendEvent(journalFile(), {
+            kind: 'awaiting-merge',
+            path: checkout,
+            item: 'T-002',
+            url: PULL_REQUEST,
+          });
+        },
+        message: `T-002 waits for the merge of ${PULL_REQUEST}`,
+      },
+      {
+        state: 'an item that was never launched',
+        setUp: () => invoke('start', 'T-002'),
+        message: 'T-001 has no run to continue',
+      },
+      {
+        state: 'a run that ended finished',
+        setUp: () => endWith(`FINISHED ${PULL_REQUEST}`),
+        message: `the run of T-001 is over: FINISHED ${PULL_REQUEST}`,
+      },
+      {
+        state: 'a run that ended not merged',
+        setUp: () => endWith(`BLOCKED integrate: not merged ${PULL_REQUEST}`),
+        message: `the run of T-001 is over: BLOCKED integrate: not merged ${PULL_REQUEST}`,
+      },
+    ])(
+      'Given $state, When T-001 is retried, Then it throws, journals nothing and calls no claude',
+      async ({ setUp, message }) => {
+        // Arrange
+        const sut = retried;
+        await setUp();
+        const journaled = journal();
+        const called = calls(root);
+
+        // Act / Assert
+        await expect(sut('retry', 'T-001')).rejects.toThrow(new Error(message));
+        expect(journaled).not.toHaveLength(0);
+        expect(journal()).toEqual(journaled);
+        expect(calls(root)).toEqual(called);
+      },
+    );
+  });
+
   describe('backlog lint', () => {
     it('Given a faulty backlog on the remote and a sound one in the checkout, When it is linted, Then each faulty line is printed with no control character and it throws', async () => {
       // Arrange
@@ -358,6 +518,8 @@ describe('craftory', () => {
     [['park', 'T-001', 'T-002']],
     [['skip']],
     [['skip', 'T-001', 'T-002']],
+    [['retry']],
+    [['retry', 'T-001', 'the', 'key']],
     [['backlog']],
     [['backlog', 'show']],
     [['backlog', 'lint', 'extra']],
@@ -369,7 +531,7 @@ describe('craftory', () => {
 
       // Act / Assert
       await expect(sut(...args)).rejects.toThrow(
-        /^usage: craftory init [^\n]+\n {21}\[--engine <engine>\] \[--config <name>\] \[--channel <channel>\]\n {21}\[--policy <action>=<verdict>\]\.\.\.\n {7}craftory start \[<item>\]\n {7}craftory accept <item>\n {7}craftory park <item>\n {7}craftory skip <item>\n {7}craftory pause \[--now\]\n {7}craftory backlog lint$/,
+        /^usage: craftory init [^\n]+\n {21}\[--engine <engine>\] \[--config <name>\] \[--channel <channel>\]\n {21}\[--policy <action>=<verdict>\]\.\.\.\n {7}craftory start \[<item>\]\n {7}craftory accept <item>\n {7}craftory park <item>\n {7}craftory skip <item>\n {7}craftory retry <item> \[<message>\]\n {7}craftory pause \[--now\]\n {7}craftory backlog lint$/,
       );
     },
   );

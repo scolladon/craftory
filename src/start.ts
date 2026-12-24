@@ -6,7 +6,9 @@ import { fetchDefaultBranch, readFromDefaultBranch } from './default-branch.ts';
 import { delay } from './delay.ts';
 import {
   findLaunched,
+  isOver,
   lastHandOff,
+  lastRunOf,
   openRun,
   promptAfter,
   type Run,
@@ -284,6 +286,14 @@ const refuseBuilding = (run: Ordered): void => {
     throw new Error(`an item is building: ${building.name}`);
 };
 
+const refuseOpen = ({ home, project }: Start, item: string): void => {
+  const last = lastRunOf(home, project.path, item);
+  if (last === undefined || isOver(last.stateDir)) return;
+  throw new Error(
+    `the run of ${item} is still open: craftory retry ${item} continues it`,
+  );
+};
+
 const build = async (
   run: Ordered,
   item: string,
@@ -299,6 +309,7 @@ const buildFrom = async (run: Ordered, first?: string): Promise<void> => {
   let item = first;
   while (item !== undefined) {
     refuseBuilding(run);
+    refuseOpen(run, item);
     const stateDir = newStateDir(run.home);
     await build(run, item, stateDir);
     const scope = freshScope(run);

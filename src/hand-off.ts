@@ -2,7 +2,8 @@ import { delay } from './delay.ts';
 import { journalPath } from './home.ts';
 import { appendEvent, type JournalEvent, readJournalSoFar } from './journal.ts';
 import { namedSession } from './session-host.ts';
-import { readElection } from './state-dir.ts';
+import { holdsStatus, readElection, readStatus } from './state-dir.ts';
+import { deliveryOf, parseStatus } from './status.ts';
 
 type Of<Kind> = Extract<JournalEvent, { readonly kind: Kind }>;
 
@@ -19,6 +20,17 @@ export type Run = HandOff & {
 
 const LOOKS = 10;
 const LOOK_INTERVAL_MS = 1000;
+
+const runOf = (handOff: HandOff): Run | undefined => {
+  if (handOff.session === undefined) return undefined;
+  const { shortId, fullId } = handOff.session;
+  return { ...handOff, shortId, fullId };
+};
+
+const linesOf = (home: string, path: string): readonly JournalEvent[] =>
+  readJournalSoFar(journalPath(home)).filter(
+    (event) => 'path' in event && event.path === path,
+  );
 
 // A retry opens its launch again: the lines of the attempts before it are out of `since`.
 const handOffOf = (
@@ -40,9 +52,7 @@ export const lastHandOff = (
   home: string,
   path: string,
 ): HandOff | undefined => {
-  const events = readJournalSoFar(journalPath(home)).filter(
-    (event) => 'path' in event && event.path === path,
-  );
+  const events = linesOf(home, path);
   const last = events.findLast(
     (event) => event.kind === 'launch' || event.kind === 'retry',
   );
@@ -51,6 +61,23 @@ export const lastHandOff = (
     .findLast(({ stateDir }) => stateDir === last?.stateDir);
   return launch && handOffOf(events, launch);
 };
+
+export const lastRunOf = (
+  home: string,
+  path: string,
+  item: string,
+): Run | undefined => {
+  const events = linesOf(home, path);
+  const launch = events
+    .filter((event) => event.kind === 'launch')
+    .findLast((event) => event.item === item);
+  return launch && runOf(handOffOf(events, launch));
+};
+
+// craft closes its run before it writes a status that names a pull request.
+export const isOver = (stateDir: string): boolean =>
+  holdsStatus(stateDir) &&
+  deliveryOf(parseStatus(readStatus(stateDir))) !== undefined;
 
 const isSettled = ({ since, stateDir }: HandOff): boolean =>
   since.some(
@@ -67,9 +94,7 @@ export const unsettledHandOff = (
 
 export const unsettledRun = (home: string, path: string): Run | undefined => {
   const last = unsettledHandOff(home, path);
-  if (last?.session === undefined) return undefined;
-  const { shortId, fullId } = last.session;
-  return { ...last, shortId, fullId };
+  return last && runOf(last);
 };
 
 // Since it was read, the run may be settled, then followed by a launch or opened again by a retry.
