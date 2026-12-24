@@ -7,13 +7,14 @@ phases: [design, implementation, review]
 kind: trap
 trigger: code reads a run in the journal, then calls claude or gh or waits, then acts on that run
 evidence:
-  - src/start.ts:100
+  - src/start.ts:103
   - src/hand-off.ts:70
   - test/hand-off.test.ts
+  - test/restart.test.ts
 source: { run: idempotent-hand-off, phase: review, date: 2026-12-23 }
 status: active
 supersedes: []
-last-verified: 2026-12-23
+last-verified: 2026-12-24
 ---
 # 001 — Read the run again after a call to claude or gh
 
@@ -34,6 +35,7 @@ long enough. The state directory names one launch, so it tells whether the last 
 
 - After each call to `claude` or `gh`, and after each `delay()`, read the run again before a journal line, a stop or a launch.
 - Compare the state directory, not the item or the place in the journal.
+- A start also gives way to a newer one: call `refuseReplaced` before each launch and each resume.
 - Test it with a stub that writes the lines of another start during its answer.
 
 ## Evidence
@@ -41,3 +43,5 @@ long enough. The state directory names one launch, so it tells whether the last 
 - `stillUnsettled` in `src/start.ts` and `isUnseen` in `src/hand-off.ts` read the run again.
 - `test/hand-off.test.ts`: the tests titled "Given another start that ends the run and launches the next item"
   fail without these reads.
+- `refuseReplaced` in `src/start.ts`. `test/restart.test.ts` holds the tests titled
+  "When a newer start comes during".

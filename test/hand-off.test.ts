@@ -300,7 +300,6 @@ describe('a hand-off', () => {
     it('Given its session at work, When start is asked twice, Then its session line is written once and nothing is launched', async () => {
       // Arrange
       const sut = start;
-      const refusal = `an item is building: ${NAME}, no status in ${join(root, 'run-1')}`;
       list(LISTED);
 
       // Act
@@ -308,8 +307,8 @@ describe('a hand-off', () => {
       const second = await toEnd(sut(run));
 
       // Assert
-      expect([first, second]).toEqual([refusal, refusal]);
-      expect(commands()).toEqual(['agents']);
+      expect([first, second]).toEqual(['still waiting', 'still waiting']);
+      expect(new Set(commands())).toEqual(new Set(['agents']));
       expect(journal().filter(({ kind }) => kind === 'session')).toEqual([
         {
           kind: 'session',
@@ -350,7 +349,7 @@ describe('a hand-off', () => {
       const end = await toEnd(started);
 
       // Assert
-      expect(end).toContain(`an item is building: ${NAME}`);
+      expect(end).toBe('still waiting');
       expect(new Set(commands())).toEqual(new Set(['agents']));
       expect(console.log).toHaveBeenCalledWith(
         `${NAME} may have started: looking for it`,
@@ -411,7 +410,7 @@ describe('a hand-off', () => {
       const end = await toEnd(started);
 
       // Assert
-      expect(end).toContain(`an item is building: ${NAME}`);
+      expect(end).toBe('still waiting');
       expect(kinds().filter((kind) => kind === 'session')).toHaveLength(1);
     });
 

@@ -46,6 +46,9 @@ export type Start = {
   readonly item: string | undefined;
 };
 
+// The number of starts of the project, this one included.
+type Ordered = Start & { readonly order: number };
+
 type Delivery = {
   readonly path: string;
   readonly item: string;
@@ -140,13 +143,6 @@ const endRun = async (start: Start, run: Run | undefined): Promise<void> => {
 const recordEnd = (run: Start): Promise<void> =>
   endRun(run, openRun(run.home, run.project.path));
 
-// What a craftory that was killed left undone.
-const carryOut = async (run: Start): Promise<void> => {
-  const { claude, home, project } = run;
-  await findLaunched(claude, home, project.path);
-  await endRun(run, unsettledRun(home, project.path));
-};
-
 const heldIn = ({ home, project }: Start): ProjectState | undefined =>
   heldState(readJournalSoFar(journalPath(home)), project.path);
 
@@ -182,14 +178,26 @@ const newStateDir = (home: string): string => {
   return createStateDir(runs);
 };
 
-const silentRun = (
-  { home, project }: Start,
-  stateDir: string,
-): Run | undefined =>
-  holdsStatus(stateDir) ? undefined : openRun(home, project.path);
+const startsOf = ({ home, project }: Start): number =>
+  readJournalSoFar(journalPath(home)).filter(
+    (event) => event.kind === 'start' && event.path === project.path,
+  ).length;
+
+// Two starts that end the same run would launch the next item at the same time.
+const refuseReplaced = (run: Ordered): void => {
+  if (startsOf(run) > run.order)
+    throw new Error(`a newer craftory start took over ${run.project.name}`);
+};
+
+const silentRun = (run: Ordered, stateDir: string): Run | undefined => {
+  refuseReplaced(run);
+  return holdsStatus(stateDir)
+    ? undefined
+    : openRun(run.home, run.project.path);
+};
 
 const silentRunAtNextLook = async (
-  run: Start,
+  run: Ordered,
   stateDir: string,
 ): Promise<Run | undefined> => {
   let open = silentRun(run, stateDir);
@@ -201,7 +209,7 @@ const silentRunAtNextLook = async (
 };
 
 // `craftory pause --now` may cut the run while `claude` answers, before or during the resume.
-const resumeRun = (run: Start, crashed: Run): void => {
+const resumeRun = (run: Ordered, crashed: Run): void => {
   const { claude, home } = run;
   if (silentRun(run, crashed.stateDir) === undefined) return;
   resumeCrashed(claude, home, crashed);
@@ -209,7 +217,7 @@ const resumeRun = (run: Start, crashed: Run): void => {
     stopSession(claude, home, crashed, 'pause');
 };
 
-const handedOff = async (run: Start, stateDir: string): Promise<void> => {
+const handedOff = async (run: Ordered, stateDir: string): Promise<void> => {
   const { claude, home } = run;
   let told: string | undefined;
   let deadLooks = 0;
@@ -226,6 +234,12 @@ const handedOff = async (run: Start, stateDir: string): Promise<void> => {
     }
     open = await silentRunAtNextLook(run, stateDir);
   }
+};
+
+const adopt = async (run: Ordered, { name, stateDir }: Run): Promise<void> => {
+  if (silentRun(run, stateDir) === undefined) return;
+  console.log(`${name} is already building: start waits for its status`);
+  await handedOff(run, stateDir);
 };
 
 const freshScope = ({ home, project }: Start): Scope => {
@@ -253,14 +267,16 @@ const namedItem = (run: Start): string | undefined =>
   heldIn(run) === undefined ? run.item : undefined;
 
 // Another start may have launched an item while this one waited for a session to exit.
-const refuseBuilding = ({ home, project }: Start): void => {
+const refuseBuilding = (run: Ordered): void => {
+  refuseReplaced(run);
+  const { home, project } = run;
   const building = unsettledHandOff(home, project.path);
   if (building !== undefined)
     throw new Error(`an item is building: ${building.name}`);
 };
 
 const build = async (
-  run: Start,
+  run: Ordered,
   item: string,
   stateDir: string,
 ): Promise<void> => {
@@ -270,7 +286,7 @@ const build = async (
   await mergeDecided(run);
 };
 
-const buildFrom = async (run: Start, first?: string): Promise<void> => {
+const buildFrom = async (run: Ordered, first?: string): Promise<void> => {
   let item = first;
   while (item !== undefined) {
     refuseBuilding(run);
@@ -287,7 +303,7 @@ const buildFrom = async (run: Start, first?: string): Promise<void> => {
   }
 };
 
-const buildNext = (run: Start): Promise<void> => {
+const buildNext = (run: Ordered): Promise<void> => {
   const scope = freshScope(run);
   const last = lastHandOff(run.home, scope.path);
   const election = last && readElection(last.stateDir);
@@ -296,13 +312,19 @@ const buildNext = (run: Start): Promise<void> => {
   return buildFrom(run, itemToBuild(scope, last && promptAfter(last)));
 };
 
-export const start = async (run: Start): Promise<void> => {
-  const { path } = run.project;
-  const journal = journalPath(run.home);
-  appendEvent(journal, { kind: 'start', path, origin: 'cli' });
-  await carryOut(run);
+export const start = async (asked: Start): Promise<void> => {
+  const { claude, home, project, item } = asked;
+  const { path } = project;
+  appendEvent(journalPath(home), { kind: 'start', path, origin: 'cli' });
+  const run = { ...asked, order: startsOf(asked) };
+  await findLaunched(claude, home, path);
+  const last = unsettledRun(home, path);
+  const ended = last ?? awaitedIn(run);
+  if (last !== undefined) await adopt(run, last);
+  await endRun(run, unsettledRun(home, path));
   await mergeDecided(run);
-  const item = namedItem(run);
-  if (item !== undefined) return buildFrom(run, item);
+  // The item that ended above is the one asked for: it is not built a second time.
+  const named = ended?.item === item ? undefined : namedItem(run);
+  if (named !== undefined) return buildFrom(run, named);
   return buildNext(run);
 };

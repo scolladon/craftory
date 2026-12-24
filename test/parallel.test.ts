@@ -76,6 +76,11 @@ const finish = async (site: Site, state: string): Promise<void> => {
   await vi.advanceTimersByTimeAsync(POLL_MS);
 };
 
+const replacedOn = (name: string) => ({
+  status: 'rejected',
+  reason: new Error(`a newer craftory start took over ${name}`),
+});
+
 describe('several projects in one home', () => {
   let root: string;
   let journal: string;
@@ -147,27 +152,21 @@ describe('several projects in one home', () => {
     expect(ended).toEqual([ENDED, ENDED]);
   });
 
-  it('Given two projects that build, When a second start is asked on each, Then it throws that its own item is building and launches nothing', async () => {
+  it('Given two projects that build, When a second start is asked on each, Then it takes over the start of its own project and launches nothing', async () => {
     // Arrange
     const sut = start;
-    const toyEnd = sut(toy.run);
-    await launched();
-    const ends = Promise.allSettled([toyEnd, sut(other.run)]);
+    const ends = Promise.allSettled([sut(toy.run), sut(other.run)]);
     await launched();
 
-    // Act / Assert
-    await expect(sut({ ...toy.run, item: 'T-002' })).rejects.toThrow(
-      'an item is building: toy-T-001-1',
-    );
-    await expect(sut({ ...other.run, item: 'T-002' })).rejects.toThrow(
-      'an item is building: other-T-001-2',
-    );
+    // Act
+    void sut({ ...toy.run, item: 'T-002' });
+    void sut({ ...other.run, item: 'T-002' });
+    await vi.advanceTimersByTimeAsync(POLL_MS);
+
+    // Assert
+    expect(await ends).toEqual([replacedOn('toy'), replacedOn('other')]);
     expect(prompts(toy)).toEqual(['/craft:run T-001']);
     expect(prompts(other)).toEqual(['/craft:run T-001']);
-
-    await finish(toy, 'MERGED');
-    await finish(other, 'MERGED');
-    expect(await ends).toEqual([ENDED, ENDED]);
   });
 
   it('Given a project that waits for a merge, When another project ends an item and launches its next one, Then the wait goes on until the pull request is merged', async () => {
