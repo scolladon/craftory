@@ -41,6 +41,7 @@ const LOOK_MS = 10 * POLL_MS;
 const UNSEEN =
   'toy-T-001-1 may be alive or dead: the session listing does not show it';
 const DEAD = 'toy-T-001-1 is dead, with no status';
+const TOOK_OVER = 'a newer craftory start took over toy';
 const LEFT_TO_ITSELF =
   'toy-T-001-1 is dead, with no status, after 2 resumes: claude attach 92888960 opens it, craftory pause --now cuts it';
 
@@ -168,11 +169,11 @@ describe('start', () => {
   });
 
   it.each(['toy', 'other'])(
-    'Given an item of toy that is building, When a second start is asked on the same path under the name %s, Then it throws and nothing starts',
+    'Given an item of toy that is building, When a second start is asked on the same path under the name %s, Then the first one throws, the second one waits and nothing starts',
     async (name) => {
       // Arrange
       const sut = start;
-      const ended = sut(run);
+      const replaced = expect(sut(run)).rejects.toThrow(TOOK_OVER);
       await launched();
       const second = {
         ...run,
@@ -180,18 +181,16 @@ describe('start', () => {
         item: 'T-002',
       };
 
-      // Act / Assert
-      await expect(sut(second)).rejects.toThrow(
-        `an item is building: toy-T-001-1, no status in ${join(root, 'home-runs', runs()[0] ?? '')}`,
-      );
+      // Act
+      void sut(second);
+      await nextPoll();
+      await replaced;
+
+      // Assert
+      expect(vi.getTimerCount()).toBe(1);
       expect(calls(root)).toHaveLength(2);
       expect(kinds()).toEqual(['start', 'launch', 'session', 'start']);
       expect(runs()).toHaveLength(1);
-
-      endTurn(launchArgs(), FULL_ID);
-      writeStatus(launchArgs(), `FINISHED ${URL}\n`);
-      await nextPoll();
-      await ended;
     },
   );
 
@@ -223,24 +222,21 @@ describe('start', () => {
     ]);
   });
 
-  it('Given an item accepted while another builds, When it is started, Then it throws and nothing starts', async () => {
+  it('Given an item accepted while another builds, When it is started, Then the first start throws and nothing starts', async () => {
     // Arrange
     const sut = start;
-    const ended = sut(run);
+    const replaced = expect(sut(run)).rejects.toThrow(TOOK_OVER);
     await launched();
     acceptAnother();
 
-    // Act / Assert
-    await expect(sut({ ...run, item: 'T-002' })).rejects.toThrow(
-      'an item is building: toy-T-001-1',
-    );
+    // Act
+    void sut({ ...run, item: 'T-002' });
+    await nextPoll();
+    await replaced;
+
+    // Assert
     expect(kinds()).toEqual(['start', 'launch', 'session', 'accept', 'start']);
     expect(runs()).toHaveLength(1);
-
-    endTurn(launchArgs(), FULL_ID);
-    writeStatus(launchArgs(), `FINISHED ${URL}\n`);
-    await nextPoll();
-    await ended;
   });
 
   it('Given a run that ended, When another item is started, Then it is launched', async () => {
@@ -270,17 +266,19 @@ describe('start', () => {
     expect(sessions()).toHaveLength(2);
   });
 
-  it('Given an election journaled while an item builds, When another item is started, Then it throws and nothing starts', async () => {
+  it('Given an election journaled while an item builds, When another item is started, Then the first start throws and nothing starts', async () => {
     // Arrange
     const sut = start;
-    const ended = sut(run);
+    const replaced = expect(sut(run)).rejects.toThrow(TOOK_OVER);
     await launched();
     elect();
 
-    // Act / Assert
-    await expect(sut({ ...run, item: 'T-002' })).rejects.toThrow(
-      'an item is building: toy-T-001-1',
-    );
+    // Act
+    void sut({ ...run, item: 'T-002' });
+    await nextPoll();
+    await replaced;
+
+    // Assert
     expect(kinds()).toEqual([
       'start',
       'launch',
@@ -289,11 +287,6 @@ describe('start', () => {
       'start',
     ]);
     expect(runs()).toHaveLength(1);
-
-    endTurn(launchArgs(), FULL_ID);
-    writeStatus(launchArgs(), `FINISHED ${URL}\n`);
-    await nextPoll();
-    await ended;
   });
 
   describe('a run nobody waits for', () => {
@@ -362,14 +355,16 @@ describe('start', () => {
       },
     );
 
-    it('Given it has no status, When another item is started, Then it throws and nothing starts', async () => {
+    it('Given it has no status, When another item is started, Then start waits for it and nothing starts', async () => {
       // Arrange
       const sut = start;
 
-      // Act / Assert
-      await expect(sut(next)).rejects.toThrow(
-        'an item is building: toy-T-001-2',
-      );
+      // Act
+      void sut(next);
+      await nextPoll();
+
+      // Assert
+      expect(vi.getTimerCount()).toBe(1);
       expect(sessions()).toHaveLength(2);
       expect(runs()).toHaveLength(2);
     });

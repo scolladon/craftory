@@ -460,14 +460,14 @@ describe('the loop', () => {
     expect(prompts()).toEqual(['/craft:run T-001', '/craft:run T-002']);
   });
 
-  it('Given a start that waits for the exit of an ended session, When another start launches the next item, Then the first one throws that it is building', async () => {
+  it('Given a start that waits for the exit of an ended session, When another start launches the next item, Then the first one throws that a newer one took over', async () => {
     // Arrange
     const sut = start;
     const session = startProcess();
     stubClaude(root, 'ok', fullIdOf(1), session.pid);
     stubGh(root, { state: 'MERGED', url: pullRequest(1) });
     const first = expect(sut(run)).rejects.toThrow(
-      'an item is building: toy-T-002-2',
+      'a newer craftory start took over toy',
     );
     await launched();
     endTurn(launchArgs(1), fullIdOf(1));
