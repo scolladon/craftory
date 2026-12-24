@@ -109,7 +109,7 @@ The state is in the journal, so a start after a kill finds what is due with the 
 `status`, not the `awaiting-merge` line: a pull request merged while craftory was dead goes to `done` at once, and its
 worktree is there all the same.
 
-`src/craft.ts` gets `runIdOf(home, fullId): string`: the run key of the recorded transcript, or it throws. The `run` line
+`src/craft.ts` gets `runIdOf(home, run): string`: the first run key opened since the launch in the recorded transcript, with its own ledger path (R-181), or it throws. The `run` line
 does not do: it has no path, and a run cut by `pause --now` has none.
 
 ### The prompt
@@ -244,6 +244,11 @@ const cleanUp = async (run: Ordered): Promise<void> => {
 | `start T-001` when its pull request was closed | Built on top of what is left, as today. `retry` is the way with a cleanup |
 | The last run of an existing journal was merged by the owner | The first `start` launches one cleanup for it |
 | The transcript of a merged run is gone, or holds no run key | No cleanup. A line says what is not removed, and the loop goes on |
+| `retry --fresh T-002` with the discard of T-001 pending | Refused, and T-001 is named (R-182) |
+| The old session is no longer listed | It is not stopped: `claude stop` exits 1 on it (R-183) |
+| The session printed the key of an older open run | Skipped: it is older than the launch (R-181) |
+
+Not covered: another run opened between the launch and the session's own `open`, and printed before it.
 
 Limits, not seen: a kill between `done` and `cleanup`, followed
 by a `retry` of another item, leaves the worktree there. Commits that are on the remote branch alone go with it, but the
