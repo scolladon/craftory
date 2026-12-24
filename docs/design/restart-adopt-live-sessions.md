@@ -89,11 +89,12 @@ export const start = async (asked: Start): Promise<void> => {
   const run = { ...asked, order: startsOf(asked) };
   await findLaunched(claude, home, path);
   const last = unsettledRun(home, path);
+  const ended = last ?? awaitedIn(run);
   if (last !== undefined) await adopt(run, last);
   await endRun(run, unsettledRun(home, path));
   await mergeDecided(run);
-  // The run that ended above is the one asked for: it is not built a second time.
-  const named = last?.item === item ? undefined : namedItem(run);
+  // The item that ended above is the one asked for: it is not built a second time.
+  const named = ended?.item === item ? undefined : namedItem(run);
   if (named !== undefined) return buildFrom(run, named);
   return buildNext(run);
 };
@@ -133,6 +134,7 @@ On 2026-12-24, two real processes of `start` against stub commands: a listing ta
 | A launch with no `session` line, its session at work | Found by name, then adopted by the same start |
 | The run ended while craftory was dead | As today (F-017). New: `start T-001` no longer builds T-001 again after it |
 | Killed after the `status` line, before `settled`, then `start T-001` | The end is finished, and T-001 is not built again (R-156). The same after a `pause --now` that was killed halfway: a second `start T-001` builds it |
+| Killed during the wait for the merge of T-001, then `start T-001` | It waits for the merge, and T-001 is not built again (R-157) |
 | The session is dead with no status | The 90 s start again. Earlier resumes count, from the journal (C4) |
 | Two resumes used | The line with the two ways out is printed again. No resume |
 | `pause --now` while an adopted run waits | The run is closed, `start` tells the pause and ends |

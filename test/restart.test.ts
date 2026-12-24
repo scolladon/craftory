@@ -63,15 +63,15 @@ describe('a restart', () => {
     writeElection(launch, 'It is urgent.\n', '/craft:run T-003\n');
     writeStatus(launch, status);
   };
-  // The line of a newer start comes while `claude` lists its sessions.
-  const startDuringListing = () => {
+  // The line of a newer start comes while `claude` answers.
+  const startDuring = (command: string) => {
     const line = JSON.stringify({
       kind: 'start',
       path: run.project.path,
       origin: 'cli',
       at: new Date().toISOString(),
     });
-    const write = `[ "$1" = agents ] && echo '${line}' >> '${join(home, 'journal')}'`;
+    const write = `[ "$1" = ${command} ] && echo '${line}' >> '${join(home, 'journal')}'`;
     const stub = readFileSync(run.claude, 'utf8');
     writeFileSync(
       run.claude,
@@ -153,6 +153,30 @@ describe('a restart', () => {
       '/craft:run T-003',
     ]);
     expect(count('done')).toBe(3);
+  });
+
+  it('Given craftory killed while it waited for the merge of T-001, When start is asked for T-001, Then T-001 is not built again and the elected item is next', async () => {
+    // Arrange
+    const sut = start;
+    stubGh(root, { state: 'OPEN', url: PULL_REQUEST });
+    void sut(run);
+    await pass(0);
+    endWork(FINISHED);
+    await pass(LOOK_MS);
+    kill();
+    stubGh(root, { state: 'MERGED', url: PULL_REQUEST });
+
+    // Act
+    const restarted = follow(sut({ ...run, item: 'T-001' }));
+    await pass(LOOK_MS);
+
+    // Assert
+    expect(restarted.end).toBe('ended');
+    expect(builds()).toEqual([
+      '/craft:run T-001',
+      '/craft:run T-003',
+      '/craft:run T-002',
+    ]);
   });
 
   it.each(['no item', 'T-001'])(
@@ -342,7 +366,7 @@ describe('a restart', () => {
     await pass(0);
     stubClaude(root, 'exited', WORKING_ID);
     await pass(9 * LOOK_MS);
-    startDuringListing();
+    startDuring('agents');
 
     // Act
     await pass(LOOK_MS);
@@ -350,6 +374,22 @@ describe('a restart', () => {
     // Assert
     expect(older.end).toBe(TOOK_OVER);
     expect(resumes()).toBe(0);
+  });
+
+  it('Given a start that ends its run, When a newer start comes during the stop, Then the older start does not launch the next item', async () => {
+    // Arrange
+    const sut = start;
+    const older = follow(sut(run));
+    await pass(0);
+    startDuring('stop');
+
+    // Act
+    endWork(FINISHED);
+    await pass(LOOK_MS);
+
+    // Assert
+    expect(older.end).toBe(TOOK_OVER);
+    expect(builds()).toEqual(['/craft:run T-001']);
   });
 
   it('Given a start that waits, When its run is cut and another start launches the next item before its next poll, Then it does not wait on that item', async () => {

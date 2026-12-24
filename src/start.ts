@@ -319,11 +319,12 @@ export const start = async (asked: Start): Promise<void> => {
   const run = { ...asked, order: startsOf(asked) };
   await findLaunched(claude, home, path);
   const last = unsettledRun(home, path);
+  const ended = last ?? awaitedIn(run);
   if (last !== undefined) await adopt(run, last);
   await endRun(run, unsettledRun(home, path));
   await mergeDecided(run);
-  // The run that ended above is the one asked for: it is not built a second time.
-  const named = last?.item === item ? undefined : namedItem(run);
+  // The item that ended above is the one asked for: it is not built a second time.
+  const named = ended?.item === item ? undefined : namedItem(run);
   if (named !== undefined) return buildFrom(run, named);
   return buildNext(run);
 };
