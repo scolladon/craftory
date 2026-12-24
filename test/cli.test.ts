@@ -53,8 +53,8 @@ describe('craftory', () => {
 
   const invoke = invokeOn('finished');
 
-  const launchItem = (item: string): void => {
-    const claude = stubClaude(root, 'ok', FULL_ID);
+  const launchItem = (item: string, mode = 'ok'): void => {
+    const claude = stubClaude(root, mode, FULL_ID);
     mkdirSync(runsPath(home), { recursive: true });
     for (const project of readProjects(home)) {
       const stateDir = createStateDir(runsPath(home));
@@ -316,6 +316,7 @@ describe('craftory', () => {
 
   describe('retry', () => {
     const FIRST_ID = `aaaaaaa1${FULL_ID.slice(8)}`;
+    const SECOND_ID = `aaaaaaa2${FULL_ID.slice(8)}`;
     const PULL_REQUEST = MERGED.url;
     const retried = invokeOn('blocked');
     const journalFile = () => join(home, 'journal');
@@ -333,16 +334,18 @@ describe('craftory', () => {
             ? [event.stateDir]
             : [],
         )
-        .join('');
+        .at(-1) ?? '';
 
     const blockFirstItem = async (): Promise<void> => {
       await expect(retried('start', 'T-001')).rejects.toThrow(
         'T-001 is blocked',
       );
     };
+    const writeLastStatus = (status: string): void =>
+      writeFileSync(join(stateDirOf('T-001'), 'status'), `${status}\n`);
     const endWith = async (status: string): Promise<void> => {
       await blockFirstItem();
-      writeFileSync(join(stateDirOf('T-001'), 'status'), `${status}\n`);
+      writeLastStatus(status);
     };
 
     beforeEach(async () => {
@@ -405,6 +408,60 @@ describe('craftory', () => {
       expect(launches()).toHaveLength(2);
     });
 
+    it('Given an item built again after its first run was over, When it is retried, Then the session of its last run is resumed', async () => {
+      // Arrange
+      const sut = retried;
+      await endWith(`FINISHED ${PULL_REQUEST}`);
+      await sut('start', 'T-001');
+      writeLastStatus('BLOCKED build: tests are red');
+
+      // Act
+      await sut('retry', 'T-001');
+
+      // Assert
+      expect(resumes().map(({ args }) => args[2])).toEqual([SECOND_ID]);
+      expect(launches()).toHaveLength(2);
+    });
+
+    it.each([
+      {
+        state: 'halted',
+        setUp: async () => {
+          await endWith('PAUSED');
+          appendEvent(journalFile(), {
+            kind: 'halted',
+            path: checkout,
+            item: 'T-001',
+            reason: 'PAUSED',
+          });
+        },
+      },
+      {
+        state: 'cut with no status',
+        setUp: async () => {
+          launchItem('T-001', 'working');
+          await retried('pause', '--now');
+        },
+      },
+    ])(
+      'Given an item that is $state, When it is retried, Then its session is resumed and it ends done, launched once',
+      async ({ setUp }) => {
+        // Arrange
+        const sut = retried;
+        await setUp();
+
+        // Act
+        await sut('retry', 'T-001');
+
+        // Assert
+        expect(resumes().map(({ args }) => args[2])).toEqual([FIRST_ID]);
+        expect(launches()).toHaveLength(1);
+        expect(journal()).toContainEqual(
+          expect.objectContaining({ kind: 'done', item: 'T-001' }),
+        );
+      },
+    );
+
     it.each([
       {
         state: 'an item that works',
@@ -451,6 +508,12 @@ describe('craftory', () => {
         state: 'a run that ended not merged',
         setUp: () => endWith(`BLOCKED integrate: not merged ${PULL_REQUEST}`),
         message: `the run of T-001 is over: BLOCKED integrate: not merged ${PULL_REQUEST}`,
+      },
+      {
+        state: 'a run that ended not merged with a control character',
+        setUp: () => endWith('BLOCKED integrate: not merged feat/x\u001b[2J'),
+        message:
+          'the run of T-001 is over: BLOCKED integrate: not merged feat/x [2J',
       },
     ])(
       'Given $state, When T-001 is retried, Then it throws, journals nothing and calls no claude',
