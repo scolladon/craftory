@@ -508,9 +508,9 @@ describe('start', () => {
       reason: 'DONE',
     },
     {
-      given: 'a malformed status',
+      given: 'the bare verb of a cleanup',
       content: 'FINISHED\n',
-      status: { kind: 'malformed', content: 'FINISHED\n' },
+      status: { kind: 'cleaned' },
       outcome: 'blocked',
       reason: 'FINISHED',
     },

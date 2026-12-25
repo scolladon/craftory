@@ -1,5 +1,6 @@
 export type Status =
   | { readonly kind: 'finished'; readonly url: string }
+  | { readonly kind: 'cleaned' }
   | {
       readonly kind: 'blocked';
       readonly phase: string;
@@ -9,6 +10,7 @@ export type Status =
   | { readonly kind: 'unknown'; readonly line: string }
   | { readonly kind: 'malformed'; readonly content: string };
 
+const FINISHED = 'FINISHED';
 const LINE_END = '\n';
 const SPACE = ' ';
 const REASON_SEPARATOR = ': ';
@@ -56,7 +58,7 @@ const parseVerb = (
   line: string,
 ): Status | undefined => {
   switch (verb) {
-    case 'FINISHED':
+    case FINISHED:
       return parseFinished(rest);
     case 'BLOCKED':
       return parseBlocked(rest);
@@ -70,6 +72,8 @@ const parseVerb = (
 export const parseStatus = (content: string): Status => {
   if (!isOneLine(content)) return { kind: 'malformed', content };
   const line = content.slice(0, -LINE_END.length);
+  // A session that delivers nothing ends with the verb alone.
+  if (line === FINISHED) return { kind: 'cleaned' };
   const [verb, rest] = splitOnce(line, SPACE);
   return parseVerb(verb, rest, line) ?? { kind: 'malformed', content };
 };

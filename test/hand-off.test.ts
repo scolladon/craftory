@@ -19,7 +19,7 @@ import { calls, stubClaude } from './claude.ts';
 import { stubGh } from './gh.ts';
 import { createAuthor, git, publish, remoteIn } from './git.ts';
 import { startProcess } from './process.ts';
-import { TRANSCRIPT } from './session.ts';
+import { writeTranscript } from './session.ts';
 
 type Cut = { readonly line: number; readonly when: 'before' | 'after' };
 
@@ -132,7 +132,10 @@ describe('a hand-off', () => {
   const recordTurn = () => {
     recordEvent(
       home,
-      JSON.stringify({ session_id: FULL_ID, transcript_path: TRANSCRIPT }),
+      JSON.stringify({
+        session_id: FULL_ID,
+        transcript_path: writeTranscript(root),
+      }),
     );
   };
   // The lines of another start come while this command answers.

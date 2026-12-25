@@ -1,4 +1,5 @@
-import { readFileSync } from 'node:fs';
+import { readFileSync, statSync } from 'node:fs';
+import type { Run } from './hand-off.ts';
 import { journalPath } from './home.ts';
 import { appendEvent, type Transition } from './journal.ts';
 import { readEvents } from './recorder.ts';
@@ -15,6 +16,8 @@ export type CraftLaunch = {
   readonly stateDir: string;
 };
 
+type LaunchedSession = Pick<Run, 'fullId' | 'at'>;
+
 type TranscriptEntry = {
   readonly toolUseResult?: { readonly stdout?: string };
 };
@@ -22,7 +25,9 @@ type TranscriptEntry = {
 const RUN_COMMAND = '/craft:run';
 const WORD_SEPARATOR = ' ';
 const LINE_END = '\n';
-const RUN_KEY = /^([a-z0-9][a-z0-9-]*)@\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z /m;
+// What craft prints when it opens a run: its id, the time to the second, the path of its ledger.
+const RUN_KEY =
+  /^([a-z0-9][a-z0-9-]*)@(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2})Z .*\/craft-runs\/\1\.md$/gm;
 
 const flagsOf = ({ policy, config }: Project): readonly string[] => [
   ...Object.entries(policy).flatMap(([action, verdict]) => [
@@ -82,15 +87,42 @@ const stdoutOf = (line: string): string => {
   return entry.toolUseResult?.stdout ?? '';
 };
 
-const runIdIn = (transcript: string): string | undefined =>
-  readFileSync(transcript, 'utf8')
+// A session can print the key of an older run before it opens its own.
+const openedSince = (stdout: string, launchedAt: string): string | undefined =>
+  [...stdout.matchAll(RUN_KEY)].find(
+    ([, , openedAt = '']) => openedAt >= launchedAt.slice(0, openedAt.length),
+  )?.[1];
+
+// Claude Code removes old transcripts: one that is gone names no run.
+const runIdIn = (
+  transcript: string,
+  launchedAt: string,
+): string | undefined => {
+  if (statSync(transcript, { throwIfNoEntry: false }) === undefined)
+    return undefined;
+  return readFileSync(transcript, 'utf8')
     .split(LINE_END)
     .filter((line) => line !== '')
-    .map((line) => RUN_KEY.exec(stdoutOf(line))?.[1])
+    .map((line) => openedSince(stdoutOf(line), launchedAt))
     .find((runId) => runId !== undefined);
+};
 
-export const recordRunId = (home: string, fullId: string): void => {
-  const runId = runIdIn(transcriptOf(home, fullId));
+export const findRunId = (
+  home: string,
+  { fullId, at }: LaunchedSession,
+): string | undefined => runIdIn(transcriptOf(home, fullId), at);
+
+export const runIdOf = (home: string, session: LaunchedSession): string => {
+  const runId = findRunId(home, session);
+  if (runId === undefined)
+    throw new Error(
+      `no run id in the transcript of the session ${session.fullId}`,
+    );
+  return runId;
+};
+
+export const recordRunId = (home: string, session: LaunchedSession): void => {
+  const runId = findRunId(home, session);
   if (runId === undefined) return;
   appendEvent(journalPath(home), { kind: 'run', runId });
 };

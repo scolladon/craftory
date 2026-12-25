@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import { appendFileSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { endTurn, stateDirIn, writeElection, writeStatus } from './session.ts';
@@ -6,6 +7,9 @@ const [record = '', mode = '', fullId = '', pid = '', ...args] =
   process.argv.slice(2);
 const FINISHED = 'FINISHED https://example.test/toy/pull/1\n';
 const BLOCKED = 'BLOCKED build: tests are red\n';
+const NOT_MERGED =
+  'BLOCKED integrate: not merged https://example.test/toy/pull/1\n';
+const CRAFT_COMMAND = '/craft:run';
 const ELECTING_PROMPT = '/craft:run T-001';
 const SHORT_ID_LENGTH = 8;
 const COPY_ID = 'c0b1c0b1';
@@ -38,6 +42,11 @@ appendFileSync(
 // Mode `faithful`: one session for each launch, dead once it is stopped. Each stop exits 0.
 // Mode `working`: the same, but the first session has no status until the test writes it.
 // Mode `blocked`: the same as `faithful`, but the first session ends blocked, then finished once it is resumed.
+// Mode `unmerged`: the same as `faithful`, but the first session ends not merged.
+// Modes `dirty`, `lost` and `crashed`: the same as `unmerged`, but a cleanup ends blocked, writes nothing, or dies.
+// Mode `refused`: the same as `unmerged`, for each session of an item.
+// Mode `forgotten`: the same as `faithful`, but the first session is no longer listed, and a stop of it fails.
+const UNMERGED = ['unmerged', 'dirty', 'lost', 'crashed', 'refused'];
 const recorded = (): readonly (readonly string[])[] =>
   readFileSync(record, 'utf8')
     .trimEnd()
@@ -58,12 +67,29 @@ const isStopped = (id: string): boolean => {
   return own.at(-1)?.[0] === 'stop';
 };
 
+const isCleanup = (launch: readonly string[]): boolean =>
+  !launch.at(-1)?.startsWith(CRAFT_COMMAND);
+
+const hasProcess = (launch: readonly string[], id: string): boolean => {
+  if (mode === 'crashed' && isCleanup(launch)) return false;
+  return !isStopped(id);
+};
+
+// The session of a cleanup runs one of the two report commands that end its prompt.
+const report = (launch: readonly string[]): void => {
+  const [cleaned = '', blocked = ''] =
+    launch.at(-1)?.split('\n').slice(-2) ?? [];
+  execFileSync('/bin/sh', ['-c', mode === 'dirty' ? blocked : cleaned], {
+    env: { PATH: process.env.PATH, CRAFT_DRIVER_STATE: stateDirIn(launch) },
+  });
+};
+
 const sessionAt = (launch: readonly string[], index: number): object => ({
   kind: 'background',
   id: idAt(index),
   sessionId: fullIdAt(index),
   name: launch[2],
-  ...(isStopped(idAt(index)) ? {} : { pid: Number(pid) }),
+  ...(hasProcess(launch, idAt(index)) ? { pid: Number(pid) } : {}),
 });
 
 // craft refuses to write a status over another one: the flag fails when the old one is still there.
@@ -73,13 +99,23 @@ const endResumed = (launches: readonly (readonly string[])[]): void => {
   process.stdout.write(`backgrounded · ${id} · resumed\n`);
   const launch = launches.find((_, index) => idAt(index) === id) ?? [];
   endTurn(launch, resumedId);
-  writeFileSync(join(stateDirIn(launch), 'status'), FINISHED, { flag: 'wx' });
+  if (isCleanup(launch)) report(launch);
+  else
+    writeFileSync(join(stateDirIn(launch), 'status'), FINISHED, { flag: 'wx' });
 };
 
 const endRunAt = (index: number): void => {
   process.stdout.write(`backgrounded · ${idAt(index)} · ${args[2]}\n`);
   if (mode === 'working' && index === 0) return;
   endTurn(args, fullIdAt(index));
+  if (isCleanup(args)) {
+    if (mode !== 'lost' && mode !== 'crashed') report(args);
+    return;
+  }
+  if (UNMERGED.includes(mode) && (index === 0 || mode === 'refused')) {
+    writeStatus(args, NOT_MERGED);
+    return;
+  }
   if (mode === 'blocked' && index === 0) {
     writeStatus(args, BLOCKED);
     return;
@@ -96,14 +132,20 @@ const faithful = (): void => {
   const listed = [
     INTERACTIVE_DECOY,
     BACKGROUND_DECOY,
-    ...launches.map(sessionAt),
+    ...launches.map(sessionAt).slice(mode === 'forgotten' ? 1 : 0),
   ];
+  if (mode === 'forgotten' && args[0] === 'stop' && args[1] === idAt(0)) {
+    process.stderr.write(`No session matching '${args[1]}'.\n`);
+    process.exit(1);
+  }
   if (args[0] === 'agents') process.stdout.write(JSON.stringify(listed));
   if (resumed) endResumed(launches);
   else if (args[0] === '--bg') endRunAt(launches.length - 1);
 };
 
-if (['faithful', 'working', 'blocked'].includes(mode)) {
+if (
+  ['faithful', 'working', 'blocked', 'forgotten', ...UNMERGED].includes(mode)
+) {
   faithful();
   process.exit(0);
 }

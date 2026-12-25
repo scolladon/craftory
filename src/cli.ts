@@ -31,7 +31,7 @@ const USAGE = [
   '       craftory accept <item>',
   '       craftory park <item>',
   '       craftory skip <item>',
-  '       craftory retry <item> [<message>]',
+  '       craftory retry [--fresh] <item> [<message>]',
   '       craftory pause [--now]',
   '       craftory backlog lint',
 ].join(LINE_END);
@@ -45,6 +45,7 @@ const PROJECT_OPTIONS = {
   channel: { type: 'string', default: 'remote-control' },
   policy: { type: 'string', multiple: true },
 } as const;
+const RETRY_OPTIONS = { fresh: { type: 'boolean' } } as const;
 const APPROVAL_SEPARATOR = '=';
 const APPROVAL = /^[^=]+=[^=]+$/;
 
@@ -113,11 +114,20 @@ const runRetry = (
   invocation: Invocation,
   args: readonly string[],
 ): Promise<void> => {
-  const [item, message, ...others] = positionalsOf(args);
+  const { values, positionals } = parseArgs({
+    args: [...args],
+    allowPositionals: true,
+    options: RETRY_OPTIONS,
+  });
+  const [item, message, ...others] = positionals;
   if (!item || others.length > 0) throw new Error(USAGE);
   const home = homeOf(invocation);
   const project = projectAt(home, invocation.directory);
-  orderRetry(home, project, { item, message });
+  orderRetry({ claude: invocation.claude, home }, project, {
+    item,
+    message,
+    mode: values.fresh ? 'fresh' : 'continue',
+  });
   return runStart(invocation, []);
 };
 

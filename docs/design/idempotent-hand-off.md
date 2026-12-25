@@ -110,7 +110,7 @@ Measured on 2026-12-23, CLI 2.1.357, one plain Sonnet session in the toy reposit
 | again at once, the process still alive | 0 | `stopped <id>` |
 | three more, the process gone, no `pid` in the listing | 0 each | `stopped <id>` |
 | on a session that crashed | not measured | |
-| on a session that is no longer listed | not measured | |
+| on a session that is no longer listed (2026-12-24, CLI 2.1.358) | 1 | `No session matching '<id>'` |
 
 So no check comes before it. The `stop` line is a record: no code reads it.
 
@@ -186,7 +186,7 @@ would throw too.
 | A project that rests with an election unused, started again later | The election is used if its item is ready. Its line is written once |
 | `claude stop` fails | `start` throws, as today. New: the next start tries again, and launches nothing until it exits 0 |
 | Killed between `claude stop` and the `stop` line | `claude stop` runs twice, one `stop` line |
-| The session crashed, or is no longer listed, when its end is done | `claude stop` runs. What it answers there was not measured. If it fails, every start throws |
+| The session crashed, or is no longer listed, when its end is done | `claude stop` runs. It exits 1 on a session that is no longer listed, and every start throws. After a crash it was not measured |
 | Another start ends the run, or also launches the next item, while `gh` answers this one | This one reads the run again after `gh`. It writes no second outcome, and it stops, settles and launches nothing of the next run |
 | A second start during the wait for the exit | It runs `claude stop` too, and waits for the same exit. One launches, the other refuses. A stop and a leftover can get two lines |
 | `pause --now` killed before its leftovers | The next start stops the session again, cause `pause`, and ends them |

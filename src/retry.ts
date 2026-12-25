@@ -1,16 +1,19 @@
+import { discardOf, pendingDiscard } from './cleanup.ts';
+import { runIdOf } from './craft.ts';
 import { isOver, lastRunOf, type Run, unsettledHandOff } from './hand-off.ts';
 import { journalPath } from './home.ts';
 import { appendEvent, readJournalSoFar } from './journal.ts';
-import { printable } from './printable.ts';
 import type { Project } from './registry.ts';
-import { awaitedMerge } from './scope.ts';
-import { resumeSession } from './session-host.ts';
-import { readStatus } from './state-dir.ts';
+import { awaitedMerge, standingOf } from './scope.ts';
+import { isUnlisted, resumeSession } from './session-host.ts';
 
 export type RetryOrder = {
   readonly item: string;
   readonly message: string | undefined;
+  readonly mode: 'continue' | 'fresh';
 };
+
+type Host = { readonly claude: string; readonly home: string };
 
 const RETRY_MESSAGE =
   'The owner has removed what blocked this run. Continue the same run to its end.';
@@ -27,22 +30,56 @@ const refuseBusy = (home: string, path: string): void => {
     throw new Error(`${merge.item} waits for the merge of ${merge.url}`);
 };
 
-const stateDirToRetry = (home: string, path: string, item: string): string => {
+const runToRetry = (home: string, path: string, item: string): Run => {
   const run = lastRunOf(home, path, item);
   if (run === undefined) throw new Error(`${item} has no run to continue`);
-  const { stateDir } = run;
-  if (!isOver(stateDir)) return stateDir;
-  const status = printable(readStatus(stateDir));
-  throw new Error(`the run of ${item} is over: ${status}`);
+  const events = readJournalSoFar(journalPath(home));
+  if (isOver(run.stateDir) && standingOf(events, path, item) === 'done')
+    throw new Error(`${item} is done`);
+  return run;
 };
 
-export const orderRetry = (
-  home: string,
-  { path }: Project,
-  { item, message }: RetryOrder,
+// Only the last discard of a project is carried out. A halt holds it back.
+const refuseSecondDiscard = (home: string, { path, item }: Run): void => {
+  const pending = pendingDiscard(home, path);
+  if (pending !== undefined && pending.item !== item)
+    throw new Error(
+      `the discard of ${pending.item} has not ended: craftory start carries it out, craftory park ${pending.item} drops it`,
+    );
+};
+
+const orderFresh = (
+  { home }: Host,
+  run: Run,
+  message: string | undefined,
 ): void => {
+  const { path, item, stateDir } = run;
+  if (message !== undefined)
+    throw new Error(`a new run of ${item} takes no message`);
+  refuseSecondDiscard(home, run);
+  // The transcript may be gone since the first discard.
+  const runId = discardOf(home, run)?.runId ?? runIdOf(home, run);
+  appendEvent(journalPath(home), {
+    kind: 'discard',
+    path,
+    item,
+    stateDir,
+    runId,
+    origin: 'cli',
+  });
+};
+
+const orderContinued = (
+  { claude, home }: Host,
+  { path, item, stateDir, fullId }: Run,
+  message: string | undefined,
+): void => {
+  if (isUnlisted(claude, fullId))
+    throw new Error(
+      `the session of ${item} is no longer listed: craftory retry --fresh ${item} discards its run`,
+    );
+  // Another start may have gone on while `claude` answered.
   refuseBusy(home, path);
-  const stateDir = stateDirToRetry(home, path, item);
   const words = message === undefined ? {} : { message };
   appendEvent(journalPath(home), {
     kind: 'retry',
@@ -51,6 +88,22 @@ export const orderRetry = (
     origin: 'cli',
     ...words,
   });
+};
+
+export const orderRetry = (
+  host: Host,
+  { path }: Project,
+  { item, message, mode }: RetryOrder,
+): void => {
+  const { home } = host;
+  refuseBusy(home, path);
+  const run = runToRetry(home, path, item);
+  const isFresh =
+    mode === 'fresh' ||
+    isOver(run.stateDir) ||
+    discardOf(home, run) !== undefined;
+  const order = isFresh ? orderFresh : orderContinued;
+  order(host, run, message);
 };
 
 export const isRetryPending = ({ retry, since }: Run): boolean =>

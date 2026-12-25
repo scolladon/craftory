@@ -11,7 +11,12 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { type CraftLaunch, launchCraft, recordRunId } from '../src/craft.ts';
+import {
+  type CraftLaunch,
+  findRunId,
+  launchCraft,
+  recordRunId,
+} from '../src/craft.ts';
 import { readJournal } from '../src/journal.ts';
 import { recordEvent } from '../src/recorder.ts';
 import { sessionSettings } from '../src/session-settings.ts';
@@ -65,6 +70,15 @@ const LAUNCHES = [
     flags: [],
   },
 ];
+// A repeatable draw: the same seed gives the same mixes.
+const randomFrom = (seed: number) => {
+  let state = seed;
+  return (bound: number): number => {
+    state = (state * 48_271) % 2_147_483_647;
+    return state % bound;
+  };
+};
+const SESSION = { fullId: FULL_ID, at: INSTANT };
 const TRANSCRIPTS = [
   { name: 'the run key opening a stdout', transcript: FIXTURE },
   {
@@ -218,20 +232,20 @@ describe('craft', () => {
     });
   });
 
-  describe('recordRunId', () => {
-    const recordSession = (fullId: string, transcript: string): void => {
-      const path = join(root, `${fullId}.jsonl`);
-      writeFileSync(path, transcript);
-      recordEvent(
-        home,
-        JSON.stringify({
-          session_id: fullId,
-          transcript_path: path,
-          hook_event_name: 'SessionStart',
-        }),
-      );
-    };
+  const recordSession = (fullId: string, transcript: string): void => {
+    const path = join(root, `${fullId}.jsonl`);
+    writeFileSync(path, transcript);
+    recordEvent(
+      home,
+      JSON.stringify({
+        session_id: fullId,
+        transcript_path: path,
+        hook_event_name: 'SessionStart',
+      }),
+    );
+  };
 
+  describe('recordRunId', () => {
     beforeEach(() => {
       recordSession(OTHER_FULL_ID, printed(OTHER_KEY));
     });
@@ -244,7 +258,7 @@ describe('craft', () => {
         recordSession(FULL_ID, transcript);
 
         // Act
-        sut(home, FULL_ID);
+        sut(home, SESSION);
 
         // Assert
         expect(readJournal(join(home, 'journal'))).toEqual([
@@ -259,7 +273,7 @@ describe('craft', () => {
       recordSession(FULL_ID, CALL_LINE);
 
       // Act
-      sut(home, FULL_ID);
+      sut(home, SESSION);
 
       // Assert
       expect(
@@ -272,9 +286,109 @@ describe('craft', () => {
       const sut = recordRunId;
 
       // Act / Assert
-      expect(() => sut(home, FULL_ID)).toThrow(
+      expect(() => sut(home, SESSION)).toThrow(
         `no recorded transcript for the session ${FULL_ID}`,
       );
+    });
+  });
+
+  describe('findRunId', () => {
+    const OLDER_RUN = `== .git/craft-runs/other-run.pointer\n${OTHER_KEY}`;
+    const OWN_RUN =
+      'own-run@2026-12-21T09:30:00Z /toy/.git/craft-runs/own-run.md';
+
+    it.each([
+      {
+        name: 'the key of an older run, then its own',
+        stdouts: [OLDER_RUN, OWN_RUN],
+        expected: 'own-run',
+      },
+      {
+        name: 'both keys in one output',
+        stdouts: [`${OLDER_RUN}\n${OWN_RUN}`],
+        expected: 'own-run',
+      },
+      {
+        name: 'only the key of an older run',
+        stdouts: [OLDER_RUN],
+        expected: undefined,
+      },
+      {
+        name: 'a dated line that names no ledger',
+        stdouts: ['note\nother-run@2026-12-22T21:51:25Z started'],
+        expected: undefined,
+      },
+      {
+        name: 'a dated line with the ledger of another run',
+        stdouts: [
+          'other-run@2026-12-22T21:51:25Z /toy/.git/craft-runs/own-run.md',
+        ],
+        expected: undefined,
+      },
+      {
+        name: 'a dated line whose path goes on after the ledger',
+        stdouts: [
+          'other-run@2026-12-22T21:51:25Z /toy/.git/craft-runs/other-run.md.bak',
+        ],
+        expected: undefined,
+      },
+    ])(
+      'Given a session that printed $name, When its run id is looked for, Then it is $expected',
+      ({ stdouts, expected }) => {
+        // Arrange
+        const sut = findRunId;
+        recordSession(FULL_ID, stdouts.map(printed).join('\n'));
+
+        // Act
+        const runId = sut(home, SESSION);
+
+        // Assert
+        expect(runId).toBe(expected);
+      },
+    );
+
+    it('Given any mix of outputs, When the run id is looked for, Then it is the one that the session opened, or none', () => {
+      // Arrange
+      const sut = findRunId;
+      const next = randomFrom(20_261_224);
+      const noise = [
+        OLDER_RUN,
+        `${OLDER_RUN}\n`,
+        'other-run@2026-12-22T21:51:25Z started',
+        `see ${OWN_RUN}`,
+        'other-run@2026-12-22T21:51:25Z /toy/.git/craft-runs/third.md',
+        'own-run.md',
+        '',
+      ];
+      const pick = () => noise[next(noise.length)] ?? '';
+      const mixes = Array.from({ length: 300 }, () => {
+        const opened = next(4) > 0;
+        const before = Array.from({ length: next(5) }, pick);
+        const after = Array.from({ length: next(5) }, pick);
+        const own = opened ? [`${pick()}\n${OWN_RUN}\n${pick()}`] : [];
+        return { opened, stdouts: [...before, ...own, ...after] };
+      });
+
+      // Act
+      const wrong = mixes.filter(({ opened, stdouts }, index) => {
+        const session = { fullId: `mix-${index}`, at: INSTANT };
+        recordSession(session.fullId, stdouts.map(printed).join('\n'));
+        return sut(home, session) !== (opened ? 'own-run' : undefined);
+      });
+
+      // Assert
+      expect(wrong).toEqual([]);
+    });
+
+    it('Given a transcript that cannot be read, When the run id is looked for, Then it throws', () => {
+      // Arrange
+      const sut = findRunId;
+      recordSession(FULL_ID, '');
+      rmSync(join(root, `${FULL_ID}.jsonl`));
+      mkdirSync(join(root, `${FULL_ID}.jsonl`));
+
+      // Act / Assert
+      expect(() => sut(home, SESSION)).toThrow('EISDIR');
     });
   });
 });

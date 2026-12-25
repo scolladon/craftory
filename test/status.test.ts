@@ -36,6 +36,17 @@ describe('parseStatus', () => {
     },
   );
 
+  it('Given the verb FINISHED alone, When parsed, Then it reads as cleaned', () => {
+    // Arrange
+    const sut = parseStatus;
+
+    // Act
+    const result = sut('FINISHED\n');
+
+    // Assert
+    expect(result).toEqual({ kind: 'cleaned' });
+  });
+
   it.each([
     {
       input: 'BLOCKED integrate: not merged feat/x\n',
@@ -111,7 +122,7 @@ describe('parseStatus', () => {
     'FINISHED https://x.test/a\n\n',
     'DONE\nDONE\n',
     'BLOCKED build: a\nb\n',
-    'FINISHED\n',
+    'FINISHED',
     'FINISHED \n',
     'FINISHED https://\n',
     'FINISHED ftp://x.test/a\n',
