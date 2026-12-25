@@ -52,7 +52,7 @@ The guard never answers `allow`: silence leaves the owner's own permission rules
 
 | File | Change |
 |---|---|
-| `src/guard.ts`, new, about 125 lines | `answerTo(home, approvals, payload)`: a query. It answers the JSON of a deny, or an empty text |
+| `src/guard.ts`, new, about 190 lines | `answerTo(home, approvals, payload)`: a query. It answers the JSON of a deny, or an empty text |
 | `guard-call.ts`, new, 8 lines | The entry. It passes its arguments and stdin to `answerTo`, and writes the answer (D-4) |
 | `src/session-settings.ts` | A third argument, `approvals: readonly string[]`. `PreToolUse` holds the recorder, then the guard. One function builds both hook commands |
 | `src/craft.ts` | Passes `entriesOf(project.policy)` |
@@ -78,16 +78,22 @@ The guard's group:
 Two steps. First `commandsIn` takes out what is text. Then one pattern per action looks for a command.
 
 ```
- git commit -m "deny git push" && bash -c "cd x; git push"
-        │ commandsIn: a quoted text goes, unless a shell runs it (-c, eval, $( ) or it is one plain word
+ git commit -m "deny; git push it" && bash -c "cd x; git push"
+        │ commandsIn: a quoted text goes, unless a shell runs it, or it is one word or a path
         ▼
  git commit -m TEXT &&            ← passes
  cd x; git push                   ← denied
 ```
 
-- The body of a heredoc and a comment go too.
-- A command starts at a line, after `;` `&` `|` `(` `{` `!` or a backquote, or after `then`, `do` and the like.
-  Before its name it can have variables (`A=b`), a runner (`env`, `command`, `exec`, `sudo`, `nohup`, `time`,
+- `commandsIn` reads escapes, comments, heredocs and quotes in one pass, from left to right: what opens first hides
+  the others. So a `<<` in a quote, in a comment, in `<<<` or in `$(( ))` opens no heredoc.
+- A comment goes. The body of a heredoc goes too, but a shell runs its `$( )` and backquotes when its delimiter has no quote:
+  from the first of these, the body stays. The same holds for a text in double quotes.
+- A quoted text stays when it follows the `-c` of a shell or `eval`. It stays as one word when it is one word, or when it starts
+  as a path does (`/`, `~`, `$`, `.`) and is on one line. `$'…'` is a quote.
+- An escaped character counts for itself (`pu\sh`), or for one neutral character (`\;`, `\'`). An escaped line end is nothing.
+- A command starts at a line, after `;` `&` `|` `(` `)` `{` `!` or a backquote, or after `then`, `elif`, `do` and the like.
+  Before its name it can have variables (`A=b`), redirections, a runner (`env`, `command`, `exec`, `sudo`, `nohup`, `time`,
   `timeout`, `xargs`, `node`, `npx`) and a directory. Between its words it can have flags.
 - A craftory command is one whose name is `craftory` or `craftory.ts`. A path that only goes through a
   directory of that name is not one.
@@ -95,9 +101,11 @@ Two steps. First `commandsIn` takes out what is text. Then one pattern per actio
 | Caught | Not caught: a stated limit (SAF-6) |
 |---|---|
 | `git push`, `/usr/bin/git push`, `git -C "a b" push`, `git -c a=b push` | `g=git; $g push`, a git alias, `git send-pack` |
-| `cd x && git push`, a second line, `(git push)`, `if git push` | a script file or an npm script that pushes |
-| `bash -c "git push"`, `eval "git push"`, `"$(gh pr create …)"` | `bash <<E` with the push in its body, `git \` cut at the line end |
-| `A=b git push`, `env A=b git push`, `xargs git push` | `python3 -c "os.system('git push')"`, `ssh host git push`, `find -exec` |
+| `cd x && git push`, a second line, `(git push)`, `if git push`, `elif git push`, `case x in x) git push` | a script file or an npm script that pushes |
+| `bash -c "git push"`, `bash -cl …`, `eval "git push"`, `"$(gh pr create …)"` | `bash <<E` with the push in its body, a `bash -c` inside a `bash -c` |
+| `cat <<E` with `$(git push)` in its body; a push after `echo "a <<E"`, `<<<E` or `$((1<<E))` | a shell with more than 80 characters before its `-c` |
+| `git pu\sh`, `git \` cut at the line end; a push after `it\'s` or `$'it\'s'` | `$'\x67it' push`: a word written in codes |
+| `A=b git push`, `env A=b git push`, `xargs git push`, `timeout 5m git push`, `>log git push` | `python3 -c "os.system('git push')"`, `ssh host git push`, `find -exec` |
 | `gh -R o/r pr create`, `gh pr new`, `gh pr merge` | `gh api` that merges, opens or deletes; an MCP tool |
 | `craftory start`, `node "$W/craftory.ts" policy`, `npx craftory` | `node --import x craftory.ts` |
 
@@ -115,17 +123,22 @@ hand, and it was wrong in all 12 (11 are text in a heredoc). Hits: 83 pushes, 43
 The one false denial in the toy matters: it is craft's own report that a push was refused, in a heredoc
 (`… blocked propose - <<'R'`, then a line that starts with `git push`). Denied, the session could not say it is
 blocked. The rules were written against these same transcripts, so the zeros are not a promise for new ones.
+The draft that was measured first had holes in how it read quotes and heredocs. Once closed, the guard gives the same verdict
+on all 5,254 commands, for each action and for the home. The price of the limits is known too: `echo $(date) git push` is denied, a
+false denial that the sample does not hold.
 
 ### The home (C4)
 
 - **File tools.** `file_path` is absolute when a hook gets it (hooks docs). The guard resolves the nearest ancestor
-  that exists, for the path and for the home, then compares whole directories. Tried: `..`, a symlink to the home
-  or above it, another case on macOS, a file not made yet. `<home>-runs/run-a/status` passes.
+  that exists, for the path and for the home, then compares whole directories. A link that hangs is followed too, as a write
+  makes its target; two links that point at each other throw, so the call is blocked. Tried: `..`, a symlink to the home
+  or above it, a link to a file of the home not made yet, another case on macOS, a file not made yet. `<home>-runs/run-a/status` passes.
 - **Shell commands.** One that names the home is denied, a read included. The name is the last part of its
   path, not followed by a letter, a digit, `_`, `-` or `.`: so `~`, `$HOME` and a relative spelling count, and
-  `<home>-runs` does not. Text taken out by `commandsIn` does not count.
+  `<home>-runs` does not. The case does not count: a macOS disk ignores it. Text taken out by `commandsIn` does not count, so a
+  commit message can name the home. A quoted path with a space counts when it starts with `/`, `~`, `$` or `.`.
 - The recorder writes there as a hook, which is no tool call: the guard never sees it.
-- Limits: a glob, a name built from variables, a program that opens the home by itself (`node -e "…"`).
+- Limits: a quoted relative path with a space (`"a b/.craftory/journal"`), a glob, a name built from variables, a program that opens the home by itself (`node -e "…"`).
 
 ### When the guard fails (C2)
 
@@ -155,7 +168,7 @@ and no path throws, so a renamed field does not open the guard in silence.
 | A retry or a resume | The approvals of the launch, from the saved settings (PB3, F-021) |
 | A sub-agent | Same hooks, same deny |
 | The checkout of craftory changes branch while a session runs, and loses `guard-call.ts` | Each guarded call is blocked until it is back. F-025 runs the hooks from a copy |
-| A very long command | The slowest hostile input tried, 10,000 heredoc openings, took 0.35 s. A usual call takes 0.05 s, start of Node included |
+| A very long command | Heredoc openings with no end are the slow case, and the time grows as the square: 10,000 took 1.3 s, 20,000 took 25 s. Past 10 s the timeout blocks the call. Long runs of quotes, escapes, flags or spaces took under 0.5 s. The slowest command of the sample took less than 1 ms, and the start of Node takes 0.05 s |
 
 ### After a deny (R7)
 
@@ -173,16 +186,16 @@ eight PB14 payloads that both hooks decided: eight denials with `push=never`, no
 
 | # | Choice | Alternatives (≤3) | Recommendation | Why |
 |---|---|---|---|---|
-| C1 | How the guard recognises a call | (a) The start of a command, once heredocs, comments and quoted text are out · (b) The start of a command in the raw text · (c) The words anywhere on a line | (a) | (a) costs about 20 lines more than (b): 0 missed, 0 false. (b) is one pattern: 0 missed, 114 false, one of them craft's report of a refused push. (c) is the hardest to go around, and denies 334 good commands of the toy. A plain prefix misses 167 of 191. Each one lets a script or a variable through. ASK(c): the smallest code favours (b), a session that is not cut for nothing favours (a), the strictest guard favours (c); the owner reserved it |
+| C1 | How the guard recognises a call | (a) The start of a command, once heredocs, comments and quoted text are out · (b) The start of a command in the raw text · (c) The words anywhere on a line | (a) | (a) costs about 65 lines more than (b): 0 missed, 0 false. (b) is one pattern: 0 missed, 114 false, one of them craft's report of a refused push. (c) is the hardest to go around, and denies 334 good commands of the toy. A plain prefix misses 167 of 191. Each one lets a script or a variable through. ASK(c): the smallest code favours (b), a session that is not cut for nothing favours (a), the strictest guard favours (c); the owner reserved it |
 | C2 | The guard fails, times out or cannot read its input | (a) Block, by `onFailure: "block"` · (b) Block, by a `catch` in the entry that exits 2 · (c) Let the call pass | (a) | (a) is one setting and covers a missing file and a timeout, which (b) cannot. Its cost: with a broken guard a session runs no shell command, so it cannot even write its status, and stays silent until the owner looks. (c) keeps the run alive, and an unapproved push then passes with no sign but the hook error. ASK(c): safety favours (a), a build that goes on favours (c); the owner reserved it |
 | C3 | What a cleanup session may do | (a) A discard: the project's `push` approval only. After a merge: nothing · (b) The approvals of the project, as an item session · (c) Nothing, ever | (a) | BUD-5 says it: nothing outward approved, except the discard, under the project's approvals. The discard deletes a branch, which can be a push; `gh pr close` is not guarded. (b) lets a cleanup merge. (c) breaks R-172. The cost of (a) is one function of a few lines. Any push passes in a discard, not a deletion only. Trade-off: outward-approvals-of-a-cleanup -> discard-push-only. Basis: PRD(BUD-5), R-172 |
-| C4 | How a write in the home is recognised | (a) The file tools, and any shell command that names the home, reads included · (b) The file tools only · (c) The file tools, and the shell commands that write: `>`, `tee`, `rm`, `mv`, `cp`, `sed -i` | (a) | `echo … >> <home>/journal` forges an order, and (b) lets it pass. (a) is about 6 lines. Its cost is a denied read: none in the 518 commands of the toy, 59 in the owner's own sessions on craftory, of which 1 has the shape of a write. (c) denies no read, but it is a list to keep up, and `python3 -c` passes. PRJ-2: a session is given no path into the home. ASK(c): the smallest code favours (b), PRJ-2 favours (a); the brief says a write, and (a) denies reads too; the owner reserved it |
+| C4 | How a write in the home is recognised | (a) The file tools, and any shell command that names the home, reads included · (b) The file tools only · (c) The file tools, and the shell commands that write: `>`, `tee`, `rm`, `mv`, `cp`, `sed -i` | (a) | `echo … >> <home>/journal` forges an order, and (b) lets it pass. (a) is about 10 lines. Its cost is a denied read: none in the 518 commands of the toy, 59 in the owner's own sessions on craftory, of which 1 has the shape of a write. (c) denies no read, but it is a list to keep up, and `python3 -c` passes. PRJ-2: a session is given no path into the home. ASK(c): the smallest code favours (b), PRJ-2 favours (a); the brief says a write, and (a) denies reads too; the owner reserved it |
 | C5 | R-036: every handler in the settings is the recorder | (a) Superseded for that part: the handlers are the recorder on each event, and the guard on `PreToolUse` · (b) The recorder's entry also guards | (a) | SES-1: the inline settings carry the state directory, the recorder and the guard. With (b) a failure of the recorder would block calls. The rest of R-036 stands: the keys are `env` and `hooks`. Trade-off: handlers-in-the-settings -> recorder-and-guard. Basis: BRIEF(the guard changes that on purpose), PRD(SES-1) |
 | C6 | Which sessions are denied craftory commands | (a) Every session craftory starts today · (b) Item sessions only, with the kind as an argument | (a) | No cleanup needs one, and (b) adds a value for a case nobody needs yet. The console session brings it. Trade-off: craftory-commands-in-a-cleanup -> denied. Basis: DOCTRINE(D-1), PRD(ORD-5) |
 | C7 | How the deny is answered | (a) `permissionDecision: deny` in JSON, exit 0 · (b) Exit 2 with the reason on stderr | (a) | PB14 saw (a) win over an `allow`; exit 2 was not tried. Trade-off: form-of-a-deny -> json. Basis: docs/probes/PB14.md |
 
 If the owner picks otherwise: C1 (b) drops `commandsIn` and lets a command start after `-c "`. C2 (c) drops
-`onFailure` and the error on an unknown call. C4 (b) drops `names`.
+`onFailure` and the error on an unknown call. C4 (b) drops `isNamed`.
 
 ## Test strategy
 
