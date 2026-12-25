@@ -269,7 +269,7 @@
   - Delivers: approval is data in the craftory home, per project and per action. `init` asks, on the SAF-1 table: `push` and `propose` required, `integrate` and `external-send` not approved by default, `teardown` follows `integrate`, `backlog-write` approved by default. `craftory policy` shows and sets the approvals. craftory passes every action to the engine: `--policy <action>=always` when approved, `=never` when not.
   - Evidence: tests: a project that refuses `push` or `propose` is not registered; a launched prompt holds its `--policy` flags from that data and from nothing else.
   - Not here: the caps in `policy` (F-028); the owner's confirmation of `policy` (F-026).
-- [ ] **F-023** Guard: deny what is not approved
+- [x] **F-023** Guard: deny what is not approved — [design](docs/design/guard-deny-unapproved.md)
   - covers: SAF-2, PRJ-2, ORD-5
   - size: M
   - deps: PB14, F-004, F-022
