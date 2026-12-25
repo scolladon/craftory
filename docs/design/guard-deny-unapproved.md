@@ -52,7 +52,8 @@ The guard never answers `allow`: silence leaves the owner's own permission rules
 
 | File | Change |
 |---|---|
-| `src/guard.ts`, new, about 190 lines | `answerTo(home, approvals, payload)`: a query. It answers the JSON of a deny, or an empty text |
+| `src/shell-text.ts`, new, about 300 lines | `commandsIn(text)`: a query. The commands a shell runs in a text, one on each line |
+| `src/guard.ts`, new, about 160 lines | `answerTo(home, approvals, payload)`: a query. It answers the JSON of a deny, or an empty text |
 | `guard-call.ts`, new, 8 lines | The entry. It passes its arguments and stdin to `answerTo`, and writes the answer (D-4) |
 | `src/session-settings.ts` | A third argument, `approvals: readonly string[]`. `PreToolUse` holds the recorder, then the guard. One function builds both hook commands. The settings also hold `disableAllHooks: false` (R-203) |
 | `src/craft.ts` | Passes `entriesOf(project.policy)` |
@@ -75,26 +76,31 @@ The guard's group:
 
 ### How a call is recognised (C1)
 
-Two steps. First `commandsIn` takes out what is text. Then one pattern per action looks for a command.
+Two steps. First `commandsIn` (`src/shell-text.ts`) reads the text as a shell does, and puts each command on
+a line of its own. Then one pattern per action looks at the start of each line.
 
 ```
- git commit -m "deny; git push it" && bash -c "cd x; git push"
-        │ commandsIn: a quoted text goes, unless a shell runs it, or it is one word or a path
+ git commit -m "deny $(date); git push it" && bash -c "cd x; git push"
+        │ commandsIn
         ▼
- git commit -m TEXT &&            ← passes
- cd x; git push                   ← denied
+ date                             ← what the text runs
+ git commit -m TEXT               ← passes
+ bash -c TEXT
+ cd x
+ git push                         ← denied
 ```
 
-- `commandsIn` reads escapes, comments, heredocs and quotes in one pass, from left to right: what opens first hides
-  the others. So a `<<` in a quote, in a comment, in `<<<` or in `$(( ))` opens no heredoc.
-- A comment goes. The body of a heredoc goes too, but a shell runs its `$( )` and backquotes when its delimiter has no quote:
-  from the first of these, the body stays. The same holds for a text in double quotes.
-- A quoted text stays when it follows the `-c` of a shell or `eval`. It stays as one word when it is one word, or when it starts
-  as a path does (`/`, `~`, `$`, `.`) and is on one line. `$'…'` is a quote.
+- It reads one character after the other: what opens first hides the others. So a `<<` in a quote, in a comment, in `<<<`
+  or in `$(( ))` opens no heredoc, and a quote inside a `$( )` closes no quote around it.
+- A comment goes. So does the body of a heredoc.
+- The commands of a `$( )` or of backquotes get their own lines, wherever a shell runs them: in a word, in a text in double
+  quotes, in the body of a heredoc with a plain mark. One neutral character stays in their place.
+- What follows the `-c` of a shell, or `eval`, is read again as that shell gets it: its pieces joined, its escapes out.
+- A quoted text stays as one word when it is one word, or when it starts as a path does (`/`, `~`, `.`, `$X/`) and is
+  on one line. Any other text is the word `TEXT`. `$'…'` is a quote.
 - An escaped character counts for itself (`pu\sh`), or for one neutral character (`\;`, `\'`). An escaped line end is nothing.
-- A command starts at a line, after `;` `&` `|` `(` `)` `{` `!` or a backquote, or after `then`, `elif`, `do` and the like.
-  Before its name it can have variables (`A=b`), redirections, a runner (`env`, `command`, `exec`, `sudo`, `nohup`, `time`,
-  `timeout`, `xargs`, `node`, `npx`) and a directory. Between its words it can have flags.
+- Before the name of a command there can be `then`, `do` and the like, variables (`A=b`), a runner with its flags (`RUNNER`
+  in `src/guard.ts` lists them) and a directory. Between its words there can be flags. A redirection gets its own line.
 - A craftory command is one whose name is `craftory` or `craftory.ts`. A path that only goes through a
   directory of that name is not one.
 
@@ -102,8 +108,8 @@ Two steps. First `commandsIn` takes out what is text. Then one pattern per actio
 |---|---|
 | `git push`, `/usr/bin/git push`, `git -C "a b" push`, `git -c a=b push` | `g=git; $g push`, a git alias, `git send-pack` |
 | `cd x && git push`, a second line, `(git push)`, `if git push`, `elif git push`, `case x in x) git push` | a script file or an npm script that pushes |
-| `bash -c "git push"`, `bash -cl …`, `eval "git push"`, `"$(gh pr create …)"` | `bash <<E` with the push in its body, a `bash -c` inside a `bash -c` |
-| `cat <<E` with `$(git push)` in its body; a push after `echo "a <<E"`, `<<<E` or `$((1<<E))` | a shell with more than 80 characters before its `-c` |
+| `bash -c "git push"`, `bash -cl …`, `eval "git push"`, `"$(gh pr create …)"` | `bash <<E` with the push in its body, `$(which git) push` |
+| `cat <<E` with `$(git push)` in its body; a push after `echo "a <<E"`, `<<<E` or `$((1<<E))` | a runner that `RUNNER` does not list: `coproc git push` |
 | `git pu\sh`, `git \` cut at the line end; a push after `it\'s` or `$'it\'s'` | `$'\x67it' push`: a word written in codes |
 | `A=b git push`, `env A=b git push`, `xargs git push`, `timeout 5m git push`, `>log git push` | `python3 -c "os.system('git push')"`, `ssh host git push`, `find -exec` |
 | `gh -R o/r pr create`, `gh pr new`, `gh pr merge` | `gh api` that merges, opens or deletes; an MCP tool |
@@ -123,14 +129,16 @@ hand, and it was wrong in all 12 (11 are text in a heredoc). Hits: 83 pushes, 43
 The one false denial in the toy matters: it is craft's own report that a push was refused, in a heredoc
 (`… blocked propose - <<'R'`, then a line that starts with `git push`). Denied, the session could not say it is
 blocked. The rules were written against these same transcripts, so the zeros are not a promise for new ones.
-The draft that was measured first had holes in how it read quotes and heredocs. Once closed, the guard gives the same verdict
-on all 5,254 commands, for each action and for the home. The price of the limits is known too: `echo $(date) git push` is denied, a
-false denial that the sample does not hold.
+The first version was one regular expression, and the review found holes in how it read nested quotes. With the reader, the
+verdict is the same on all 5,254 commands, for each action and for the home. A random search gave it 3.5 million commands
+that tree-sitter-bash reads as a push: none passed. One false denial is known: a file name such as `craftory.ts` alone on a line
+of an array, or as a label of a `case`.
 
 ### The home (C4)
 
 - **File tools.** `file_path` is absolute when a hook gets it (hooks docs). The guard resolves the nearest ancestor
-  that exists, for the path and for the home, then compares whole directories. A link that hangs is followed too, as a write
+  that exists, for the path and for the home, then compares whole directories. It judges the path as written and with its `..`
+  taken out, as a tool can do either. A link that hangs is followed too, as a write
   makes its target; two links that point at each other throw, so the call is blocked. Tried: `..`, a symlink to the home
   or above it, a link to a file of the home not made yet, another case on macOS, a file not made yet. `<home>-runs/run-a/status` passes.
 - **Shell commands.** One that names the home is denied, a read included. The name is the last part of its

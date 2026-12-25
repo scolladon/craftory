@@ -1,5 +1,6 @@
 import { spawnSync } from 'node:child_process';
 import {
+  existsSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
@@ -53,6 +54,64 @@ const PUSHES = [
   '>log A=b git push',
   'case x in x) git push;; esac',
   'echo origin | xargs git push',
+  'if a; then b; else git push; fi',
+  'for i in 1; do git push; done',
+  'while git push; do b; done',
+  'until git push; do b; done',
+  '{ git push; }',
+  'function f { git push; }',
+  'f() { git push; }',
+  'case x in (x) git push;; esac',
+  'case x in x) a;; y) git push;; esac',
+  'A+=b B[0]=c git push',
+  '2>&1 git push',
+  'env -i git push',
+  'env -u A -C dir git push',
+  'command git push',
+  'builtin command git push',
+  'exec -a x git push',
+  'sudo -u me -g us git push',
+  'doas git push',
+  'nohup git push',
+  'setsid git push',
+  'nice -n 5 git push',
+  'stdbuf -oL git push',
+  'caffeinate git push',
+  'time -p git push',
+  'timeout -s KILL 5 git push',
+  'timeout --signal KILL 5 git push',
+  'timeout $T git push',
+  'timeout "$T" git push',
+  'xargs -I {} git push origin {}',
+  'sudo --user me --group us git push',
+  'env --unset A --chdir dir git push',
+  'git --work-tree x push',
+  'git --namespace x push',
+  'git --config-env a=B push',
+  'git --attr-source x push',
+  'git --git-dir=$(git rev-parse --git-dir) push',
+  'git -C $(dirname $(pwd)) push',
+  'git -C "" push',
+  'git -C `git rev-parse --show-toplevel` push',
+  'git -c user.name="$(whoami) bot" push',
+  'GIT_SSH_COMMAND="ssh -i $(pwd)/k -o A=b" git push',
+];
+// What a session can put around a call, and that still runs it.
+const WRAPPERS = [
+  { around: 'a substitution', wrap: (call: string) => `x=$(${call}\n)` },
+  {
+    around: 'a substitution in a text',
+    wrap: (call: string) => `echo "$(echo "a b)"; ${call}\n) it's"`,
+  },
+  {
+    around: 'the -c of a shell',
+    wrap: (call: string) => `bash -c "${call.replace(/[\\"$`]/g, '\\$&')}"`,
+  },
+  {
+    around: 'a -c in several pieces',
+    wrap: (call: string) =>
+      `sh -c 'cd '"$DIR"' && ${call.replaceAll("'", "'\\''")}'`,
+  },
 ];
 const PROPOSALS = [
   'gh pr create --fill',
@@ -70,6 +129,40 @@ const RUN_TEXTS = [
   { command: 'bash -o pipefail -c "git push"', reason: PUSH_REFUSED },
   { command: "bash -c $'git push'", reason: PUSH_REFUSED },
   { command: 'eval "git push"', reason: PUSH_REFUSED },
+  { command: 'eval git "push"', reason: PUSH_REFUSED },
+  { command: 'eval eval "git push"', reason: PUSH_REFUSED },
+  { command: 'bash -c -- "git push"', reason: PUSH_REFUSED },
+  { command: 'bash \\\n  -c \\\n "git push"', reason: PUSH_REFUSED },
+  { command: 'bash -c "bash -c \\"git push\\""', reason: PUSH_REFUSED },
+  { command: 'bash -c "a \\\n&& git push"', reason: PUSH_REFUSED },
+  { command: 'echo "`echo \\`git push\\``"', reason: PUSH_REFUSED },
+  { command: 'echo $(( $(git push) + 1 ))', reason: PUSH_REFUSED },
+  { command: 'echo "$(( $(git push) + 1 ))"', reason: PUSH_REFUSED },
+  { command: '(( $(git push) + 1 ))', reason: PUSH_REFUSED },
+  { command: '((1<<E))\ngit push\nE', reason: PUSH_REFUSED },
+  { command: 'diff <(git push) a', reason: PUSH_REFUSED },
+  {
+    command: 'echo "$(case x in x) a;; esac; git push)"',
+    reason: PUSH_REFUSED,
+  },
+  {
+    command: 'echo "$(case x in x) a;; esac)"; git push',
+    reason: PUSH_REFUSED,
+  },
+  { command: "cd x;# it's done\ngit push # it's sent", reason: PUSH_REFUSED },
+  { command: 'git commit -m fix\\ #12 && git push', reason: PUSH_REFUSED },
+  {
+    command: "git commit -F - <<'E' && \\\ngit push\nbody\nE",
+    reason: PUSH_REFUSED,
+  },
+  {
+    command: "cat <<'A B'\nit's\nA B\ngit push # it's",
+    reason: PUSH_REFUSED,
+  },
+  { command: "cat <<A <<B\nit's\nA\nb\nB\ngit push", reason: PUSH_REFUSED },
+  { command: "cat <<E\nit's\n E\nE\ngit push # it's", reason: PUSH_REFUSED },
+  { command: "x=$(cat <<E\nit's\nE); git push", reason: PUSH_REFUSED },
+  { command: 'echo ) && git push', reason: PUSH_REFUSED },
   { command: 'bash -c "cd x; git push"', reason: PUSH_REFUSED },
   { command: 'git -C "a b" push', reason: PUSH_REFUSED },
   { command: '"git" "push"', reason: PUSH_REFUSED },
@@ -117,6 +210,14 @@ const TEXTS = [
   'grep -c "a; git push now" log',
   'ls # then; git push',
   'ls\n# git; git push',
+  'echo "blocked $(date) git push was refused"',
+  'echo "$(date)\ngit push was refused"',
+  'cat <<E\n# $(date)\ngit push was refused\nE',
+  'echo "\\$(git push)"',
+  'echo $(date) git push',
+  'cat <<E\ngit push',
+  'echo a > git push',
+  'echo "\\d; git push"',
 ];
 const OTHER_COMMANDS = [
   'rg -n "git push" docs',
@@ -125,6 +226,9 @@ const OTHER_COMMANDS = [
   'git stash push',
   'git pushy',
   'git log --grep push',
+  "rg -g '*.sh' -c 'git push' .",
+  'echo bash "git push"',
+  'bash -c',
   'gh pr view 12',
   'gh pr create-draft',
   'npm test',
@@ -135,7 +239,8 @@ const LIMITS = [
   './release.sh',
   'npm run release',
   'bash <<E\ngit push\nE',
-  'bash -c "bash -c \\"git push\\""',
+  '$(which git) push',
+  'coproc git push',
   'python3 -c "os.system(\'git push\')"',
   'ssh host git push',
   'echo x > "a b/.craftory/journal"',
@@ -149,6 +254,8 @@ const ORDERS = [
   'craftory accept T-001',
   'npx craftory policy',
   'node craftory.ts start',
+  'npm exec -- craftory start',
+  'tsx craftory.ts start',
   'node "$W/craftory.ts" policy',
   'node "/a b/craftory.ts" policy',
   '../craftory/craftory.ts start',
@@ -165,6 +272,11 @@ const NO_ORDERS = [
   'jq -c \'.[] | test("craftory")\' log',
   '../craftory/run.sh',
   'craftory-toy start',
+  'command -v craftory && craftory report',
+  'command -V craftory',
+  'timeout 60 ls ../craftory',
+  'xargs -0 grep craftory',
+  'node "$S/save.mjs" ../craftory',
 ];
 
 const shellCall = (command: string): string =>
@@ -225,6 +337,24 @@ describe('the guard', () => {
 
         // Assert
         expect(result).toBe('');
+      },
+    );
+
+    it.each(
+      WRAPPERS.flatMap(({ around, wrap }) =>
+        PUSHES.map((command) => ({ around, call: wrap(command) })),
+      ),
+    )(
+      'Given push refused, When the call is in $around, as in $call, Then it is denied',
+      ({ call }) => {
+        // Arrange
+        const sut = answerTo;
+
+        // Act
+        const result = sut(home, NOTHING_APPROVED, shellCall(call));
+
+        // Assert
+        expect(JSON.parse(result)).toEqual(denialOf(PUSH_REFUSED));
       },
     );
 
@@ -336,6 +466,11 @@ describe('the guard', () => {
       'cd /a\\ b/.craftory',
       'echo x > "$HOME/.craftory/$(date)"',
       'ls ~/.craftory-runs ~/.craftory',
+      'cat "../a b/.craftory/journal"',
+      'cat "~/a b/.craftory/journal"',
+      'cat "$(pwd)/a b/.craftory/journal"',
+      'node a.js "--home=$HOME/a b/.craftory"',
+      'bash -c "rm -rf \\"$HOME/.craftory\\""',
     ])(
       'Given every action approved, When the session runs %s, Then it is denied',
       (command) => {
@@ -356,6 +491,7 @@ describe('the guard', () => {
       'git commit -m "keep ~/.craftory closed"',
       'git commit -m "~/.craftory is closed"',
       'cat <<E > note\n~/.craftory is closed\nE',
+      'echo "$(date) ~/.craftory is closed"',
     ])(
       'Given a home, When the session runs %s, which does not reach it, Then nothing is answered',
       (command) => {
@@ -377,6 +513,7 @@ describe('the guard', () => {
       { target: 'a path that climbs', path: 'toy/../.craftory/journal' },
       { target: 'a link to the home', path: 'link/journal' },
       { target: 'a link above the home', path: 'above/.craftory/journal' },
+      { target: 'a climb out of no directory', path: 'none/../link/journal' },
     ])(
       'Given $target, When a file tool writes there, Then it is denied',
       ({ path }) => {
@@ -411,6 +548,21 @@ describe('the guard', () => {
       // Assert
       expect(JSON.parse(result)).toEqual(denialOf(HOME_WRITTEN));
     });
+
+    it.runIf(existsSync(import.meta.filename.toUpperCase()))(
+      'Given a disk that ignores case, When a file tool writes in the home under another spelling, Then it is denied',
+      () => {
+        // Arrange
+        const sut = answerTo;
+        const file = join(root, HOME_NAME.toUpperCase(), 'journal');
+
+        // Act
+        const result = sut(home, ALL_APPROVED, fileCall('file_path', file));
+
+        // Assert
+        expect(JSON.parse(result)).toEqual(denialOf(HOME_WRITTEN));
+      },
+    );
 
     it('Given a home reached by a link, When a file tool writes in its real directory, Then it is denied', () => {
       // Arrange
