@@ -3,7 +3,7 @@
 > Brief: F-022 (SAF-1, SAF-2). Approval is data in the craftory home, per project and per action.
 > `init` asks for it, `craftory policy` shows and sets it, and every launch passes every action to craft:
 > `=always` when approved, `=never` when not.
-> Status: self-reviewed ×2. C1, C2 and C3 wait for the owner; the text is written on their recommendation
+> Status: self-reviewed ×2, settled by rulings R-186..R-195, no open candidate
 
 ## Context
 
