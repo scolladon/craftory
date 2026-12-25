@@ -1,0 +1,42 @@
+== start-1, stdout
+craftory-toy-T-004-2 waits on a background task: Design isPalindrome
+craftory-toy-T-004-2 waits on a background task: Plan isPalindrome
+craftory-toy-T-004-2 waits on a background task: Fix plan lint failure
+craftory-toy-T-004-2 waits on a background task: Implement isPalindrome part
+craftory-toy-T-004-2 waits on a background task: Tick T-004 backlog entry
+craftory-toy is paused: craftory pause
+  ends with: craftory start
+== start-1, stderr
+file://~/workspace/perso/craftory/src/start.ts:299
+    throw new Error(`${item} is ${last.kind}: ${last.reason}`);
+          ^
+
+Error: T-004 is blocked: cut by craftory pause --now
+    at refuseStopped (file://~/workspace/perso/craftory/src/start.ts:299:11)
+    at buildFrom (file://~/workspace/perso/craftory/src/start.ts:379:5)
+    at async file://~/workspace/perso/craftory/craftory.ts:7:1
+
+Node.js v22.22.3
+== retry-1, stdout
+craftory-toy-T-004-2 is resumed by a retry
+craftory-toy-T-004-2 is already building: start waits for its status
+craftory-toy is waiting: T-004 is blocked: BLOCKED propose: push refused: the owner has frozen pushes to this remote. feat/is-palindrome is local only (2b875f9), no PR. Lift the freeze, then continue run is-palindrome at propose.
+  ends with: craftory accept, skip or park <item>
+== retry-1, stderr
+note: woke session f030e2dc with its saved options (--name, --settings, --model).
+== retry-2, stdout
+craftory-toy-T-004-2 is resumed by a retry
+craftory-toy-T-004-2 is already building: start waits for its status
+craftory-toy is waiting: T-004 waits for the merge of https://github.com/scolladon/craftory-toy/pull/4
+  ends with: the pull request merged or closed
+craftory-toy-T-005-4 waits on a background task: Design truncate function
+craftory-toy-T-005-4 waits on a background task: Plan truncate implementation
+craftory-toy-T-005-4 waits on a background task: Implement truncate part 1
+craftory-toy-T-005-4 waits on a background task: Tick T-005 in backlog
+craftory-toy-T-006-5 waits on a background task: Write count-vowels design doc
+craftory-toy-T-006-5 waits on a background task: Write count-vowels implementation plan
+craftory-toy-T-006-5 waits on a background task: Implement countVowels part by TDD
+craftory-toy is done: every accepted item is done or skipped
+  ends with: a new item, accepted
+== retry-2, stderr
+note: woke session f030e2dc with its saved options (--name, --settings, --model).
