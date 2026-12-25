@@ -173,6 +173,10 @@ describe('craftory', () => {
         message: 'not an approval: push=ask;',
       },
       {
+        flags: [...REQUIRED, '--config', 'toy --policy integrate=always'],
+        message: 'not a config name: toy --policy integrate=always',
+      },
+      {
         flags: ['--policy', 'propose=always'],
         message: 'not registered: craftory needs push approved',
       },

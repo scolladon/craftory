@@ -59,12 +59,15 @@ const PROJECT_OPTIONS = {
 } as const;
 const RETRY_OPTIONS = { fresh: { type: 'boolean' } } as const;
 const NEXT_START = 'applies from the next craftory start';
-// The item is a part of the launched prompt: a space in it would add a flag.
-const ITEM_ID = /^\w[\w-]*$/;
+// The item and the config name are parts of the launched prompt: a space in one would add a flag.
+const PROMPT_WORD = /^\w[\w-]*$/;
 
 const projectFrom = (args: readonly string[], directory: string): Project => {
   const { values } = parseArgs({ args: [...args], options: PROJECT_OPTIONS });
   const { name, path, policy = [], ...settled } = values;
+  const { config } = settled;
+  if (config !== undefined && !PROMPT_WORD.test(config))
+    throw new Error(`not a config name: ${config}`);
   const checkout = resolve(directory, path);
   return {
     name: name ?? basename(checkout),
@@ -86,7 +89,7 @@ const positionalsOf = (args: readonly string[]): readonly string[] =>
 
 const itemFrom = (args: readonly string[]): string => {
   const [item = '', ...others] = positionalsOf(args);
-  if (!ITEM_ID.test(item) || others.length > 0) throw new Error(USAGE);
+  if (!PROMPT_WORD.test(item) || others.length > 0) throw new Error(USAGE);
   return item;
 };
 

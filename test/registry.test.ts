@@ -30,6 +30,8 @@ const MOVED_CRAFT_PROJECT: Project = {
   ...CRAFT_PROJECT,
   path: '/work/toy-moved',
 };
+// An object lists a key like this one before the others, whatever was added last.
+const NUMBERED_CRAFT_PROJECT: Project = { ...CRAFT_PROJECT, name: '2048' };
 
 describe('registry', () => {
   let home: string;
@@ -69,8 +71,13 @@ describe('registry', () => {
       registered: [CRAFT_PROJECT, PLAIN_PROJECT, MOVED_CRAFT_PROJECT],
       expected: [PLAIN_PROJECT, MOVED_CRAFT_PROJECT],
     },
+    {
+      name: 'one path under a word then a number',
+      registered: [CRAFT_PROJECT, PLAIN_PROJECT, NUMBERED_CRAFT_PROJECT],
+      expected: [NUMBERED_CRAFT_PROJECT, PLAIN_PROJECT],
+    },
   ])(
-    'Given $name registered, When the projects are read, Then each record comes back in registration order',
+    'Given $name registered, When the projects are read, Then one record comes back for each name and each path',
     ({ registered, expected }) => {
       // Arrange
       const sut = registerProject;
