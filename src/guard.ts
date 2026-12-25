@@ -1,6 +1,10 @@
 import { existsSync, lstatSync, readlinkSync, realpathSync } from 'node:fs';
 import { basename, dirname, join, resolve, sep } from 'node:path';
-import { refusalOfTrace } from './ai-trace.ts';
+import {
+  type Environment,
+  refusalOfTrace,
+  type ShellCall,
+} from './ai-trace.ts';
 import { commandsIn, FILLER } from './shell-text.ts';
 
 const MISSING_HOME = 'the craftory home argument is missing';
@@ -84,23 +88,29 @@ const isInside = (home: string, path: string): boolean =>
     `${realPathOf(written)}${sep}`.startsWith(`${realPathOf(home)}${sep}`),
   );
 
+// The line keeps its case: it can name a file.
+const guardedIn = (lines: readonly string[]) =>
+  GUARDED.flatMap(({ action, call, pattern }) =>
+    lines
+      .filter((line) => pattern.test(caseless(line)))
+      .map((line) => ({ action, call, line })),
+  );
+
 const refusalOfGuarded = (
   home: string,
   approvals: readonly string[],
-  { directory, command }: ShellCall,
-  lines: readonly string[],
+  call: ShellCall,
 ): string | undefined => {
-  const guarded = GUARDED.filter(({ pattern }) =>
-    lines.some((line) => pattern.test(line)),
-  );
+  const guarded = guardedIn(call.lines);
   const refused = guarded.find(
     ({ action }) => !approvals.includes(`${action}=always`),
   );
   if (refused)
     return `craftory denies ${refused.call}: the project did not approve ${refused.action}`;
   const [first] = guarded;
-  const trace = first && refusalOfTrace(home, directory, command);
-  return trace && `craftory denies ${first.call}: ${trace}`;
+  const lines = guarded.map(({ line }) => line);
+  const reason = first && refusalOfTrace(home, call, lines);
+  return reason && `craftory denies ${first.call}: ${reason}`;
 };
 
 const refusalOfShell = (
@@ -108,14 +118,12 @@ const refusalOfShell = (
   approvals: readonly string[],
   call: ShellCall,
 ): string | undefined => {
-  const commands = commandsIn(call.command);
-  if (isNamed(home, commands.join('\n'))) return HOME_NAMED;
-  const lines = commands.map(caseless);
-  if (lines.some((line) => ORDER.test(line))) return ORDER_REFUSAL;
-  return refusalOfGuarded(home, approvals, call, lines);
+  if (isNamed(home, call.lines.join('\n'))) return HOME_NAMED;
+  if (call.lines.some((line) => ORDER.test(caseless(line))))
+    return ORDER_REFUSAL;
+  return refusalOfGuarded(home, approvals, call);
 };
 
-type ShellCall = { readonly directory: string; readonly command: string };
 type GuardedCall = {
   readonly cwd: string;
   readonly tool_input: {
@@ -129,10 +137,16 @@ const refusalOf = (
   home: string,
   approvals: readonly string[],
   { cwd, tool_input }: GuardedCall,
+  environment: Environment,
 ): string | undefined => {
   const { command, file_path, notebook_path } = tool_input;
   if (command !== undefined)
-    return refusalOfShell(home, approvals, { directory: cwd, command });
+    return refusalOfShell(home, approvals, {
+      directory: cwd,
+      command,
+      lines: commandsIn(command),
+      environment,
+    });
   const path = file_path ?? notebook_path;
   if (path === undefined) throw new Error(UNKNOWN_CALL);
   return isInside(home, path) ? HOME_WRITTEN : undefined;
@@ -152,8 +166,9 @@ export const answerTo = (
   home: string | undefined,
   approvals: readonly string[],
   payload: string,
+  environment: Environment = {},
 ): string => {
   if (!home) throw new Error(MISSING_HOME);
-  const reason = refusalOf(home, approvals, JSON.parse(payload));
+  const reason = refusalOf(home, approvals, JSON.parse(payload), environment);
   return reason === undefined ? '' : denial(reason);
 };

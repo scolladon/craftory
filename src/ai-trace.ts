@@ -1,7 +1,15 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 
+export type Environment = Readonly<Record<string, string | undefined>>;
+// `lines` holds each command that a shell runs in `command`.
+export type ShellCall = {
+  readonly directory: string;
+  readonly command: string;
+  readonly lines: readonly string[];
+  readonly environment: Environment;
+};
 type Text = { readonly place: string; readonly text: string };
 
 const PATTERNS_FILE = 'ai-traces';
@@ -23,6 +31,9 @@ const UNPUSHED = [
   '--remotes',
   '--format=%B',
 ];
+const BODY_FILE = / (?:--body-file[ =]|-F ?)(\S+)/;
+const STDIN = '-';
+const VARIABLE = /\$\{?(\w+)\}?/g;
 
 // The owner writes this file by hand. It adds to the defaults.
 const patternsOf = (home: string): readonly string[] => {
@@ -38,6 +49,25 @@ const patternsOf = (home: string): readonly string[] => {
 const unpushedMessages = (directory: string): string =>
   execFileSync('git', ['-C', directory, ...UNPUSHED], { encoding: 'utf8' });
 
+const assignedIn = (command: string, name: string): string | undefined =>
+  new RegExp(`(?:^|[\\s;&(])${name}=["']?([^\\s;&"')]+)`).exec(command)?.[1];
+
+// A variable that the command sets can hold one of the environment.
+const expanded = ({ command, environment }: ShellCall, path: string): string =>
+  path
+    .replace(VARIABLE, (all, name) => assignedIn(command, name) ?? all)
+    .replace(VARIABLE, (all, name) => environment[name] ?? all);
+
+// The files that the guarded lines name. The text of one that the command writes is in the command.
+const bodyFilesOf = (
+  call: ShellCall,
+  guarded: readonly string[],
+): readonly string[] =>
+  guarded
+    .flatMap((line) => BODY_FILE.exec(line)?.[1] ?? [])
+    .filter((file) => file !== STDIN && !call.lines.includes(`> ${file}`))
+    .map((file) => resolve(call.directory, expanded(call, file)));
+
 const refusalOfText = (
   patterns: readonly string[],
   { place, text }: Text,
@@ -51,16 +81,27 @@ const refusalOfText = (
   );
 };
 
-// Why a guarded call is refused, or nothing.
+const textsOf = (
+  { directory, command }: ShellCall,
+  files: readonly string[],
+): readonly Text[] => [
+  { place: 'the command', text: command },
+  { place: 'a commit that is not pushed', text: unpushedMessages(directory) },
+  ...files.map((file) => ({ place: file, text: readFileSync(file, 'utf8') })),
+];
+
+// Why the guarded lines of a call are refused, or nothing.
 export const refusalOfTrace = (
   home: string,
-  directory: string,
-  command: string,
+  call: ShellCall,
+  guarded: readonly string[],
 ): string | undefined => {
-  const texts: readonly Text[] = [
-    { place: 'the command', text: command },
-    { place: 'a commit that is not pushed', text: unpushedMessages(directory) },
-  ];
+  const files = bodyFilesOf(call, guarded);
+  const missing = files.find((file) => !existsSync(file));
+  if (missing !== undefined)
+    return `the guard cannot read ${missing}. Write it in a call of its own, then name it by its full path`;
   const patterns = patternsOf(home);
-  return texts.map((text) => refusalOfText(patterns, text)).find(Boolean);
+  return textsOf(call, files)
+    .map((text) => refusalOfText(patterns, text))
+    .find(Boolean);
 };

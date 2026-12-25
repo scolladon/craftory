@@ -816,10 +816,15 @@ describe('the guard', () => {
   });
 
   describe('the entry', () => {
-    const runEntry = (args: readonly string[], input: string) =>
+    const runEntry = (
+      args: readonly string[],
+      input: string,
+      env: Readonly<Record<string, string>> = {},
+    ) =>
       spawnSync(process.execPath, [ENTRY, ...args], {
         input,
         cwd: root,
+        env: { ...process.env, ...env },
         encoding: 'utf8',
       });
 
@@ -844,6 +849,20 @@ describe('the guard', () => {
         expect(readdirSync(home)).toEqual([]);
       },
     );
+
+    it('Given a body file named by a variable of its environment, When it gets a pull request, Then it reads that file', () => {
+      // Arrange
+      const sut = runEntry;
+      writeFileSync(join(root, 'pr.md'), 'Generated with Claude Code');
+      const call = shellCall('gh pr create -t x -F "$JOB_DIR/pr.md"');
+
+      // Act
+      const result = sut([home, ...ALL_APPROVED], call, { JOB_DIR: root });
+
+      // Assert
+      expect(result.status).toBe(0);
+      expect(result.stdout).toContain('pr.md holds an AI trace');
+    });
 
     it.each([
       {

@@ -271,6 +271,109 @@ describe('the search for an AI trace', () => {
     );
   });
 
+  describe('in the body file', () => {
+    let jobs: string;
+    let file: string;
+
+    beforeEach(() => {
+      jobs = join(root, 'Jobs');
+      mkdirSync(jobs);
+      file = join(jobs, 'PR.md');
+      writeFileSync(file, `What it does.\n\n${TRAILER}\n`);
+    });
+
+    it.each(['--body-file ', '--body-file=', '-F ', '-F'])(
+      'Given a body file with a trailer, When a pull request names it after "%s", Then it is denied and the reason names the file',
+      (flag) => {
+        // Arrange
+        const sut = answerTo;
+        const call = shellCallIn(checkout, `gh pr create -t x ${flag}${file}`);
+
+        // Act
+        const result = sut(home, APPROVED, call);
+
+        // Assert
+        expect(JSON.parse(result)).toEqual(
+          denialOf(refusal('gh pr create', file, TRAILER_FOUND)),
+        );
+      },
+    );
+
+    it.each([
+      'gh pr create -t x -F ../Jobs/PR.md',
+      'gh pr merge --squash --body-file ../Jobs/PR.md',
+      'J=../Jobs; gh pr create -t x -F "$J/PR.md"',
+      `export J='../Jobs' && gh pr create -t x -F \${J}/PR.md`,
+      'gh pr create -t x -F "$JOB_DIR/PR.md"',
+      'B="$JOB_DIR/PR.md"\ngh pr create -t x --body-file "$B"',
+      'JOB_DIR=../Jobs; gh pr create -t x -F $JOB_DIR/PR.md',
+    ])(
+      'Given a body file with a trailer, When the session runs %s, Then the file is found and the call is denied',
+      (command) => {
+        // Arrange
+        const sut = answerTo;
+        const call = shellCallIn(checkout, command);
+
+        // Act
+        const result = sut(home, APPROVED, call, { JOB_DIR: jobs });
+
+        // Assert
+        expect(result).toContain(`${file} holds an AI trace`);
+      },
+    );
+
+    it.each(['/none/pr.md', '/none/$NO_SUCH/pr.md'])(
+      'Given no file at %s, When a pull request names it, Then it is denied and the reason says what to do',
+      (path) => {
+        // Arrange
+        const sut = answerTo;
+        const call = shellCallIn(checkout, `gh pr create -t x -F "${path}"`);
+
+        // Act
+        const result = sut(home, APPROVED, call);
+
+        // Assert
+        expect(JSON.parse(result)).toEqual(
+          denialOf(
+            `craftory denies gh pr create: the guard cannot read ${path}. Write it in a call of its own, then name it by its full path`,
+          ),
+        );
+      },
+    );
+
+    it('Given a clean body file, When a pull request names it, Then nothing is answered', () => {
+      // Arrange
+      const sut = answerTo;
+      writeFileSync(file, 'What it does.\n');
+      const call = shellCallIn(checkout, `gh pr create -t x -F ${file}`);
+
+      // Act
+      const result = sut(home, APPROVED, call);
+
+      // Assert
+      expect(result).toBe('');
+    });
+
+    it.each([
+      'cat > ../Jobs/PR.md <<E\nClean.\nE\ngh pr create -t x -F ../Jobs/PR.md',
+      'gh pr create -t x -F - <<E\nClean.\nE',
+      'grep -F none ../Jobs/PR.md; git push',
+    ])(
+      'Given a file with a trailer, When the session runs %s, which does not send its text, Then nothing is answered',
+      (command) => {
+        // Arrange
+        const sut = answerTo;
+        const call = shellCallIn(checkout, command);
+
+        // Act
+        const result = sut(home, APPROVED, call);
+
+        // Assert
+        expect(result).toBe('');
+      },
+    );
+  });
+
   describe('with the patterns of the home', () => {
     const writePatterns = (text: string): void => {
       writeFileSync(join(home, 'ai-traces'), text);
