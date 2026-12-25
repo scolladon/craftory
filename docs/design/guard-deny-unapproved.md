@@ -3,7 +3,7 @@
 > Brief: F-023 (SAF-2, PRJ-2, ORD-5). A hook in every session craftory starts denies `git push`,
 > `gh pr create` and `gh pr merge` unless the project approved the action, a write in the craftory home,
 > and every craftory command but `report`.
-> Status: self-reviewed ×2, settled by rulings R-196..R-202, no open candidate
+> Status: self-reviewed ×2, settled by rulings R-196..R-203, no open candidate
 
 ## Context
 
@@ -54,7 +54,7 @@ The guard never answers `allow`: silence leaves the owner's own permission rules
 |---|---|
 | `src/guard.ts`, new, about 190 lines | `answerTo(home, approvals, payload)`: a query. It answers the JSON of a deny, or an empty text |
 | `guard-call.ts`, new, 8 lines | The entry. It passes its arguments and stdin to `answerTo`, and writes the answer (D-4) |
-| `src/session-settings.ts` | A third argument, `approvals: readonly string[]`. `PreToolUse` holds the recorder, then the guard. One function builds both hook commands |
+| `src/session-settings.ts` | A third argument, `approvals: readonly string[]`. `PreToolUse` holds the recorder, then the guard. One function builds both hook commands. The settings also hold `disableAllHooks: false` (R-203) |
 | `src/craft.ts` | Passes `entriesOf(project.policy)` |
 | `src/cleanup.ts` | Passes the `push` entry for a discard, and nothing after a merge (C3) |
 
@@ -150,6 +150,11 @@ From the hooks docs (<https://code.claude.com/docs/en/hooks>):
 | exit 1: an uncaught error, a missing entry | "a non-blocking error": the call goes on | blocked |
 | timeout | "a timed-out hook … doesn't block the tool call" | blocked |
 | output that is not valid JSON | the call goes on | blocked |
+| a settings file of the owner or the repository holds `disableAllHooks: true` | no hook runs: the call goes on | the same: `onFailure` is a hook setting. `disableAllHooks: false` in the inline settings keeps the hooks on |
+
+The last row is R-203. The hooks docs say that Claude Code reads the value left after the precedence of the settings, and the inline settings, given
+on the command line, rank above the files of the owner and of the repository. It was not seen live: F-032 can check it. The settings of an
+organisation (managed) rank above the command line: there, its administrator decides.
 
 `onFailure` "requires Claude Code v2.1.295 or later". 2.1.358 is installed, and its binary holds the message
 `blocking because onFailure is "block"`. It was not seen live: F-032 can do it. An older CLI is preflight's
@@ -190,7 +195,7 @@ eight PB14 payloads that both hooks decided: eight denials with `push=never`, no
 | C2 | The guard fails, times out or cannot read its input | (a) Block, by `onFailure: "block"` · (b) Block, by a `catch` in the entry that exits 2 · (c) Let the call pass | (a) | (a) is one setting and covers a missing file and a timeout, which (b) cannot. Its cost: with a broken guard a session runs no shell command, so it cannot even write its status, and stays silent until the owner looks. (c) keeps the run alive, and an unapproved push then passes with no sign but the hook error. ASK(c): safety favours (a), a build that goes on favours (c); the owner reserved it |
 | C3 | What a cleanup session may do | (a) A discard: the project's `push` approval only. After a merge: nothing · (b) The approvals of the project, as an item session · (c) Nothing, ever | (a) | BUD-5 says it: nothing outward approved, except the discard, under the project's approvals. The discard deletes a branch, which can be a push; `gh pr close` is not guarded. (b) lets a cleanup merge. (c) breaks R-172. The cost of (a) is one function of a few lines. Any push passes in a discard, not a deletion only. Trade-off: outward-approvals-of-a-cleanup -> discard-push-only. Basis: PRD(BUD-5), R-172 |
 | C4 | How a write in the home is recognised | (a) The file tools, and any shell command that names the home, reads included · (b) The file tools only · (c) The file tools, and the shell commands that write: `>`, `tee`, `rm`, `mv`, `cp`, `sed -i` | (a) | `echo … >> <home>/journal` forges an order, and (b) lets it pass. (a) is about 10 lines. Its cost is a denied read: none in the 518 commands of the toy, 59 in the owner's own sessions on craftory, of which 1 has the shape of a write. (c) denies no read, but it is a list to keep up, and `python3 -c` passes. PRJ-2: a session is given no path into the home. ASK(c): the smallest code favours (b), PRJ-2 favours (a); the brief says a write, and (a) denies reads too; the owner reserved it |
-| C5 | R-036: every handler in the settings is the recorder | (a) Superseded for that part: the handlers are the recorder on each event, and the guard on `PreToolUse` · (b) The recorder's entry also guards | (a) | SES-1: the inline settings carry the state directory, the recorder and the guard. With (b) a failure of the recorder would block calls. The rest of R-036 stands: the keys are `env` and `hooks`. Trade-off: handlers-in-the-settings -> recorder-and-guard. Basis: BRIEF(the guard changes that on purpose), PRD(SES-1) |
+| C5 | R-036: every handler in the settings is the recorder | (a) Superseded for that part: the handlers are the recorder on each event, and the guard on `PreToolUse` · (b) The recorder's entry also guards | (a) | SES-1: the inline settings carry the state directory, the recorder and the guard. With (b) a failure of the recorder would block calls. The keys are `env`, `hooks` and `disableAllHooks` (R-203). Trade-off: handlers-in-the-settings -> recorder-and-guard. Basis: BRIEF(the guard changes that on purpose), PRD(SES-1) |
 | C6 | Which sessions are denied craftory commands | (a) Every session craftory starts today · (b) Item sessions only, with the kind as an argument | (a) | No cleanup needs one, and (b) adds a value for a case nobody needs yet. The console session brings it. Trade-off: craftory-commands-in-a-cleanup -> denied. Basis: DOCTRINE(D-1), PRD(ORD-5) |
 | C7 | How the deny is answered | (a) `permissionDecision: deny` in JSON, exit 0 · (b) Exit 2 with the reason on stderr | (a) | PB14 saw (a) win over an `allow`; exit 2 was not tried. Trade-off: form-of-a-deny -> json. Basis: docs/probes/PB14.md |
 
@@ -205,7 +210,7 @@ lines of `src`. The first red test: `git push` with `push=never` is denied.
 | File | What it proves |
 |---|---|
 | `test/guard.test.ts`, new | R1: a table of each action × approved or not × the spellings above. The text that must pass: commit messages, heredocs, a search for the words. The limits of the table, as calls that pass. R2: with and without `report`. R3: `<home>-runs`, `..`, a symlink, a file not made yet, each spelling in a shell command. R6: no home, not JSON, no command and no path: each throws |
-| `test/session-settings.test.ts` | The guard's group in full; only the recorder and the guard are there; each word quoted (R4). The guard's command, run by `sh` as the recorder's is today: it prints the deny, prints nothing, or exits 1 |
+| `test/session-settings.test.ts` | The guard's group in full; the keys are `env`, `hooks` and `disableAllHooks`; the hooks stay on (R-203); only the recorder and the guard are there; each word quoted (R4). The guard's command, run by `sh` as the recorder's is today: it prints the deny, prints nothing, or exits 1 |
 | `test/craft.test.ts` | R4: the approvals in the hook command are those of the launch event |
 | `test/cleanup.test.ts` | C3: a discard with `push` approved and not approved; after a merge, no approval |
 | `test/silence.test.ts`, `test/recorder.test.ts` | R7: the two PB14 events of a denied call are recorded, and `silenceOf` says nothing |
