@@ -176,6 +176,6 @@ export const launchCleanup = (
     stateDir,
     cleans,
   });
-  const settings = sessionSettings(home, stateDir);
+  const settings = sessionSettings(home, stateDir, []);
   launchSession({ claude, home, project, name, prompt, settings });
 };

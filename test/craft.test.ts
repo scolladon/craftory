@@ -211,19 +211,24 @@ describe('craft', () => {
       },
     );
 
-    it('Given a state directory, When craft is launched, Then the settings are the session settings and their env holds that directory only', () => {
-      // Arrange
-      const sut = launchCraft;
+    it.each(LAUNCHES)(
+      'Given a project with $name, When craft is launched, Then the settings hold the state directory and the same six approvals',
+      ({ settled, entries }) => {
+        // Arrange
+        const sut = launchCraft;
 
-      // Act
-      sut(launch);
+        // Act
+        sut({ ...launch, project: { ...launch.project, ...settled } });
 
-      // Assert
-      const args = calls(root)[0]?.args ?? [];
-      const settings = JSON.parse(args[args.indexOf('--settings') + 1] ?? '');
-      expect(settings).toEqual(sessionSettings(home, launch.stateDir));
-      expect(settings.env).toEqual({ CRAFT_DRIVER_STATE: launch.stateDir });
-    });
+        // Assert
+        const args = calls(root)[0]?.args ?? [];
+        const settings = JSON.parse(args[args.indexOf('--settings') + 1] ?? '');
+        expect(settings).toEqual(
+          sessionSettings(home, launch.stateDir, entries),
+        );
+        expect(settings.env).toEqual({ CRAFT_DRIVER_STATE: launch.stateDir });
+      },
+    );
 
     it('Given an untrusted checkout, When craft is launched, Then it throws and the journal holds the launch only', () => {
       // Arrange

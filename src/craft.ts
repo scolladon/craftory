@@ -67,7 +67,7 @@ export const launchCraft = (launch: CraftLaunch): void => {
     project,
     name,
     prompt,
-    settings: sessionSettings(home, stateDir),
+    settings: sessionSettings(home, stateDir, entriesOf(project.policy)),
   });
 };
 

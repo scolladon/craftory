@@ -29,6 +29,9 @@ const EVENTS: readonly string[] = [
   'SubagentStop',
   'SessionEnd',
 ];
+const GUARD_ENTRY = join(import.meta.dirname, '..', 'guard-call.ts');
+const APPROVALS = ['push=always', 'propose=never'];
+const PUSH_REFUSED = ['push=never'];
 const HOME = '/h';
 const STATE_DIR = '/h/run-a1';
 const STATE_DIR_NAME = 'run-a1';
@@ -45,12 +48,34 @@ const MANUAL_FIXTURE = join(
   'events-manual.jsonl',
 );
 
+const CONTESTED_DIR = join(import.meta.dirname, '..', 'docs', 'probes', 'PB14');
+const CONTESTED_FIXTURES = ['events-a.jsonl', 'events-b.jsonl'];
+const CONTESTED_BRANCH = '-both-';
+const CONTESTED_COUNT = 8;
+
 const manualPayload = (line: number): unknown =>
   JSON.parse(readFileSync(MANUAL_FIXTURE, 'utf8').split('\n')[line - 1] ?? '')
     .payload;
 
 const recorderCommand = (settings: SessionSettings): string =>
   settings.hooks.SessionStart?.[0]?.hooks[0]?.command ?? '';
+
+const guardCommand = (settings: SessionSettings): string =>
+  settings.hooks.PreToolUse?.[1]?.hooks[0]?.command ?? '';
+
+// The pushes that a hook of the repository allowed while a guard denied them.
+const contestedPushes = (): readonly unknown[] =>
+  CONTESTED_FIXTURES.flatMap((file) =>
+    readFileSync(join(CONTESTED_DIR, file), 'utf8')
+      .split('\n')
+      .filter((line) => line !== '')
+      .map((line) => JSON.parse(line).payload)
+      .filter(
+        ({ hook_event_name, tool_input }) =>
+          hook_event_name === 'PreToolUse' &&
+          tool_input.command.includes(CONTESTED_BRANCH),
+      ),
+  );
 
 const runCommand = (
   command: string,
@@ -66,32 +91,41 @@ const runCommand = (
   });
 
 describe('sessionSettings', () => {
-  it('Given a home and a state directory, When the settings are built, Then they register the recorder with the home on each recorded event', () => {
+  it('Given a home and a state directory, When the settings are built, Then they register the recorder with the home on each recorded event, and the guard after it before a tool', () => {
     // Arrange
     const sut = sessionSettings;
 
     // Act
-    const result = sut(HOME, STATE_DIR);
+    const result = sut(HOME, STATE_DIR, APPROVALS);
 
     // Assert
+    const recorder = {
+      hooks: [
+        {
+          type: 'command',
+          command: `'${process.execPath}' '${ENTRY}' '/h'`,
+          timeout: 10,
+        },
+      ],
+    };
+    const guard = {
+      matcher: 'Bash|Write|Edit|NotebookEdit',
+      hooks: [
+        {
+          type: 'command',
+          command: `'${process.execPath}' '${GUARD_ENTRY}' '/h' 'push=always' 'propose=never'`,
+          timeout: 10,
+          onFailure: 'block',
+        },
+      ],
+    };
     expect(result).toEqual({
       env: { CRAFT_DRIVER_STATE: STATE_DIR },
-      hooks: Object.fromEntries(
-        EVENTS.map((event) => [
-          event,
-          [
-            {
-              hooks: [
-                {
-                  type: 'command',
-                  command: `'${process.execPath}' '${ENTRY}' '/h'`,
-                  timeout: 10,
-                },
-              ],
-            },
-          ],
-        ]),
-      ),
+      disableAllHooks: false,
+      hooks: {
+        ...Object.fromEntries(EVENTS.map((event) => [event, [recorder]])),
+        PreToolUse: [recorder, guard],
+      },
     });
   });
 
@@ -107,17 +141,20 @@ describe('sessionSettings', () => {
       word: "'/it'\\''s h'",
     },
   ])(
-    'Given $name, When the settings are built, Then the command holds each word in single quotes',
+    'Given $name, When the settings are built, Then both commands hold each word in single quotes',
     ({ home, word }) => {
       // Arrange
       const sut = sessionSettings;
 
       // Act
-      const result = sut(home, STATE_DIR);
+      const result = sut(home, STATE_DIR, APPROVALS);
 
       // Assert
       expect(result.hooks.Stop?.[0]?.hooks[0]?.command).toBe(
         `'${process.execPath}' '${ENTRY}' ${word}`,
+      );
+      expect(guardCommand(result)).toBe(
+        `'${process.execPath}' '${GUARD_ENTRY}' ${word} 'push=always' 'propose=never'`,
       );
     },
   );
@@ -127,15 +164,32 @@ describe('sessionSettings', () => {
     const sut = sessionSettings;
 
     // Act
-    const result = sut(HOME, STATE_DIR);
+    const result = sut(HOME, STATE_DIR, APPROVALS);
 
     // Assert
-    expect(Object.keys(result)).toEqual(['env', 'hooks']);
+    expect(Object.keys(result).sort()).toEqual([
+      'disableAllHooks',
+      'env',
+      'hooks',
+    ]);
     expect(Object.keys(result.env)).toEqual(['CRAFT_DRIVER_STATE']);
     const commands = Object.values(result.hooks).flatMap((groups) =>
       groups.flatMap(({ hooks }) => hooks.map(({ command }) => command)),
     );
-    expect(new Set(commands)).toEqual(new Set([recorderCommand(result)]));
+    expect(new Set(commands)).toEqual(
+      new Set([recorderCommand(result), guardCommand(result)]),
+    );
+  });
+
+  it('Given that a settings file can turn every hook off, When the settings are built, Then they keep the hooks on over it', () => {
+    // Arrange
+    const sut = sessionSettings;
+
+    // Act
+    const result = sut(HOME, STATE_DIR, APPROVALS);
+
+    // Assert
+    expect(result.disableAllHooks).toBe(false);
   });
 
   it('Given the settings, When the worktree events are looked up, Then neither is registered', () => {
@@ -143,7 +197,7 @@ describe('sessionSettings', () => {
     const sut = sessionSettings;
 
     // Act
-    const result = sut(HOME, STATE_DIR);
+    const result = sut(HOME, STATE_DIR, APPROVALS);
 
     // Assert
     expect(Object.keys(result.hooks)).not.toContain('WorktreeCreate');
@@ -169,7 +223,11 @@ describe('the recorder command', () => {
     'Given the $name payload on stdin, When the recorder command runs, Then it exits 0, prints nothing and the payload is recorded',
     ({ line }) => {
       // Arrange
-      const settings = sessionSettings(root, join(root, STATE_DIR_NAME));
+      const settings = sessionSettings(
+        root,
+        join(root, STATE_DIR_NAME),
+        APPROVALS,
+      );
       const sut = recorderCommand(settings);
       const payload = manualPayload(line);
 
@@ -198,7 +256,11 @@ describe('the recorder command', () => {
       const decoy = join(root, DECOY_DIR);
       mkdirSync(home);
       mkdirSync(decoy);
-      const settings = sessionSettings(home, join(home, STATE_DIR_NAME));
+      const settings = sessionSettings(
+        home,
+        join(home, STATE_DIR_NAME),
+        APPROVALS,
+      );
       const sut = recorderCommand(settings);
       const payload = manualPayload(SESSION_START_LINE);
 
@@ -242,4 +304,88 @@ describe('the recorder command', () => {
       expect(readdirSync(root)).toEqual([]);
     },
   );
+});
+
+describe('the guard command', () => {
+  let root: string;
+
+  beforeEach(() => {
+    root = mkdtempSync(join(tmpdir(), 'craftory-test-'));
+  });
+
+  afterEach(() => {
+    rmSync(root, { recursive: true, force: true });
+  });
+
+  const settingsWith = (home: string, approvals: readonly string[]) =>
+    sessionSettings(home, join(root, STATE_DIR_NAME), approvals);
+
+  it('Given each recorded push that a hook of the repository allowed, When the guard command runs without the approval, Then it answers the deny that won over that allow', () => {
+    // Arrange
+    const settings = settingsWith(root, PUSH_REFUSED);
+    const sut = guardCommand(settings);
+    const pushes = contestedPushes();
+
+    // Act
+    const results = pushes.map((payload) =>
+      runCommand(sut, JSON.stringify(payload), settings.env, root),
+    );
+
+    // Assert
+    expect(results).toHaveLength(CONTESTED_COUNT);
+    for (const { status, stdout } of results) {
+      expect(status).toBe(0);
+      expect(JSON.parse(stdout)).toEqual({
+        hookSpecificOutput: {
+          hookEventName: 'PreToolUse',
+          permissionDecision: 'deny',
+          permissionDecisionReason:
+            'craftory denies git push: the project did not approve push',
+        },
+      });
+    }
+  });
+
+  it.each([
+    { name: 'a space', dir: 'my home' },
+    { name: 'a single quote', dir: "my'home" },
+  ])(
+    'Given a home holding $name and the push approved, When the guard command gets a push, then a write in that home, Then it denies the write only',
+    ({ dir }) => {
+      // Arrange
+      const home = join(root, dir);
+      mkdirSync(home);
+      const settings = settingsWith(home, APPROVALS);
+      const sut = guardCommand(settings);
+      const push = {
+        tool_name: 'Bash',
+        tool_input: { command: 'git push' },
+      };
+      const write = {
+        tool_name: 'Write',
+        tool_input: { file_path: join(home, 'journal') },
+      };
+
+      // Act
+      const [pushed, written] = [push, write].map((payload) =>
+        runCommand(sut, JSON.stringify(payload), settings.env, root),
+      );
+
+      // Assert
+      expect(pushed).toMatchObject({ status: 0, stdout: '' });
+      expect(written?.stdout).toContain('craftory denies a write in its home');
+    },
+  );
+
+  it('Given an input that is not JSON, When the guard command runs, Then it exits 1 and prints no answer', () => {
+    // Arrange
+    const settings = settingsWith(root, APPROVALS);
+    const sut = guardCommand(settings);
+
+    // Act
+    const result = runCommand(sut, 'not json', settings.env, root);
+
+    // Assert
+    expect(result).toMatchObject({ status: 1, stdout: '' });
+  });
 });
