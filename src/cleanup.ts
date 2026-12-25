@@ -1,4 +1,5 @@
 import { basename } from 'node:path';
+import { entriesOf } from './approvals.ts';
 import { findRunId } from './craft.ts';
 import { lastItemRun, lastRunOf, linesOf, type Run } from './hand-off.ts';
 import { journalPath } from './home.ts';
@@ -29,6 +30,7 @@ type CleanupLaunch = {
 };
 
 const PURPOSE = 'cleanup';
+const PUSH_ENTRY = 'push=';
 const NAME_SEPARATOR = '-';
 const LINE_END = '\n';
 
@@ -159,6 +161,15 @@ export const tellCleanup = ({ name, stateDir }: Run): void => {
   console.log(`${name} left something: ${printable(content)}`);
 };
 
+// A discard deletes the remote branch, which can be a push. A cleanup after a merge sends nothing.
+const approvalsFor = (
+  cause: Leftovers['cause'],
+  { policy }: Project,
+): readonly string[] =>
+  cause === 'discard'
+    ? entriesOf(policy).filter((entry) => entry.startsWith(PUSH_ENTRY))
+    : [];
+
 export const launchCleanup = (
   { claude, home, project, stateDir }: CleanupLaunch,
   leftovers: NamedLeftovers,
@@ -176,6 +187,7 @@ export const launchCleanup = (
     stateDir,
     cleans,
   });
-  const settings = sessionSettings(home, stateDir);
+  const approvals = approvalsFor(leftovers.cause, project);
+  const settings = sessionSettings(home, stateDir, approvals);
   launchSession({ claude, home, project, name, prompt, settings });
 };

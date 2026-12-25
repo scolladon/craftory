@@ -1,6 +1,7 @@
-import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { launchCleanup } from '../src/cleanup.ts';
 import { runsPath } from '../src/home.ts';
 import type * as Journal from '../src/journal.ts';
 import { start } from '../src/start.ts';
@@ -14,7 +15,7 @@ import {
   type Scene,
   toEnd,
 } from './scene.ts';
-import { writeStatus } from './session.ts';
+import { guardCommandIn, writeStatus } from './session.ts';
 
 vi.mock('../src/journal.ts', async (original) => {
   const { withCuts } = await import('./scene.ts');
@@ -414,4 +415,57 @@ describe('the cleanup after a merge by the owner', () => {
     expect(end).toBe('ended');
     expect(scene.cleanups()).toEqual([]);
   });
+});
+
+describe('the approvals of a cleanup', () => {
+  let scene: Scene;
+
+  afterEach(() => {
+    scene.close();
+  });
+
+  it.each([
+    { cause: 'discard', push: 'always', words: " 'push=always'" },
+    { cause: 'discard', push: 'never', words: " 'push=never'" },
+    { cause: 'merge', push: 'always', words: '' },
+  ] as const)(
+    'Given a project with push=$push and all else approved, When the cleanup of a $cause is launched, Then its guard gets the home and these approvals only:$words',
+    ({ cause, push, words }) => {
+      // Arrange
+      const sut = launchCleanup;
+      scene = openScene('lost');
+      const { claude, home, project } = scene.run;
+      const stateDir = join(scene.root, 'run-b2');
+      mkdirSync(stateDir);
+      const policy = { propose: 'always', integrate: 'always', push };
+      const run = {
+        path: scene.path,
+        item: 'T-001',
+        name: 'toy-T-001-1',
+        prompt: '',
+        stateDir: join(scene.root, 'run-a1'),
+        fullId: '',
+        shortId: '',
+        at: '',
+        session: undefined,
+        retry: undefined,
+        since: [],
+      };
+
+      // Act
+      sut(
+        {
+          claude,
+          home,
+          project: { ...project, policy },
+          stateDir,
+        },
+        { run, runId: RUN_ID, cause },
+      );
+
+      // Assert
+      const command = guardCommandIn(scene.cleanups()[0] ?? []);
+      expect(command.split(`'${home}'`)[1]).toBe(words);
+    },
+  );
 });

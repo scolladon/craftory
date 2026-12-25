@@ -22,7 +22,9 @@ const NOT_JSON = 'not json';
 const WRITE_ONLY = 0o200;
 const OWNER_READ_WRITE = 0o600;
 const MISSING_HOME = 'the craftory home argument is missing';
-const FIXTURES_DIR = join(import.meta.dirname, '..', 'docs', 'probes', 'PB2');
+const FIXTURES_DIR = join(import.meta.dirname, '..', 'docs', 'probes');
+const DENIED_CALL = 'toolu_015BAQtSTLEMqFSC58LTL6et';
+const DENIED_SESSION = '2a82b9d4-6349-41f1-a3dd-dd52d8273d70';
 
 const fixturePayloads = (file: string): readonly unknown[] =>
   readFileSync(join(FIXTURES_DIR, file), 'utf8')
@@ -122,8 +124,12 @@ describe('recorder', () => {
 
   describe('readEvents', () => {
     it.each([
-      { name: 'the manual session', file: 'events-manual.jsonl', count: 25 },
-      { name: 'the auto session', file: 'events-auto.jsonl', count: 23 },
+      {
+        name: 'the manual session',
+        file: 'PB2/events-manual.jsonl',
+        count: 25,
+      },
+      { name: 'the auto session', file: 'PB2/events-auto.jsonl', count: 23 },
     ])(
       'Given every payload of $name recorded in order, When the events are read, Then they hold each payload in order, stamped',
       ({ file, count }) => {
@@ -173,6 +179,23 @@ describe('recorder', () => {
         { at: INSTANT, payload: first },
         { at: INSTANT, payload: last },
       ]);
+    });
+
+    it('Given a session with a call that a guard denied, When its events are read, Then that call has its event before the tool and its batch, and the events after it are there', () => {
+      // Arrange
+      const sut = eventsOf;
+      for (const payload of fixturePayloads('PB14/events-a.jsonl'))
+        recordEvent(home, JSON.stringify(payload));
+
+      // Act
+      const result = sut(home, DENIED_SESSION);
+
+      // Assert
+      const names = result
+        .filter(({ payload }) => JSON.stringify(payload).includes(DENIED_CALL))
+        .map(({ payload }) => payload.hook_event_name);
+      expect(names).toEqual(['PreToolUse', 'PostToolBatch']);
+      expect(result).toHaveLength(32);
     });
 
     it('Given no recorded event, When the events of a session are read, Then there is none', () => {
