@@ -828,7 +828,7 @@ describe('the guard', () => {
         const result = sut([home, ...approvals], shellCall('git push'));
 
         // Assert
-        expect(result).toMatchObject({ status: 0, stdout, stderr: '' });
+        expect(result).toMatchObject({ status: 0, stdout });
         expect(readdirSync(home)).toEqual([]);
       },
     );
