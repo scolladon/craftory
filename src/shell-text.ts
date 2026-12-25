@@ -61,7 +61,7 @@ const NOT_OF_A_WORD = /[\s;&|()]/g;
 const DESCRIPTOR = /^\d+$/;
 const ESCAPED_IN_TEXT = /[\\"$`]/;
 
-const KEYWORD = /^(?:if|then|elif|else|do|while|until|!|\{)$/;
+const KEYWORD = /^(?:if|then|elif|else|do|while|until|time|!|\{)$/;
 const EVAL = 'eval';
 // An `o` in the flags of a shell takes the next word as its value.
 const SHELL_OPTION_FLAG = /^[-+]\w*o\w*$/i;

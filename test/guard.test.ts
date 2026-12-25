@@ -72,6 +72,7 @@ const PUSHES = [
   'git\tpush',
   'env -i git push',
   'env -u A -C dir git push',
+  'env -C 2024-app git push',
   'command git push',
   'builtin command git push',
   'exec -a x git push',
@@ -455,6 +456,7 @@ describe('the guard', () => {
     );
 
     it.each([
+      'time',
       'if',
       'if a; then',
       'if a; then b; elif',
