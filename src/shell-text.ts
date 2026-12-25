@@ -16,7 +16,7 @@ type Reading = {
   readonly lines: string[];
   words: Word[];
   word: Word | undefined;
-  redirected: boolean;
+  redirection: string | undefined;
   openCases: number;
 };
 
@@ -24,6 +24,8 @@ const LINE_END = '\n';
 // Stands for what only a shell can know, as the output of a substitution.
 const UNKNOWN = '$';
 export const FILLER = '_';
+const READ_FROM = '<';
+const WRITTEN_TO = '>';
 const EMPTY_WORD: Word = { value: '', shown: '' };
 
 const CUT_LINE = /\\\n/y;
@@ -101,12 +103,12 @@ const extend = (reading: Reading, value: string, shown: string): void => {
 };
 
 const endWord = (reading: Reading): void => {
-  const { word, redirected, words, lines } = reading;
+  const { word, redirection, words, lines } = reading;
   if (!word) return;
-  if (redirected) lines.push(`> ${word.shown}`);
+  if (redirection) lines.push(`${redirection} ${word.shown}`);
   else words.push(word);
   reading.word = undefined;
-  reading.redirected = false;
+  reading.redirection = undefined;
 };
 
 const evalScriptOf = (values: readonly string[]): string => {
@@ -269,10 +271,10 @@ const RULES: readonly Rule[] = [
   ],
   [
     REDIRECTION,
-    (reading) => {
+    (reading, { all }) => {
       if (DESCRIPTOR.test(reading.word?.value ?? '')) reading.word = undefined;
       endWord(reading);
-      reading.redirected = true;
+      reading.redirection = all.startsWith(READ_FROM) ? READ_FROM : WRITTEN_TO;
     },
   ],
   [SEPARATOR, endCommand],
@@ -327,7 +329,7 @@ const readCommands = (cursor: Cursor): string[] => {
     lines: [],
     words: [],
     word: undefined,
-    redirected: false,
+    redirection: undefined,
     openCases: 0,
   };
   while (cursor.at < cursor.text.length && !isClosed(cursor, reading))

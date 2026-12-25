@@ -31,7 +31,8 @@ const UNPUSHED = [
   '--remotes',
   '--format=%B',
 ];
-const BODY_FILE = / (?:--body-file[ =]|-F ?)(\S+)/;
+// `-F` can follow the short flags of gh that take no value, as in `-dF f`.
+const BODY_FILE = / (?:--body-file[ =]|-[defmrsw]*F[ =]?)(\S+)/g;
 const STDIN = '-';
 const VARIABLE = /\$\{?(\w+)\}?/g;
 
@@ -49,8 +50,11 @@ const patternsOf = (home: string): readonly string[] => {
 const unpushedMessages = (directory: string): string =>
   execFileSync('git', ['-C', directory, ...UNPUSHED], { encoding: 'utf8' });
 
-const assignedIn = (command: string, name: string): string | undefined =>
-  new RegExp(`(?:^|[\\s;&(])${name}=["']?([^\\s;&"')]+)`).exec(command)?.[1];
+// The last value: a name can be set more than once.
+const assignedIn = (command: string, name: string): string | undefined => {
+  const assignment = `(?:^|[\\s;&(])${name}=["']?([^\\s;&"')]+)`;
+  return [...command.matchAll(new RegExp(assignment, 'g'))].at(-1)?.[1];
+};
 
 // A variable that the command sets can hold one of the environment.
 const expanded = ({ command, environment }: ShellCall, path: string): string =>
@@ -64,7 +68,8 @@ const bodyFilesOf = (
   guarded: readonly string[],
 ): readonly string[] =>
   guarded
-    .flatMap((line) => BODY_FILE.exec(line)?.[1] ?? [])
+    .flatMap((line) => [...line.matchAll(BODY_FILE)])
+    .flatMap(([, ...file]) => file)
     .filter((file) => file !== STDIN && !call.lines.includes(`> ${file}`))
     .map((file) => resolve(call.directory, expanded(call, file)));
 

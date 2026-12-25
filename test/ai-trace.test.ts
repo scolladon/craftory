@@ -280,9 +280,18 @@ describe('the search for an AI trace', () => {
       mkdirSync(jobs);
       file = join(jobs, 'PR.md');
       writeFileSync(file, `What it does.\n\n${TRAILER}\n`);
+      writeFileSync(join(jobs, 'clean.md'), 'What it does.\n');
     });
 
-    it.each(['--body-file ', '--body-file=', '-F ', '-F'])(
+    it.each([
+      '--body-file ',
+      '--body-file=',
+      '-F ',
+      '-F',
+      '-F=',
+      '-dF ',
+      '-dF',
+    ])(
       'Given a body file with a trailer, When a pull request names it after "%s", Then it is denied and the reason names the file',
       (flag) => {
         // Arrange
@@ -307,6 +316,9 @@ describe('the search for an AI trace', () => {
       'gh pr create -t x -F "$JOB_DIR/PR.md"',
       'B="$JOB_DIR/PR.md"\ngh pr create -t x --body-file "$B"',
       'JOB_DIR=../Jobs; gh pr create -t x -F $JOB_DIR/PR.md',
+      'F=clean.md; cat $F; F=PR.md; gh pr create -t x -F ../Jobs/$F',
+      'gh pr create -t x -F ../Jobs/clean.md -F ../Jobs/PR.md',
+      'wc -c < ../Jobs/PR.md && gh pr create -t x -F ../Jobs/PR.md',
     ])(
       'Given a body file with a trailer, When the session runs %s, Then the file is found and the call is denied',
       (command) => {
@@ -357,6 +369,7 @@ describe('the search for an AI trace', () => {
     it.each([
       'cat > ../Jobs/PR.md <<E\nClean.\nE\ngh pr create -t x -F ../Jobs/PR.md',
       'gh pr create -t x -F - <<E\nClean.\nE',
+      'gh pr create -tFix -b x',
       'grep -F none ../Jobs/PR.md; git push',
     ])(
       'Given a file with a trailer, When the session runs %s, which does not send its text, Then nothing is answered',
