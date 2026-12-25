@@ -19,6 +19,9 @@ export const OPENED_AT = '9999-12-31T23:59:59Z';
 const settingsIn = (launch: readonly string[]): SessionSettings =>
   JSON.parse(launch[launch.indexOf('--settings') + 1] ?? '');
 
+export const guardCommandIn = (launch: readonly string[]): string =>
+  settingsIn(launch).hooks.PreToolUse?.at(-1)?.hooks[0]?.command ?? '';
+
 export const stateDirIn = (launch: readonly string[]): string =>
   settingsIn(launch).env.CRAFT_DRIVER_STATE ?? '';
 

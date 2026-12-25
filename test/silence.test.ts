@@ -31,10 +31,24 @@ const EVENTS = join(
   'PB12',
   'events-t003.jsonl',
 );
+const DENIED_EVENTS = join(
+  import.meta.dirname,
+  '..',
+  'docs',
+  'probes',
+  'PB14',
+  'events-a.jsonl',
+);
 const PAYLOADS = readFileSync(EVENTS, 'utf8')
   .split('\n')
   .filter((line) => line !== '')
   .map((line) => JSON.stringify(JSON.parse(line).payload));
+// The push that a guard denied: it fires these two events, and none after the tool.
+const DENIED_CALL = readFileSync(DENIED_EVENTS, 'utf8')
+  .split('\n')
+  .slice(16, 18)
+  .map((line) => ({ ...JSON.parse(line).payload, session_id: FULL_ID }))
+  .map((payload) => JSON.stringify(payload));
 const LINE_OF = {
   runningTurn: 6,
   stopWithTask: 34,
@@ -162,6 +176,19 @@ describe('silenceOf', () => {
       expect(result).toBe(expected);
     },
   );
+
+  it('Given a turn end with a live task, then a call that a guard denied, When the silence of the live session is read, Then nothing is said', () => {
+    // Arrange
+    const sut = silenceOf;
+    recordUpTo(LINE_OF.stopWithTask);
+    for (const payload of DENIED_CALL) recordEvent(home, payload);
+
+    // Act
+    const result = sut('alive', home, SESSION);
+
+    // Assert
+    expect(result).toBeUndefined();
+  });
 
   it('Given a live task of another session, When the silence of a live session is read, Then nothing is said', () => {
     // Arrange
