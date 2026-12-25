@@ -55,7 +55,7 @@ const SPECIAL_IN_TEXT = /[\\"`$]/g;
 const PLAIN_CHARACTER = /[\w./-]/;
 const PLAIN_WORD = /^[^\s;&|()]*$/;
 // A quoted path can hold a space. A sentence seldom starts as a path does.
-const PATH = /^(?:--?[\w-]+=)?(?:[/~.]|\$[^\s/]*\/)[^\n]*$/;
+const PATH = /^(?:-[\w-]+=)?(?:[/~.]|\$[^\s/]*\/)[^\n]*$/;
 const NOT_OF_A_WORD = /[\s;&|()]/g;
 const DESCRIPTOR = /^\d+$/;
 const ESCAPED_IN_TEXT = /[\\"$`]/;
@@ -65,7 +65,7 @@ const EVAL = 'eval';
 // An `o` in the flags of a shell takes the next word as its value.
 const SHELL_OPTION_FLAG = /^[-+]\w*o\w*$/i;
 const IS_FLAG = /^[-+]/;
-const CONTROL: Readonly<Record<string, string>> = { n: '\n', r: '\r', t: '\t' };
+const CONTROL: Readonly<Record<string, string>> = { n: '\n', t: '\t' };
 const SHELL = /(?:^|\/)\w*sh$/;
 const SHELL_COMMAND_FLAG = /^-\w*c\w*$/;
 
