@@ -327,6 +327,7 @@ describe('the search for an AI trace', () => {
       'wc -c < ../Jobs/PR.md && gh pr create -t x -F ../Jobs/PR.md',
       'cat <> ../Jobs/PR.md && gh pr create -t x -F ../Jobs/PR.md',
       'gh pr create -t x -F ../Jobs/PR.md;',
+      'cat &<../Jobs/PR.md; gh pr create -t x -F ../Jobs/PR.md',
     ])(
       'Given a body file with a trailer, When the session runs %s, Then the file is found and the call is denied',
       (command) => {

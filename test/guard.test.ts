@@ -77,6 +77,8 @@ const PUSHES = [
   '2>&1 git push',
   '12>log git push',
   'git &>log push',
+  'true &<log git push',
+  'true &<<<x git push',
   'git >|log push',
   'git <&3 push',
   'git <log push',

@@ -37,7 +37,7 @@ const OPENING = /\(/y;
 const CLOSING = /\)/y;
 const LINE_BREAK = /\n/y;
 const TABS = /\t+/y;
-const REDIRECTION = /&?(?:>[>&|]?|<<<|<[&>]?)/y;
+const REDIRECTION = /&?>[>&|]?|<<<|<[&>]?/y;
 const HEREDOC =
   /<<-?[ \t]*((?:\\[^\n]|'[^'\n]*'|"[^"\n]*"|[^\s;&|()<>'"\\`])+)/y;
 const ARITHMETIC = /\$\(\(((?:[^()'"\n]|\([^()'"\n]*\))*)\)\)/y;
