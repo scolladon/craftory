@@ -190,6 +190,19 @@ describe('silenceOf', () => {
     expect(result).toBeUndefined();
   });
 
+  it('Given a call that a guard denied, then a turn end with a live task, When the silence of the live session is read, Then the task is named', () => {
+    // Arrange
+    const sut = silenceOf;
+    for (const payload of DENIED_CALL) recordEvent(home, payload);
+    recordStop(FULL_ID, 'Design');
+
+    // Act
+    const result = sut('alive', home, SESSION);
+
+    // Assert
+    expect(result).toBe(`${NAME} waits on a background task: Design`);
+  });
+
   it('Given a live task of another session, When the silence of a live session is read, Then nothing is said', () => {
     // Arrange
     const sut = silenceOf;

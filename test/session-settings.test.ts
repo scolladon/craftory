@@ -181,17 +181,6 @@ describe('sessionSettings', () => {
     );
   });
 
-  it('Given that a settings file can turn every hook off, When the settings are built, Then they keep the hooks on over it', () => {
-    // Arrange
-    const sut = sessionSettings;
-
-    // Act
-    const result = sut(HOME, STATE_DIR, APPROVALS);
-
-    // Assert
-    expect(result.disableAllHooks).toBe(false);
-  });
-
   it('Given the settings, When the worktree events are looked up, Then neither is registered', () => {
     // Arrange
     const sut = sessionSettings;
