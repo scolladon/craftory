@@ -151,7 +151,7 @@ describe('the search for an AI trace', () => {
 
       // Assert
       expect(result).toBe('');
-      expect(push).toThrow('not a git repository');
+      expect(push).toThrow('Command failed: git -C');
     });
 
     it('Given a commit with a trailer that is already pushed, When the session pushes, Then nothing is answered', () => {
@@ -311,13 +311,15 @@ describe('the search for an AI trace', () => {
     it.each([
       'gh pr create -t x -F ../Jobs/PR.md',
       'gh pr merge --squash --body-file ../Jobs/PR.md',
-      'J=../Jobs; gh pr create -t x -F "$J/PR.md"',
+      'J=../Jobs; OLD_J=/none; gh pr create -t x -F "$J/PR.md"',
       `export J='../Jobs' && gh pr create -t x -F \${J}/PR.md`,
       'gh pr create -t x -F "$JOB_DIR/PR.md"',
       'B="$JOB_DIR/PR.md"\ngh pr create -t x --body-file "$B"',
       'JOB_DIR=../Jobs; gh pr create -t x -F $JOB_DIR/PR.md',
       'F=clean.md; cat $F; F=PR.md; gh pr create -t x -F ../Jobs/$F',
       'gh pr create -t x -F ../Jobs/clean.md -F ../Jobs/PR.md',
+      'git push && gh pr create -t x -F ../Jobs/PR.md',
+      'gh pr create -t x -F ../Jobs/clean.md && gh pr merge -F ../Jobs/PR.md',
       'wc -c < ../Jobs/PR.md && gh pr create -t x -F ../Jobs/PR.md',
     ])(
       'Given a body file with a trailer, When the session runs %s, Then the file is found and the call is denied',
@@ -392,10 +394,10 @@ describe('the search for an AI trace', () => {
       writeFileSync(join(home, 'ai-traces'), text);
     };
 
-    it('Given two patterns with an empty line between them, When a pull request holds the second in another case, Then it is denied', () => {
+    it('Given two patterns with an empty line between them and a CRLF line end, When a pull request holds the second in another case, Then it is denied', () => {
       // Arrange
       const sut = answerTo;
-      writePatterns('made by \\w+bot\n\n^robot:\n');
+      writePatterns('made by \\w+bot\n\n^robot:\r\n');
       const call = shellCallIn(
         checkout,
         "gh pr create -t x -b 'a\nRobot: yes'",
@@ -407,6 +409,38 @@ describe('the search for an AI trace', () => {
       // Assert
       expect(JSON.parse(result)).toEqual(
         denialOf(refusal('gh pr create', 'the command', 'Robot:')),
+      );
+    });
+
+    it('Given a pattern of its own, When the session pushes a commit that holds it, Then it is denied and the reason names the commit', () => {
+      // Arrange
+      const sut = answerTo;
+      writePatterns('^robot:\n');
+      commit(checkout, 'feat: x\n\nRobot: yes');
+
+      // Act
+      const result = sut(home, APPROVED, shellCallIn(checkout, 'git push'));
+
+      // Assert
+      expect(JSON.parse(result)).toEqual(
+        denialOf(refusal('git push', 'a commit that is not pushed', 'Robot:')),
+      );
+    });
+
+    it('Given a pattern of its own, When a pull request names a body file that holds it, Then it is denied and the reason names the file', () => {
+      // Arrange
+      const sut = answerTo;
+      const file = join(root, 'pr.md');
+      writePatterns('^robot:\n');
+      writeFileSync(file, 'What it does.\n\nRobot: yes\n');
+      const call = shellCallIn(checkout, `gh pr create -t x -F ${file}`);
+
+      // Act
+      const result = sut(home, APPROVED, call);
+
+      // Assert
+      expect(JSON.parse(result)).toEqual(
+        denialOf(refusal('gh pr create', file, 'Robot:')),
       );
     });
 
