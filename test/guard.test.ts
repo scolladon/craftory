@@ -553,6 +553,7 @@ describe('the guard', () => {
       '-u /bin/env ',
       '-u/bin/env ',
       'timeout $T/env ',
+      'A=/env ',
     ])(
       'Given a runner with %s after it many times, When it is judged, Then the answer comes well before the hook gives up',
       {
