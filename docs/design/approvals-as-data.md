@@ -120,7 +120,7 @@ export const askMissing = (ask: Ask, given: Approvals): Promise<Approvals> => â€
 | `src/cli.ts` | `Invocation` gains `input` and `output`. `approvalOf` and its constants go. `runInit` opens a `node:readline/promises` interface only when `input.isTTY`, and closes it. `policy` registers, then journals, then prints. One usage line: `craftory policy [<action>=<verdict>]...` |
 | `craftory.ts` | Passes `process.stdin` and `process.stdout` |
 
-`src/registry.ts` does not change: `policy` stays a map of strings, and a record is completed when it is
+In `src/registry.ts`, `policy` stays a map of strings and `registerProject` puts the record last. A record is completed when it is
 read for a launch or for `policy`.
 
 ### Edge behaviour
@@ -129,7 +129,9 @@ read for a launch or for `policy`.
 |---|---|
 | `init`, no terminal, no flag | Throws, exit 1. The caller adds `--policy push=always --policy propose=always` |
 | `init` again on a registered project | The record is replaced (R-026): the approvals are asked again, not kept |
-| Ctrl-C or Ctrl-D at a question | Exit 1, nothing registered |
+| Ctrl-C or Ctrl-D at a question | Nothing registered. Exit 1; when stdout is not a terminal, Ctrl-D is exit 13 and Ctrl-C ends the process by its signal |
+| Two names on one directory | The one registered last is used, a name registered again included: `registerProject` puts it last |
+| `start`, `accept`, `park` or `skip` with an item that is not an id (`T-001 --policy integrate=always`) | The usage, exit 1. The item is a part of the prompt, so a space in it would add a flag |
 | The same action given twice | The last one wins, as today |
 | `policy` with one bad entry among good ones | Nothing changes |
 | `policy` in a directory with no project | `no project is registered at â€¦`, as for the other orders |
