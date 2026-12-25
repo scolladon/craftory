@@ -30,7 +30,7 @@ const EMPTY_WORD: Word = { value: '', shown: '' };
 const CUT_LINE = /\\\n/y;
 const ESCAPED = /\\([\s\S])/y;
 const COMMENT = /#[^\n]*/y;
-const BLANKS = /[ \t\r]+/y;
+const BLANKS = /[ \t]+/y;
 const SEPARATOR = /[;&|]+/y;
 const OPENING = /\(/y;
 const CLOSING = /\)/y;
@@ -42,6 +42,7 @@ const HEREDOC =
 const ARITHMETIC = /\$\(\(((?:[^()'"\n]|\([^()'"\n]*\))*)\)\)/y;
 const ARITHMETIC_COMMAND = /\(\(((?:[^()'"\n]|\([^()'"\n]*\))*)\)\)/y;
 const SUBSTITUTION = /\$\(/y;
+const PROCESS_SUBSTITUTION = /[<>]\(/y;
 // With no quote and no other expansion in it. A blank or a `#` in it ends nothing.
 const EXPANSION = /\$\{[^{}'"`$\\\n]*\}/y;
 const BACKQUOTED = /`((?:\\[\s\S]|[^\\`])*)`/y;
@@ -60,9 +61,7 @@ const NOT_OF_A_WORD = /[\s;&|()]/g;
 const DESCRIPTOR = /^\d+$/;
 const ESCAPED_IN_TEXT = /[\\"$`]/;
 
-// What can come before the name of a command that is part of the shell.
-const BEFORE_NAME =
-  /^(?:if|then|elif|else|do|while|until|!|\{|time|command|builtin|\w+=[\s\S]*)$/;
+const KEYWORD = /^(?:if|then|elif|else|do|while|until|!|\{)$/;
 const EVAL = 'eval';
 // An `o` in the flags of a shell takes the next word as its value.
 const SHELL_OPTION_FLAG = /^[-+]\w*o\w*$/i;
@@ -112,9 +111,9 @@ const endWord = (reading: Reading): void => {
 };
 
 const evalScriptOf = (values: readonly string[]): string => {
-  const nameAt = values.findIndex((value) => !BEFORE_NAME.test(value));
-  if (values[nameAt] !== EVAL) return '';
-  const script = values.slice(nameAt).filter((value) => value !== EVAL);
+  const evalAt = values.indexOf(EVAL);
+  if (evalAt < 0) return '';
+  const script = values.slice(evalAt).filter((value) => value !== EVAL);
   return script.join(' ');
 };
 
@@ -135,7 +134,7 @@ const shellScriptOf = (values: readonly string[]): string => {
 const endCommand = (reading: Reading): void => {
   endWord(reading);
   const { words, lines } = reading;
-  const name = words.find(({ value }) => !BEFORE_NAME.test(value))?.value;
+  const name = words.find(({ value }) => !KEYWORD.test(value))?.value;
   if (name === 'case') reading.openCases += 1;
   if (name === 'esac') reading.openCases -= 1;
   lines.push(words.map(({ shown }) => shown || FILLER).join(' '));
@@ -143,18 +142,25 @@ const endCommand = (reading: Reading): void => {
   lines.push(...commandsIn(evalScriptOf(values)));
   lines.push(...commandsIn(shellScriptOf(values)));
   reading.words = [];
-  // The `<` of a `<(` has no word after it.
-  reading.redirected = false;
 };
 
 const commandsOfArithmetic = ({ inner }: Found): string[] =>
   commandsIn(inner.replaceAll('<', ' '));
 
+// The body of a heredoc opened before a substitution starts after it.
+const readSubstitution = (cursor: Cursor): string[] => {
+  const outer = cursor.heredocs;
+  cursor.heredocs = [];
+  const lines = readCommands(cursor);
+  cursor.heredocs = [...outer, ...cursor.heredocs];
+  return lines;
+};
+
 // The commands of what leaves one unknown value in a word or in a text.
 const takeSubstitution = (cursor: Cursor): string[] | undefined => {
   const arithmetic = take(cursor, ARITHMETIC);
   if (arithmetic) return commandsOfArithmetic(arithmetic);
-  if (take(cursor, SUBSTITUTION)) return readCommands(cursor);
+  if (take(cursor, SUBSTITUTION)) return readSubstitution(cursor);
   const quoted = take(cursor, BACKQUOTED);
   return quoted && commandsIn(quoted.inner.replace(/\\([\\`$])/g, '$1'));
 };
@@ -253,6 +259,13 @@ const RULES: readonly Rule[] = [
       const end = inner.replace(/\\(.)|['"]/g, '$1');
       const tabbed = all.startsWith('<<-');
       cursor.heredocs.push({ end, tabbed, quoted: end !== inner });
+    },
+  ],
+  [
+    PROCESS_SUBSTITUTION,
+    (reading, _, cursor) => {
+      reading.lines.push(...readSubstitution(cursor));
+      extend(reading, UNKNOWN, UNKNOWN);
     },
   ],
   [

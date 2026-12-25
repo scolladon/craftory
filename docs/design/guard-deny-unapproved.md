@@ -132,8 +132,9 @@ blocked. The rules were written against these same transcripts, so the zeros are
 The first version was one regular expression, and the review found holes in how it read nested quotes. With the reader, the
 verdict is the same on all 5,254 commands, for each action and for the home. A random search made 3.5 million commands that
 tree-sitter-bash reads as a guarded call or as one that names the home: 74 passed, all on quotes or heredoc marks that nobody writes.
-Known false denials: a file name such as `craftory.ts` alone on a line of an array or as a label of a `case`, and
-`node --check craftory.ts`. Known misses: a quote in a `${…}` that is itself in quotes, and a heredoc with CRLF line ends.
+Known false denials: a file name such as `craftory.ts` alone on a line of an array or as a label of a `case`,
+`node --check craftory.ts`, and what follows the word `eval` in any command (`rg eval craftory`). Known misses: a quote in a `${…}` that is itself in quotes, a ` #` in a
+`${…}` that holds another `$`, a heredoc with CRLF line ends or with a backslash in its quoted mark.
 
 ### The home (C4)
 

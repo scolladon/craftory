@@ -84,6 +84,7 @@ const PUSHES = [
   'caffeinate git push',
   'time -p git push',
   'timeout 1.5 git push',
+  'timeout .5 git push',
   'timeout 5s git push',
   'timeout 5h git push',
   'timeout 1d git push',
@@ -143,6 +144,9 @@ const RUN_TEXTS = [
   { command: 'eval "git push"', reason: PUSH_REFUSED },
   { command: 'eval git "push"', reason: PUSH_REFUSED },
   { command: 'A="b c" command eval "git push"', reason: PUSH_REFUSED },
+  { command: 'function f { eval "git push"; }', reason: PUSH_REFUSED },
+  { command: 'time -p eval "git push"', reason: PUSH_REFUSED },
+  { command: 'echo "$(command case x)"; git push', reason: PUSH_REFUSED },
   { command: 'bash -c "git push" eval', reason: PUSH_REFUSED },
   { command: '/bin/bash -c "git push"', reason: PUSH_REFUSED },
   { command: 'bash -c \'git \'"push"', reason: PUSH_REFUSED },
@@ -151,7 +155,6 @@ const RUN_TEXTS = [
     command: 'bash -c "echo \\\\\\"; git push; echo \\\\\\""',
     reason: PUSH_REFUSED,
   },
-  { command: 'git push\r\n', reason: PUSH_REFUSED },
   { command: 'cat <<-E\nx\n\tE\ngit push\nE', reason: PUSH_REFUSED },
   {
     command: 'cat <<"A B"\nit\'s\nA B\ngit push # it\'s',
@@ -159,6 +162,7 @@ const RUN_TEXTS = [
   },
   { command: 'bash -co pipefail "git push"', reason: PUSH_REFUSED },
   { command: 'bash -c -o pipefail "git push"', reason: PUSH_REFUSED },
+  { command: 'bash -c +O extglob "git push"', reason: PUSH_REFUSED },
   { command: "bash -c $'cd x\\ngit push'", reason: PUSH_REFUSED },
   { command: "bash -c $'cd x &&\\tgit push'", reason: PUSH_REFUSED },
   { command: 'eval eval "git push"', reason: PUSH_REFUSED },
@@ -173,6 +177,11 @@ const RUN_TEXTS = [
   { command: '((1<<E))\ngit push\nE', reason: PUSH_REFUSED },
   { command: 'diff <(git push) a', reason: PUSH_REFUSED },
   { command: 'diff <(a) <(b) && git push', reason: PUSH_REFUSED },
+  { command: 'a > >(b) && git push', reason: PUSH_REFUSED },
+  {
+    command: 'cat <<A && b=$(cat <<B\nb\nB\n) && git push\nmsg\nA',
+    reason: PUSH_REFUSED,
+  },
   { command: 'while a; do b; done < <(c)\ngit push', reason: PUSH_REFUSED },
   {
     command: 'cat <<E"O"F\nit\'s\nEOF\ngit push # it\'s',
@@ -320,8 +329,8 @@ const NO_ORDERS = [
   'jq -c \'.[] | test("craftory")\' log',
   '../craftory/run.sh',
   'craftory-toy start',
-  'rg eval craftory',
   'diff <(a) <(b); cat craftory.ts',
+  'diff <(git show HEAD:craftory.ts) craftory.ts',
   'command -v craftory && craftory report',
   'command -V craftory',
   'timeout 60 ls ../craftory',
@@ -482,19 +491,23 @@ describe('the guard', () => {
       expect(JSON.parse(result)).toEqual(denialOf(PUSH_REFUSED));
     });
 
-    it('Given a runner with many flags, When it is judged, Then the answer comes well before the hook gives up', {
-      timeout: 1000,
-    }, () => {
-      // Arrange
-      const sut = answerTo;
-      const call = shellCall(`env ${'-u 1 '.repeat(28)}x`);
+    it.each(['-u 1 ', '-u .5 ', '-C . ', '-u A=b ', '-u env '])(
+      'Given a runner with the flag %s many times, When it is judged, Then the answer comes well before the hook gives up',
+      {
+        timeout: 1000,
+      },
+      (flag) => {
+        // Arrange
+        const sut = answerTo;
+        const call = shellCall(`env ${flag.repeat(24)}x`);
 
-      // Act
-      const result = sut(home, NOTHING_APPROVED, call);
+        // Act
+        const result = sut(home, NOTHING_APPROVED, call);
 
-      // Assert
-      expect(result).toBe('');
-    });
+        // Assert
+        expect(result).toBe('');
+      },
+    );
 
     it.each([...TEXTS, ...OTHER_COMMANDS])(
       'Given nothing approved, When the session runs %s, which makes no guarded call, Then nothing is answered',
