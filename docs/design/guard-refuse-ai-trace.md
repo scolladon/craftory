@@ -152,6 +152,7 @@ the worktree is outside its directory, so Claude Code sets the directory back (t
 | `git commit -m … && git push` | `git commit -F f && git push`: none of the 84 pushes |
 | `gh pr merge --body` | `gh pr edit`, `gh api`, the web page (C6) |
 | | a commit with a trace that is already on the remote |
+| `cd x && gh pr create -F <full path>` | `cd x && gh pr create -F pr.md` when the directory of the session holds a clean `pr.md` too: that one is read. With none there, the call is refused |
 
 A body file whose path holds a space is refused, as `commandsIn` changes the space. The reason asks for a full path, and one with no space works.
 
