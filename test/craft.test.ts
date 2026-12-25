@@ -325,6 +325,13 @@ describe('craft', () => {
         ],
         expected: undefined,
       },
+      {
+        name: 'a dated line whose path goes on after the ledger',
+        stdouts: [
+          'other-run@2026-12-22T21:51:25Z /toy/.git/craft-runs/other-run.md.bak',
+        ],
+        expected: undefined,
+      },
     ])(
       'Given a session that printed $name, When its run id is looked for, Then it is $expected',
       ({ stdouts, expected }) => {

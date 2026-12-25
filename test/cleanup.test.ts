@@ -192,6 +192,40 @@ describe('the cleanup after a merge by the owner', () => {
     expect(scene.earlyLaunches()).toEqual([]);
   });
 
+  // `claude --resume` answers with another id: it runs a copy of the session.
+  const answerResumesAsCopy = (): void => {
+    const stub = readFileSync(scene.run.claude, 'utf8');
+    writeFileSync(
+      scene.run.claude,
+      stub.replace(
+        'exec',
+        () =>
+          `[ "$2" = --resume ] && echo 'backgrounded · c0b1c0b1 · copy' && exit 0\nexec`,
+      ),
+    );
+  };
+
+  it('Given a cleanup whose resume answers with a copy, When the copy is stopped, Then start still waits for the status of the cleanup', async () => {
+    // Arrange
+    const sut = start;
+    scene = openScene('crashed');
+    answerResumesAsCopy();
+
+    // Act
+    const started = sut(scene.run);
+    await nextPolls(120);
+    const stops = scene.journal().filter((line) => line.kind === 'stop');
+    const whileItWaits = scene.launchesOf('T-002');
+    writeStatus(scene.cleanups()[0] ?? [], 'FINISHED\n');
+    const end = await toEnd(started);
+
+    // Assert
+    expect(stops.at(-1)?.cause).toBe('copy');
+    expect(whileItWaits).toEqual([]);
+    expect(end).toBe('ended');
+    expect(scene.launchesOf('T-002')).toHaveLength(1);
+  });
+
   it('Given a cleanup that works, When a newer start comes, Then the older one ends and the cleanup is not launched twice', async () => {
     // Arrange
     const sut = start;

@@ -1,6 +1,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { itemToRebuild } from '../src/cleanup.ts';
 import type * as Journal from '../src/journal.ts';
 import type { JournalEvent } from '../src/journal.ts';
 import { cutRun } from '../src/pause.ts';
@@ -269,28 +270,46 @@ describe('the discard of a run', () => {
     },
   );
 
-  it('Given a pending discard, When start is asked for T-002, Then the cleanup comes first, then T-002, then T-001', async () => {
-    // Arrange
-    const sut = start;
-    await openDiscard('blocked');
+  it.each([
+    {
+      sessions: 'finish',
+      next: 'blocked',
+      order: ['cleanup T-001', 'launch T-002', 'launch T-001', 'launch T-003'],
+    },
+    {
+      sessions: 'are each merged by the owner',
+      next: 'refused',
+      order: [
+        'cleanup T-001',
+        'launch T-002',
+        'cleanup T-002',
+        'launch T-001',
+        'cleanup T-001',
+        'launch T-003',
+        'cleanup T-003',
+      ],
+    },
+  ])(
+    'Given a pending discard and runs that $sessions, When start is asked for T-002, Then the cleanup comes first, then T-002, then T-001',
+    async ({ next, order }) => {
+      // Arrange
+      const sut = start;
+      await openDiscard('blocked');
+      scene.answerAs(next);
 
-    // Act
-    const end = await toEnd(sut({ ...scene.run, item: 'T-002' }));
+      // Act
+      const end = await toEnd(sut({ ...scene.run, item: 'T-002' }));
 
-    // Assert
-    const steps = linesFromDiscard().flatMap((line) =>
-      line.kind === 'cleanup' || line.kind === 'launch'
-        ? [`${line.kind} ${line.item}`]
-        : [],
-    );
-    expect(end).toBe('ended');
-    expect(steps).toEqual([
-      'cleanup T-001',
-      'launch T-002',
-      'launch T-001',
-      'launch T-003',
-    ]);
-  });
+      // Assert
+      const steps = linesFromDiscard().flatMap((line) =>
+        line.kind === 'cleanup' || line.kind === 'launch'
+          ? [`${line.kind} ${line.item}`]
+          : [],
+      );
+      expect(end).toBe('ended');
+      expect(steps).toEqual(order);
+    },
+  );
 
   it('Given a discarded item that is not the first of the backlog, When start is called, Then it is built right after its cleanup, before the others', async () => {
     // Arrange
@@ -350,6 +369,61 @@ describe('the discard of a run', () => {
 
     // Assert
     expect(cut).toEqual(['ended', 'ended']);
+    expect(end).toBe(
+      'what the run of T-001 left is not removed: craftory retry T-001 discards it again',
+    );
+    expect(scene.launchesOf('T-001')).toHaveLength(1);
+  });
+
+  it('Given a discard not carried out yet, When the item to rebuild is asked for, Then there is none', async () => {
+    // Arrange
+    const sut = itemToRebuild;
+    await openDiscard('unmerged');
+
+    // Act
+    const item = sut(scene.home, scene.path);
+
+    // Assert
+    expect(item).toBeUndefined();
+  });
+
+  it('Given a run that was cleaned, When another item is discarded after it, Then the first run still counts as cleaned', async () => {
+    // Arrange
+    const sut = start;
+    const { path } = await openTwoClosed().then(() => scene);
+    appendDiscard('T-001');
+    scene.answerAs('lost');
+    const cleaning = sut(scene.run);
+    await nextPolls(2);
+    scene.append({ kind: 'park', path, item: 'T-001', origin: 'cli' });
+    writeStatus(scene.cleanups()[0] ?? [], 'FINISHED\n');
+    await toEnd(cleaning);
+    scene.answerAs('unmerged');
+    appendDiscard('T-002');
+    scene.append({ kind: 'accept', path, item: 'T-001', origin: 'cli' });
+
+    // Act
+    const end = await toEnd(sut({ ...scene.run, item: 'T-001' }));
+
+    // Assert
+    expect(end).toBe('ended');
+    expect(scene.launchesOf('T-001')).toHaveLength(2);
+  });
+
+  it('Given a discard dropped before its cleanup, When the cleanup of another item ends well, Then the first run still counts as not cleaned', async () => {
+    // Arrange
+    const sut = start;
+    const { path } = await openTwoClosed().then(() => scene);
+    appendDiscard('T-001');
+    scene.append({ kind: 'park', path, item: 'T-001', origin: 'cli' });
+    appendDiscard('T-002');
+    await toEnd(sut(scene.run));
+    scene.append({ kind: 'accept', path, item: 'T-001', origin: 'cli' });
+
+    // Act
+    const end = await toEnd(sut({ ...scene.run, item: 'T-001' }));
+
+    // Assert
     expect(end).toBe(
       'what the run of T-001 left is not removed: craftory retry T-001 discards it again',
     );

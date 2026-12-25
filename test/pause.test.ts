@@ -13,7 +13,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { launchCraft } from '../src/craft.ts';
 import { journalPath, runsPath } from '../src/home.ts';
-import { readJournal } from '../src/journal.ts';
+import { appendEvent, readJournal } from '../src/journal.ts';
 import { cutRun } from '../src/pause.ts';
 import type { Project } from '../src/registry.ts';
 import { start } from '../src/start.ts';
@@ -108,6 +108,31 @@ describe('cutRun', () => {
       reason: REASON,
       at: expect.any(String),
     });
+  });
+
+  it('Given a cut that was killed after it stopped the session, When the run is cut again, Then the item is blocked', async () => {
+    // Arrange
+    const sut = cutRun;
+    const claude = launchOn(project);
+    appendEvent(journalPath(home), {
+      kind: 'stop',
+      path: project.path,
+      shortId: '92888960',
+      cause: 'pause',
+    });
+
+    // Act
+    await sut(claude, home, project);
+
+    // Assert
+    expect(kinds()).toEqual([
+      'launch',
+      'session',
+      'stop',
+      'stop',
+      'blocked',
+      'settled',
+    ]);
   });
 
   it('Given no run, When the project is cut, Then nothing is called and nothing is journaled', async () => {
