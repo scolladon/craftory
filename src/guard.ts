@@ -15,9 +15,10 @@ const VALUED =
   '(?:[CcR]|-repo|-git-dir|-work-tree|-namespace|-config-env|-attr-source)';
 const FLAGS = String.raw`(?: -(?:${VALUED} \S+|(?!${VALUED} )\S+))*`;
 const VARIABLES = String.raw`(?:\w+(?:\[\S*\])?\+?=\S* )*`;
-// A runner takes the command as its arguments, after its own flags, variables and numbers.
+// A runner takes the command as its arguments, after its own flags, variables and numbers. It can
+// be named by its path: a word that is one is no flag, and no duration.
 const RUNNER =
-  '(?:env|command(?! -[vV])|builtin|exec|sudo|doas|nohup|setsid|nice|stdbuf|caffeinate|time|timeout(?: \\$\\S*)?|xargs|node|npx|tsx|npm exec)';
+  '(?:(?!-)[^\\s=]*/)?(?:env|command(?! -[vV])|builtin|exec|sudo|doas|nohup|setsid|nice|stdbuf|caffeinate|time|timeout(?: \\$(?!\\S*/\\w+ )\\S*)?|xargs|node|npx|tsx|npm exec)';
 const NUMBER = String.raw`\.?\d[\d.]*[smhd]?`;
 const RUNNER_WORD = String.raw`(?:\w+=\S*|${NUMBER}|${FILLER})`;
 // The flags of the runners whose value is a word. A word is read in one way only: with two, the

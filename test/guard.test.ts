@@ -109,6 +109,12 @@ const PUSHES = [
   'xargs -I {} git push origin {}',
   'sudo --user me --group us git push',
   'env --unset A --chdir dir git push',
+  '/usr/bin/env git push',
+  '/usr/bin/time git push',
+  'sudo -u me /usr/bin/env git push',
+  'sudo -n /usr/bin/env git push',
+  `timeout \${T/m/s} git push`,
+  '"$BREW/bin/timeout" 5 git push',
   'git --work-tree x push',
   'git --namespace x push',
   'git --config-env a=B push',
@@ -146,6 +152,7 @@ const PROPOSALS = [
   'url=$(gh pr create --fill)',
 ];
 const MERGES = [
+  '/usr/bin/env gh pr merge 1',
   'gh pr merge 12 --squash',
   'gh pr -R o/r merge 12',
   'gh -R o/r pr merge 12',
@@ -537,8 +544,17 @@ describe('the guard', () => {
       expect(JSON.parse(result)).toEqual(denialOf(PUSH_REFUSED));
     });
 
-    it.each(['-u 1 ', '-u .5 ', '-C . ', '-u A=b ', '-u env '])(
-      'Given a runner with the flag %s many times, When it is judged, Then the answer comes well before the hook gives up',
+    it.each([
+      '-u 1 ',
+      '-u .5 ',
+      '-C . ',
+      '-u A=b ',
+      '-u env ',
+      '-u /bin/env ',
+      '-u/bin/env ',
+      'timeout $T/env ',
+    ])(
+      'Given a runner with %s after it many times, When it is judged, Then the answer comes well before the hook gives up',
       {
         timeout: 1000,
       },
