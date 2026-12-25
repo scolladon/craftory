@@ -14,6 +14,7 @@ import { type Start, start } from '../src/start.ts';
 import { calls, stubClaude } from './claude.ts';
 import { stubGh } from './gh.ts';
 import { createAuthor, git, publish, remoteIn } from './git.ts';
+import { APPROVALS, promptOf } from './scene.ts';
 import { endTurn, writeStatus } from './session.ts';
 
 const POLL_MS = 1000;
@@ -50,7 +51,7 @@ const createSite = (parent: string, name: string, fullId: string): Site => {
         backlog: 'BACKLOG.md',
         engine: 'craft',
         channel: 'remote-control',
-        policy: {},
+        policy: APPROVALS,
       },
       item: 'T-001',
     },
@@ -165,8 +166,8 @@ describe('several projects in one home', () => {
 
     // Assert
     expect(await ends).toEqual([replacedOn('toy'), replacedOn('other')]);
-    expect(prompts(toy)).toEqual(['/craft:run T-001']);
-    expect(prompts(other)).toEqual(['/craft:run T-001']);
+    expect(prompts(toy)).toEqual([promptOf('T-001')]);
+    expect(prompts(other)).toEqual([promptOf('T-001')]);
   });
 
   it('Given a project that waits for a merge, When another project ends an item and launches its next one, Then the wait goes on until the pull request is merged', async () => {
@@ -197,7 +198,7 @@ describe('several projects in one home', () => {
 
     // Assert
     expect(ended).toEqual([ENDED, ENDED]);
-    expect(promptsBefore).toEqual(['/craft:run T-001', '/craft:run T-002']);
+    expect(promptsBefore).toEqual([promptOf('T-001'), promptOf('T-002')]);
     expect(outcomesBefore).toEqual([
       { path: other.run.project.path, item: 'T-001' },
     ]);
@@ -205,6 +206,6 @@ describe('several projects in one home', () => {
       { path: other.run.project.path, item: 'T-001' },
       { path: toy.run.project.path, item: 'T-001' },
     ]);
-    expect(prompts(toy)).toEqual(['/craft:run T-001']);
+    expect(prompts(toy)).toEqual([promptOf('T-001')]);
   });
 });

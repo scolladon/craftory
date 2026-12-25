@@ -51,23 +51,52 @@ const prompted = (content: string): string =>
 
 const LAUNCHES = [
   {
-    name: 'a policy',
-    settled: { policy: { push: 'always', 'external-send': 'never' } },
-    prompt:
-      '/craft:run --policy push=always --policy external-send=never T-001',
-    flags: ['--policy', 'push=always', '--policy', 'external-send=never'],
+    name: 'the six approvals',
+    settled: {
+      policy: {
+        push: 'always',
+        propose: 'always',
+        integrate: 'always',
+        teardown: 'always',
+        'external-send': 'always',
+        'backlog-write': 'never',
+      },
+    },
+    entries: [
+      'push=always',
+      'propose=always',
+      'integrate=always',
+      'teardown=always',
+      'external-send=always',
+      'backlog-write=never',
+    ],
+    config: [],
   },
   {
-    name: 'a policy and a config name',
-    settled: { policy: { push: 'always' }, config: 'toy' },
-    prompt: '/craft:run --policy push=always --config toy T-001',
-    flags: ['--policy', 'push=always', '--config', 'toy'],
+    name: 'a policy that lacks actions and a config name',
+    settled: { policy: { propose: 'always', push: 'always' }, config: 'toy' },
+    entries: [
+      'push=always',
+      'propose=always',
+      'integrate=never',
+      'teardown=never',
+      'external-send=never',
+      'backlog-write=always',
+    ],
+    config: ['--config', 'toy'],
   },
   {
     name: 'an empty policy',
     settled: { policy: {} },
-    prompt: '/craft:run T-001',
-    flags: [],
+    entries: [
+      'push=never',
+      'propose=never',
+      'integrate=never',
+      'teardown=never',
+      'external-send=never',
+      'backlog-write=always',
+    ],
+    config: [],
   },
 ];
 // A repeatable draw: the same seed gives the same mixes.
@@ -141,10 +170,15 @@ describe('craft', () => {
     });
 
     it.each(LAUNCHES)(
-      'Given a project with $name, When craft is launched, Then the prompt is $prompt and the journal holds the launch, then the session',
-      ({ settled, prompt, flags }) => {
+      'Given a project with $name, When craft is launched, Then the prompt holds one flag for each action, in order, and the journal holds the launch with the same six approvals, then the session',
+      ({ settled, entries, config }) => {
         // Arrange
         const sut = launchCraft;
+        const flags = [
+          ...entries.flatMap((entry) => ['--policy', entry]),
+          ...config,
+        ];
+        const prompt = `/craft:run ${flags.join(' ')} T-001`;
 
         // Act
         sut({ ...launch, project: { ...launch.project, ...settled } });
@@ -159,7 +193,9 @@ describe('craft', () => {
             item: ITEM,
             prompt,
             flags,
-            approvals: settled.policy,
+            approvals: Object.fromEntries(
+              entries.map((entry) => entry.split('=')),
+            ),
             stateDir: launch.stateDir,
             at: INSTANT,
           },

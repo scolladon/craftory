@@ -1,4 +1,5 @@
 import { readFileSync, statSync } from 'node:fs';
+import { approvalsOf, entriesOf } from './approvals.ts';
 import type { Run } from './hand-off.ts';
 import { journalPath } from './home.ts';
 import { appendEvent, type Transition } from './journal.ts';
@@ -30,10 +31,7 @@ const RUN_KEY =
   /^([a-z0-9][a-z0-9-]*)@(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2})Z .*\/craft-runs\/\1\.md$/gm;
 
 const flagsOf = ({ policy, config }: Project): readonly string[] => [
-  ...Object.entries(policy).flatMap(([action, verdict]) => [
-    '--policy',
-    `${action}=${verdict}`,
-  ]),
+  ...entriesOf(policy).flatMap((entry) => ['--policy', entry]),
   ...(config === undefined ? [] : ['--config', config]),
 ];
 
@@ -53,7 +51,7 @@ const launchEvent = (
   name,
   prompt,
   flags: flagsOf(project),
-  approvals: project.policy,
+  approvals: approvalsOf(project.policy),
   stateDir,
 });
 
