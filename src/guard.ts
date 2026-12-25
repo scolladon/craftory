@@ -1,5 +1,6 @@
 import { existsSync, lstatSync, readlinkSync, realpathSync } from 'node:fs';
 import { basename, dirname, join, resolve, sep } from 'node:path';
+import { refusalOfTrace } from './ai-trace.ts';
 import { commandsIn, FILLER } from './shell-text.ts';
 
 const MISSING_HOME = 'the craftory home argument is missing';
@@ -83,27 +84,40 @@ const isInside = (home: string, path: string): boolean =>
     `${realPathOf(written)}${sep}`.startsWith(`${realPathOf(home)}${sep}`),
   );
 
+const refusalOfGuarded = (
+  home: string,
+  approvals: readonly string[],
+  { directory, command }: ShellCall,
+  lines: readonly string[],
+): string | undefined => {
+  const guarded = GUARDED.filter(({ pattern }) =>
+    lines.some((line) => pattern.test(line)),
+  );
+  const refused = guarded.find(
+    ({ action }) => !approvals.includes(`${action}=always`),
+  );
+  if (refused)
+    return `craftory denies ${refused.call}: the project did not approve ${refused.action}`;
+  const [first] = guarded;
+  const trace = first && refusalOfTrace(home, directory, command);
+  return trace && `craftory denies ${first.call}: ${trace}`;
+};
+
 const refusalOfShell = (
   home: string,
   approvals: readonly string[],
-  shell: string,
+  call: ShellCall,
 ): string | undefined => {
-  const commands = commandsIn(shell);
+  const commands = commandsIn(call.command);
   if (isNamed(home, commands.join('\n'))) return HOME_NAMED;
   const lines = commands.map(caseless);
   if (lines.some((line) => ORDER.test(line))) return ORDER_REFUSAL;
-  const refused = GUARDED.find(
-    ({ action, pattern }) =>
-      !approvals.includes(`${action}=always`) &&
-      lines.some((line) => pattern.test(line)),
-  );
-  return (
-    refused &&
-    `craftory denies ${refused.call}: the project did not approve ${refused.action}`
-  );
+  return refusalOfGuarded(home, approvals, call, lines);
 };
 
+type ShellCall = { readonly directory: string; readonly command: string };
 type GuardedCall = {
+  readonly cwd: string;
   readonly tool_input: {
     readonly command?: string;
     readonly file_path?: string;
@@ -114,10 +128,11 @@ type GuardedCall = {
 const refusalOf = (
   home: string,
   approvals: readonly string[],
-  { tool_input }: GuardedCall,
+  { cwd, tool_input }: GuardedCall,
 ): string | undefined => {
   const { command, file_path, notebook_path } = tool_input;
-  if (command !== undefined) return refusalOfShell(home, approvals, command);
+  if (command !== undefined)
+    return refusalOfShell(home, approvals, { directory: cwd, command });
   const path = file_path ?? notebook_path;
   if (path === undefined) throw new Error(UNKNOWN_CALL);
   return isInside(home, path) ? HOME_WRITTEN : undefined;

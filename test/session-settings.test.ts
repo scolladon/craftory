@@ -14,6 +14,8 @@ import {
   type SessionSettings,
   sessionSettings,
 } from '../src/session-settings.ts';
+import { git } from './git.ts';
+import { shellCallIn } from './guard-answer.ts';
 
 const ENTRY = join(import.meta.dirname, '..', 'record-event.ts');
 const EVENTS: readonly string[] = [
@@ -346,18 +348,16 @@ describe('the guard command', () => {
       mkdirSync(home);
       const settings = settingsWith(home, APPROVALS);
       const sut = guardCommand(settings);
-      const push = {
-        tool_name: 'Bash',
-        tool_input: { command: 'git push' },
-      };
-      const write = {
+      git(root, 'init');
+      const push = shellCallIn(root, 'git push');
+      const write = JSON.stringify({
         tool_name: 'Write',
         tool_input: { file_path: join(home, 'journal') },
-      };
+      });
 
       // Act
       const [pushed, written] = [push, write].map((payload) =>
-        runCommand(sut, JSON.stringify(payload), settings.env, root),
+        runCommand(sut, payload, settings.env, root),
       );
 
       // Assert

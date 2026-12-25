@@ -11,8 +11,18 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+} from 'vitest';
 import { answerTo } from '../src/guard.ts';
+import { git } from './git.ts';
+import { denialOf, shellCallIn } from './guard-answer.ts';
 
 const ENTRY = join(import.meta.dirname, '..', 'guard-call.ts');
 const HOME_NAME = '.craftory';
@@ -371,23 +381,25 @@ const NO_ORDERS = [
   'node "$S/save.mjs" ../craftory',
 ];
 
-const shellCall = (command: string): string =>
-  JSON.stringify({ tool_name: 'Bash', tool_input: { command } });
+// It holds no commit: an approved push has nothing to judge there.
+const REPOSITORY = mkdtempSync(join(tmpdir(), 'craftory-test-'));
+
+const shellCall = (command: string): string => shellCallIn(REPOSITORY, command);
 
 const fileCall = (field: 'file_path' | 'notebook_path', path: string): string =>
   JSON.stringify({ tool_input: { [field]: path } });
 
-const denialOf = (reason: string) => ({
-  hookSpecificOutput: {
-    hookEventName: 'PreToolUse',
-    permissionDecision: 'deny',
-    permissionDecisionReason: reason,
-  },
-});
-
 describe('the guard', () => {
   let root: string;
   let home: string;
+
+  beforeAll(() => {
+    git(REPOSITORY, 'init');
+  });
+
+  afterAll(() => {
+    rmSync(REPOSITORY, { recursive: true, force: true });
+  });
 
   beforeEach(() => {
     root = realpathSync(mkdtempSync(join(tmpdir(), 'craftory-test-')));
