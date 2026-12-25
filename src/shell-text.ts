@@ -24,7 +24,6 @@ const LINE_END = '\n';
 // Stands for what only a shell can know, as the output of a substitution.
 const UNKNOWN = '$';
 const FILLER = '_';
-const TEXT = 'TEXT';
 const EMPTY_WORD: Word = { value: '', shown: '' };
 
 const CUT_LINE = /\\\n/y;
@@ -77,8 +76,8 @@ const take = (cursor: Cursor, pattern: RegExp): Found | undefined => {
   const found = pattern.exec(cursor.text);
   if (!found) return undefined;
   cursor.at = pattern.lastIndex;
-  const [all, ...groups] = found;
-  return { all, inner: groups.find((group) => group !== undefined) ?? '' };
+  const [all, inner = ''] = found;
+  return { all, inner };
 };
 
 // At least one character: what no pattern took means nothing to the shell.
@@ -93,7 +92,7 @@ const filled = (text: string): string => text.replace(NOT_OF_A_WORD, FILLER);
 
 const shownText = (text: string): string => {
   if (PLAIN_WORD.test(text)) return text;
-  return PATH.test(text) ? filled(text) : TEXT;
+  return PATH.test(text) ? filled(text) : FILLER;
 };
 
 const extend = (reading: Reading, value: string, shown: string): void => {

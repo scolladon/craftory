@@ -84,8 +84,8 @@ a line of its own. Then one pattern per action looks at the start of each line.
         │ commandsIn
         ▼
  date                             ← what the text runs
- git commit -m TEXT               ← passes
- bash -c TEXT
+ git commit -m _                  ← passes
+ bash -c _
  cd x
  git push                         ← denied
 ```
@@ -97,7 +97,7 @@ a line of its own. Then one pattern per action looks at the start of each line.
   quotes, in the body of a heredoc with a plain mark. One neutral character stays in their place.
 - What follows the `-c` of a shell, or `eval`, is read again as that shell gets it: its pieces joined, its escapes out.
 - A quoted text stays as one word when it is one word, or when it starts as a path does (`/`, `~`, `.`, `$X/`) and is
-  on one line. Any other text is the word `TEXT`. `$'…'` is a quote.
+  on one line. Any other text is one neutral character. `$'…'` is a quote.
 - An escaped character counts for itself (`pu\sh`), or for one neutral character (`\;`, `\'`). An escaped line end is nothing.
 - Before the name of a command there can be `then`, `do` and the like, variables (`A=b`), a runner with its flags (`RUNNER`
   in `src/guard.ts` lists them) and a directory. Between its words there can be flags. A redirection gets its own line.
