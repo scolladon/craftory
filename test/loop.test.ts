@@ -15,6 +15,7 @@ import { calls, stubClaude } from './claude.ts';
 import { breakGh, ghCalls, stubGh } from './gh.ts';
 import { createAuthor, git, publish, remoteIn } from './git.ts';
 import { endProcess, startProcess } from './process.ts';
+import { APPROVALS, promptOf } from './scene.ts';
 import { endTurn, writeElection, writeStatus } from './session.ts';
 
 const POLL_MS = 1000;
@@ -131,7 +132,7 @@ describe('the loop', () => {
         backlog: 'BACKLOG.md',
         engine: 'craft',
         channel: 'remote-control',
-        policy: {},
+        policy: APPROVALS,
       },
       item: undefined,
     };
@@ -168,9 +169,9 @@ describe('the loop', () => {
 
     // Assert
     expect(prompts()).toEqual([
-      '/craft:run T-001',
-      '/craft:run T-003',
-      '/craft:run T-002',
+      promptOf('T-001'),
+      promptOf('T-003'),
+      promptOf('T-002'),
     ]);
     expect(new Set(stateDirs()).size).toBe(3);
     expect(kinds()).toEqual([
@@ -249,7 +250,7 @@ describe('the loop', () => {
       await sut(run);
 
       // Assert
-      expect(prompts()).toEqual(['/craft:run T-001']);
+      expect(prompts()).toEqual([promptOf('T-001')]);
       expect(kinds()).not.toContain('done');
       expect(callsOf('stop')).toHaveLength(1);
       expect(states()).toEqual([
@@ -290,7 +291,7 @@ describe('the loop', () => {
       'launch',
       'session',
     ]);
-    expect(prompts()).toEqual(['/craft:run T-001', '/craft:run T-003']);
+    expect(prompts()).toEqual([promptOf('T-001'), promptOf('T-003')]);
     expect(journal()).toContainEqual(
       expect.objectContaining({
         kind: 'awaiting-merge',
@@ -341,7 +342,7 @@ describe('the loop', () => {
         'blocked',
         'state',
       ]);
-      expect(prompts()).toEqual(['/craft:run T-001']);
+      expect(prompts()).toEqual([promptOf('T-001')]);
       expect(callsOf('stop')).toHaveLength(1);
     },
   );
@@ -385,7 +386,7 @@ describe('the loop', () => {
       'launch',
       'session',
     ]);
-    expect(prompts()).toEqual(['/craft:run T-001', '/craft:run T-002']);
+    expect(prompts()).toEqual([promptOf('T-001'), promptOf('T-002')]);
   });
 
   it('Given a wait that a failing gh cut, When start is asked again and the pull request is closed, Then the item is blocked and start waits for the owner', async () => {
@@ -404,7 +405,7 @@ describe('the loop', () => {
       'blocked',
       'state',
     ]);
-    expect(prompts()).toEqual(['/craft:run T-001']);
+    expect(prompts()).toEqual([promptOf('T-001')]);
   });
 
   it.each([
@@ -432,7 +433,7 @@ describe('the loop', () => {
 
       // Assert
       expect(askedAfter).toBe(asked);
-      expect(prompts()).toEqual(['/craft:run T-001', '/craft:run T-002']);
+      expect(prompts()).toEqual([promptOf('T-001'), promptOf('T-002')]);
     },
   );
 
@@ -452,7 +453,7 @@ describe('the loop', () => {
     await second;
 
     // Assert
-    expect(prompts()).toEqual(['/craft:run T-001', '/craft:run T-002']);
+    expect(prompts()).toEqual([promptOf('T-001'), promptOf('T-002')]);
   });
 
   it('Given a start that waits for the exit of an ended session, When another start launches the next item, Then the first one throws that a newer one took over', async () => {
@@ -480,7 +481,7 @@ describe('the loop', () => {
     await second;
 
     // Assert
-    expect(prompts()).toEqual(['/craft:run T-001', '/craft:run T-002']);
+    expect(prompts()).toEqual([promptOf('T-001'), promptOf('T-002')]);
   });
 
   it('Given a pull request that was merged meanwhile, When the run ends as not merged, Then the item is done and the next one is launched', async () => {
@@ -497,9 +498,9 @@ describe('the loop', () => {
 
     // Assert
     expect(prompts()).toEqual([
-      '/craft:run T-001',
+      promptOf('T-001'),
       expect.stringContaining('the craft run reverse-text'),
-      '/craft:run T-002',
+      promptOf('T-002'),
     ]);
     expect(journal()).toContainEqual(
       expect.objectContaining({ kind: 'done', item: 'T-001' }),
@@ -522,10 +523,7 @@ describe('the loop', () => {
       await ended;
 
       // Assert
-      expect(prompts()).toEqual([
-        `/craft:run ${first}`,
-        `/craft:run ${second}`,
-      ]);
+      expect(prompts()).toEqual([promptOf(first), promptOf(second)]);
     },
   );
 
@@ -554,7 +552,7 @@ describe('the loop', () => {
       'run',
       'state',
     ]);
-    expect(prompts()).toEqual(['/craft:run T-001']);
+    expect(prompts()).toEqual([promptOf('T-001')]);
     expect(callsOf('stop')).toHaveLength(1);
   });
 
@@ -600,7 +598,7 @@ describe('the loop', () => {
 
       // Assert
       const reason = 'T-001 ended with an unknown status: DONE';
-      expect(prompts()).toEqual(['/craft:run T-001']);
+      expect(prompts()).toEqual([promptOf('T-001')]);
       expect(callsOf('stop')).toHaveLength(1);
       expect(console.log).toHaveBeenCalledExactlyOnceWith(
         told('halted', reason, ITEM_ORDER),
@@ -656,7 +654,7 @@ describe('the loop', () => {
       await launched();
 
       // Assert
-      expect(prompts()).toEqual(['/craft:run T-001']);
+      expect(prompts()).toEqual([promptOf('T-001')]);
       await again;
     },
   );
@@ -678,7 +676,7 @@ describe('the loop', () => {
     await launched();
 
     // Assert
-    expect(prompts()).toEqual(['/craft:run T-001']);
+    expect(prompts()).toEqual([promptOf('T-001')]);
     await again;
   });
 
@@ -716,7 +714,7 @@ describe('the loop', () => {
     await again;
 
     // Assert
-    expect(prompts()).toEqual(['/craft:run T-001', '/craft:run T-002']);
+    expect(prompts()).toEqual([promptOf('T-001'), promptOf('T-002')]);
     expect(states()).toHaveLength(2);
   });
 
@@ -735,7 +733,7 @@ describe('the loop', () => {
     await again;
 
     // Assert
-    expect(prompts()).toEqual(['/craft:run T-001', '/craft:run T-001']);
+    expect(prompts()).toEqual([promptOf('T-001'), promptOf('T-001')]);
   });
 
   it('Given a merged item that is not ticked, When only its dependent is open, Then the project is told as stalled', async () => {
@@ -780,12 +778,12 @@ describe('the loop', () => {
 
     // Assert
     expect(stopsWhileBuilding).toEqual([]);
-    expect(promptsWhilePaused).toEqual(['/craft:run T-001']);
+    expect(promptsWhilePaused).toEqual([promptOf('T-001')]);
     expect(console.log).toHaveBeenNthCalledWith(
       1,
       told('paused', 'craftory pause', 'craftory start'),
     );
-    expect(prompts()).toEqual(['/craft:run T-001', '/craft:run T-002']);
+    expect(prompts()).toEqual([promptOf('T-001'), promptOf('T-002')]);
   });
 
   it('Given start waits for a merge, When the project is paused, Then start ends without asking gh and the next start watches again', async () => {
@@ -829,7 +827,7 @@ describe('the loop', () => {
     await ended;
 
     // Assert
-    expect(prompts()).toEqual(['/craft:run T-001']);
+    expect(prompts()).toEqual([promptOf('T-001')]);
     expect(states().at(-1)?.state).toBe('paused');
   });
 
@@ -884,7 +882,7 @@ describe('the loop', () => {
     await refusal;
 
     // Assert
-    expect(prompts()).toEqual(['/craft:run T-001']);
+    expect(prompts()).toEqual([promptOf('T-001')]);
   });
 
   it('Given an item that builds, When it is skipped, Then the end of its run is its outcome', async () => {

@@ -29,6 +29,12 @@ export const readProjects = (home: string): readonly Project[] =>
   Object.values(readRegistry(home));
 
 export const registerProject = (home: string, project: Project): void => {
-  const registry: Registry = { ...readRegistry(home), [project.name]: project };
+  // One record for each path: the approvals typed last are the only ones there.
+  const others = readProjects(home).filter(
+    ({ name, path }) => name !== project.name && path !== project.path,
+  );
+  const registry: Registry = Object.fromEntries(
+    [...others, project].map((record) => [record.name, record]),
+  );
   writeFileSync(registryPath(home), JSON.stringify(registry));
 };

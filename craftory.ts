@@ -9,5 +9,7 @@ await craftory({
   claude: 'claude',
   directory: process.cwd(),
   gh: 'gh',
+  input: process.stdin,
+  output: process.stdout,
   userHome: homedir(),
 });

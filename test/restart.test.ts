@@ -15,6 +15,7 @@ import { type Start, start } from '../src/start.ts';
 import { calls, stubClaude } from './claude.ts';
 import { stubGh } from './gh.ts';
 import { createAuthor, git, publish, remoteIn } from './git.ts';
+import { APPROVALS, promptOf } from './scene.ts';
 import { endTurn, writeElection, writeStatus } from './session.ts';
 
 const FULL_ID = '92888960-5d0c-4b7e-9f43-0c7a3f1f5b11';
@@ -114,7 +115,7 @@ describe('a restart', () => {
         backlog: 'BACKLOG.md',
         engine: 'craft',
         channel: 'remote-control',
-        policy: {},
+        policy: APPROVALS,
       },
       item: undefined,
     };
@@ -148,16 +149,16 @@ describe('a restart', () => {
     // Assert
     expect(closed.end).toBe('ended');
     expect(spent().slice(0, 3)).toEqual([
-      '/craft:run T-001',
+      promptOf('T-001'),
       'stop aaaaaaa1',
-      '/craft:run T-003',
+      promptOf('T-003'),
     ]);
     expect(count('done')).toBe(3);
   });
 
   it.each([
-    ['T-001', ['/craft:run T-003', '/craft:run T-002']],
-    ['T-002', ['/craft:run T-002', '/craft:run T-003']],
+    ['T-001', [promptOf('T-003'), promptOf('T-002')]],
+    ['T-002', [promptOf('T-002'), promptOf('T-003')]],
   ])(
     'Given craftory killed while it waited for the merge of T-001, When start is asked for %s, Then T-001 is not built again and %j are next',
     async (item, next) => {
@@ -177,7 +178,7 @@ describe('a restart', () => {
 
       // Assert
       expect(restarted.end).toBe('ended');
-      expect(builds()).toEqual(['/craft:run T-001', ...next]);
+      expect(builds()).toEqual([promptOf('T-001'), ...next]);
     },
   );
 
@@ -198,11 +199,11 @@ describe('a restart', () => {
       expect(printed()).not.toContain(ADOPTED);
       expect(restarted.end).toBe('ended');
       expect(spent()).toEqual([
-        '/craft:run T-001',
+        promptOf('T-001'),
         'stop aaaaaaa1',
-        '/craft:run T-003',
+        promptOf('T-003'),
         'stop aaaaaaa2',
-        '/craft:run T-002',
+        promptOf('T-002'),
         'stop aaaaaaa3',
       ]);
       expect([count('done'), count('election')]).toEqual([3, 1]);
@@ -226,17 +227,17 @@ describe('a restart', () => {
 
       // Assert
       expect(atWork).toEqual({
-        spent: ['/craft:run T-001'],
+        spent: [promptOf('T-001')],
         end: 'still waiting',
       });
       expect(printed().filter((line) => line === ADOPTED)).toHaveLength(1);
       expect(restarted.end).toBe('ended');
       expect(spent()).toEqual([
-        '/craft:run T-001',
+        promptOf('T-001'),
         'stop aaaaaaa1',
-        '/craft:run T-003',
+        promptOf('T-003'),
         'stop aaaaaaa2',
-        '/craft:run T-002',
+        promptOf('T-002'),
         'stop aaaaaaa3',
       ]);
       expect([count('status'), count('done'), count('election')]).toEqual([
@@ -249,12 +250,12 @@ describe('a restart', () => {
     {
       given: 'finished',
       status: FINISHED,
-      after: ['/craft:run T-002', '/craft:run T-003'],
+      after: [promptOf('T-002'), promptOf('T-003')],
     },
     {
       given: 'blocked',
       status: 'BLOCKED build: tests are red\n',
-      after: ['/craft:run T-002'],
+      after: [promptOf('T-002')],
     },
     { given: 'halted', status: 'DONE\n', after: [] },
   ])(
@@ -272,7 +273,7 @@ describe('a restart', () => {
 
       // Assert
       expect(restarted.end).toBe('ended');
-      expect(builds()).toEqual(['/craft:run T-001', ...after]);
+      expect(builds()).toEqual([promptOf('T-001'), ...after]);
     },
   );
 
@@ -289,7 +290,7 @@ describe('a restart', () => {
 
     // Assert
     expect(restarted.end).toBe('ended');
-    expect(spent()).toEqual(['/craft:run T-001', 'stop aaaaaaa1']);
+    expect(spent()).toEqual([promptOf('T-001'), 'stop aaaaaaa1']);
     expect(printed().at(-1)).toContain('T-001 is blocked: BLOCKED build');
   });
 
@@ -308,7 +309,7 @@ describe('a restart', () => {
 
     // Assert
     expect(restarted.end).toBe('ended');
-    expect(spent()).toEqual(['/craft:run T-001', 'stop aaaaaaa1']);
+    expect(spent()).toEqual([promptOf('T-001'), 'stop aaaaaaa1']);
     expect(printed().at(-1)).toContain('toy is paused');
   });
 
@@ -352,9 +353,9 @@ describe('a restart', () => {
     expect(atWork).toEqual([TOOK_OVER, 'still waiting']);
     expect(newer.end).toBe('ended');
     expect(builds()).toEqual([
-      '/craft:run T-001',
-      '/craft:run T-003',
-      '/craft:run T-002',
+      promptOf('T-001'),
+      promptOf('T-003'),
+      promptOf('T-002'),
     ]);
     expect([count('status'), count('done'), count('election')]).toEqual([
       3, 3, 1,
@@ -391,7 +392,7 @@ describe('a restart', () => {
 
     // Assert
     expect(older.end).toBe(TOOK_OVER);
-    expect(builds()).toEqual(['/craft:run T-001']);
+    expect(builds()).toEqual([promptOf('T-001')]);
   });
 
   it('Given a start that waits, When its run is cut and another start launches the next item before its next poll, Then it does not wait on that item', async () => {

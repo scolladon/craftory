@@ -1,5 +1,11 @@
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -109,6 +115,31 @@ describe('project init', () => {
         // Assert
         expect(readProjects(home)).toEqual([project]);
         expect(git(repo, ['status', '--porcelain', '--ignored'])).toBe('');
+      },
+    );
+
+    it.each([
+      {
+        missing: 'push',
+        policy: { push: 'never', propose: 'always' },
+      },
+      {
+        missing: 'propose',
+        policy: { push: 'always', propose: 'never' },
+      },
+      { missing: 'push and propose', policy: {} },
+    ])(
+      'Given a project with $missing not approved, When it is initialised, Then it throws and no home is made',
+      ({ missing, policy }) => {
+        // Arrange
+        const sut = init;
+        const project = { ...projectAt(repo, undefined), policy };
+
+        // Act / Assert
+        expect(() => sut(home, project)).toThrow(
+          `craftory needs ${missing} approved`,
+        );
+        expect(existsSync(home)).toBe(false);
       },
     );
   });

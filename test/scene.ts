@@ -33,6 +33,22 @@ const FULL_ID = '92888960-5d0c-4b7e-9f43-0c7a3f1f5b11';
 // A resume after a crash comes after more than 90 s.
 const MAX_POLLS = 150;
 const CRAFT_COMMAND = '/craft:run';
+// Written by hand: a test must not repeat what src computes.
+const POLICY_FLAGS =
+  '--policy push=always --policy propose=always --policy integrate=never --policy teardown=never --policy external-send=never --policy backlog-write=always';
+
+export const APPROVALS = {
+  push: 'always',
+  propose: 'always',
+  integrate: 'never',
+  teardown: 'never',
+  'external-send': 'never',
+  'backlog-write': 'always',
+};
+
+// The prompt of an item of a project that holds APPROVALS.
+export const promptOf = (item: string): string =>
+  `${CRAFT_COMMAND} ${POLICY_FLAGS} ${item}`;
 
 // The kill comes at this line of the journal, counted from `cutAt`.
 const cutting: { cut: Cut | undefined; lines: number } = {
@@ -94,7 +110,7 @@ export const openScene = (mode: string, state = 'MERGED') => {
       backlog: 'BACKLOG.md',
       engine: 'craft',
       channel: 'remote-control',
-      policy: {},
+      policy: APPROVALS,
     },
     item: undefined,
   };
@@ -152,7 +168,7 @@ export const openScene = (mode: string, state = 'MERGED') => {
     launchesOf: (item: string) =>
       calls(root)
         .map(({ args }) => args)
-        .filter((args) => args.at(-1) === `${CRAFT_COMMAND} ${item}`),
+        .filter((args) => args.at(-1) === promptOf(item)),
     // The launches of anything while the hand-off before them had no `settled` line.
     earlyLaunches: () =>
       journal()

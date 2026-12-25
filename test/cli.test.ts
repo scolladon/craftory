@@ -10,8 +10,9 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { PassThrough } from 'node:stream';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { craftory } from '../src/cli.ts';
+import { craftory, type Invocation } from '../src/cli.ts';
 import { launchCraft } from '../src/craft.ts';
 import { runsPath } from '../src/home.ts';
 import { appendEvent, readJournal } from '../src/journal.ts';
@@ -21,6 +22,7 @@ import { createStateDir } from '../src/state-dir.ts';
 import { calls, stubClaude } from './claude.ts';
 import { stubGh } from './gh.ts';
 import { createAuthor, git, publish, remoteIn } from './git.ts';
+import { APPROVALS, promptOf } from './scene.ts';
 import { OPENED_AT } from './session.ts';
 
 const ENTRY = join(import.meta.dirname, '..', 'craftory.ts');
@@ -35,6 +37,9 @@ const DECLARATION = [
   '  ref: BACKLOG.md',
   '---',
 ];
+const REQUIRED = ['--policy', 'push=always', '--policy', 'propose=always'];
+const INIT = ['init', ...REQUIRED];
+const CTRL_C = '\u0003';
 
 describe('craftory', () => {
   let root: string;
@@ -43,18 +48,37 @@ describe('craftory', () => {
   let author: string;
   let print: ReturnType<typeof vi.spyOn>;
 
+  const invocation = (...args: readonly string[]): Invocation => ({
+    args,
+    claude: stubClaude(root, 'finished', FULL_ID),
+    directory: checkout,
+    gh: stubGh(root, MERGED),
+    input: new PassThrough(),
+    output: new PassThrough(),
+    userHome: root,
+  });
+
   const invokeOn =
     (mode: string) =>
     (...args: readonly string[]): Promise<void> =>
       craftory({
-        args,
+        ...invocation(...args),
         claude: stubClaude(root, mode, FULL_ID),
-        directory: checkout,
-        gh: stubGh(root, MERGED),
-        userHome: root,
       });
 
   const invoke = invokeOn('finished');
+
+  // A line written before its question is lost: each answer waits for the question.
+  const terminal = (...answers: readonly string[]) => {
+    const input = Object.assign(new PassThrough(), { isTTY: true });
+    const output = new PassThrough();
+    const questions: string[] = [];
+    output.on('data', (question: Buffer) => {
+      input.write(`${answers[questions.length] ?? ''}\n`);
+      questions.push(question.toString());
+    });
+    return { input, output, questions };
+  };
 
   const launchItem = (item: string, mode = 'ok'): void => {
     const claude = stubClaude(root, mode, FULL_ID);
@@ -89,12 +113,12 @@ describe('craftory', () => {
   });
 
   describe('init', () => {
-    it('Given a checkout and no flag, When it is initialised, Then it is registered with the defaults and the lines to commit are printed', async () => {
+    it('Given a checkout and the two required approvals, When it is initialised, Then it is registered with the defaults and the lines to commit are printed', async () => {
       // Arrange
       const sut = invoke;
 
       // Act
-      await sut('init');
+      await sut(...INIT);
 
       // Assert
       expect(readProjects(home)).toEqual([
@@ -104,7 +128,7 @@ describe('craftory', () => {
           backlog: 'BACKLOG.md',
           engine: 'craft',
           channel: 'remote-control',
-          policy: {},
+          policy: APPROVALS,
         },
       ]);
       expect(print.mock.calls).toEqual(DECLARATION.map((line) => [line]));
@@ -119,7 +143,8 @@ describe('craftory', () => {
         ...['init', '--name', 'other', '--path', '../elsewhere'],
         ...['--backlog', 'TODO.md', '--prd', 'PRD.md', '--engine', 'plain'],
         ...['--config', 'cheap', '--channel', 'slack'],
-        ...['--policy', 'push=always', '--policy', 'external-send=never'],
+        ...[...REQUIRED, '--policy', 'integrate=always'],
+        ...['--policy', 'backlog-write=never'],
       );
 
       // Assert
@@ -132,32 +157,106 @@ describe('craftory', () => {
           engine: 'plain',
           config: 'cheap',
           channel: 'slack',
-          policy: { push: 'always', 'external-send': 'never' },
+          policy: {
+            ...APPROVALS,
+            integrate: 'always',
+            teardown: 'always',
+            'backlog-write': 'never',
+          },
         },
       ]);
     });
 
-    it.each(['push', 'push=', '=always', 'push=always=never'])(
-      'Given the policy %s, When a project is initialised, Then it throws and registers nothing',
-      async (policy) => {
+    it.each([
+      {
+        flags: ['--policy', 'push=ask'],
+        message: 'not an approval: push=ask;',
+      },
+      {
+        flags: [...REQUIRED, '--config', 'toy --policy integrate=always'],
+        message: 'not a config name: toy --policy integrate=always',
+      },
+      {
+        flags: ['--policy', 'propose=always'],
+        message: 'not registered: craftory needs push approved',
+      },
+      {
+        flags: [],
+        message: 'not registered: craftory needs push and propose approved',
+      },
+    ])(
+      'Given the flags $flags and no terminal, When a project is initialised, Then it throws, asks nothing and registers nothing',
+      async ({ flags, message }) => {
         // Arrange
-        const sut = invoke;
+        const sut = craftory;
+        const output = new PassThrough();
 
         // Act / Assert
-        await expect(sut('init', '--policy', policy)).rejects.toThrow(
-          `not an <action>=<verdict> policy: ${policy}`,
-        );
+        await expect(
+          sut({ ...invocation('init', ...flags), output }),
+        ).rejects.toThrow(message);
+        expect(output.read()).toBeNull();
         expect(readdirSync(root)).not.toContain('.craftory');
       },
     );
+
+    it('Given a terminal and push from a flag, When the owner answers each question, Then the answers are registered with the default of an empty one', async () => {
+      // Arrange
+      const sut = craftory;
+      const { input, output, questions } = terminal('y', '', 'yes', 'n');
+      const flags = ['--policy', 'push=always'];
+
+      // Act
+      await sut({ ...invocation('init', ...flags), input, output });
+
+      // Assert
+      expect(questions).toEqual([
+        'propose: open a pull request? Required [y/N] ',
+        'integrate: merge a pull request you did not read? [y/N] ',
+        'external-send: send to another service? [y/N] ',
+        'backlog-write: tick the item in the backlog? [Y/n] ',
+      ]);
+      expect(readProjects(home)[0]?.policy).toEqual({
+        ...APPROVALS,
+        'external-send': 'always',
+        'backlog-write': 'never',
+      });
+      expect(input.isPaused()).toBe(true);
+    });
+
+    it('Given a terminal, When the owner refuses propose, Then it throws and registers nothing', async () => {
+      // Arrange
+      const sut = craftory;
+      const { input, output } = terminal('y', 'n');
+
+      // Act / Assert
+      await expect(
+        sut({ ...invocation('init'), input, output }),
+      ).rejects.toThrow('not registered: craftory needs propose approved');
+      expect(readdirSync(root)).not.toContain('.craftory');
+    });
+
+    it('Given a terminal and the two required approvals, When the owner cancels a question, Then it throws and registers nothing', async () => {
+      // Arrange
+      const sut = craftory;
+      const input = Object.assign(new PassThrough(), { isTTY: true });
+      const output = Object.assign(new PassThrough(), { isTTY: true });
+      output.once('data', () => input.write(CTRL_C));
+
+      // Act / Assert
+      await expect(
+        sut({ ...invocation(...INIT), input, output }),
+      ).rejects.toThrow('Aborted');
+      expect(readdirSync(root)).not.toContain('.craftory');
+    });
   });
 
   describe('start', () => {
     it('Given two registered projects, When an item is started in the directory of one, Then craft is launched on it there', async () => {
       // Arrange
       const sut = invoke;
-      await sut('init');
-      await sut('init', '--name', 'elsewhere', '--path', root);
+      await sut(...INIT);
+      await sut(...INIT, '--name', 'elsewhere', '--path', root);
 
       // Act
       await sut('start', 'T-001');
@@ -165,20 +264,35 @@ describe('craftory', () => {
       // Assert
       const [launch] = calls(root);
       expect(launch?.cwd).toBe(checkout);
-      expect(launch?.args.at(-1)).toBe('/craft:run T-001');
+      expect(launch?.args.at(-1)).toBe(promptOf('T-001'));
     });
 
     it('Given one directory registered under two names, When an item is started there, Then the name registered last is used', async () => {
       // Arrange
       const sut = invoke;
-      await sut('init');
-      await sut('init', '--name', 'cheap', '--config', 'cheap');
+      await sut(...INIT);
+      await sut(...INIT, '--name', 'cheap', '--config', 'cheap');
 
       // Act
       await sut('start', 'T-001');
 
       // Assert
       expect(calls(root)[0]?.args).toContain('cheap-T-001-1');
+    });
+
+    it('Given one directory under two names and the first registered again, When an item is started there, Then the approvals typed last are passed', async () => {
+      // Arrange
+      const sut = invoke;
+      const merging = ['--policy', 'integrate=always'];
+      await sut(...INIT, ...merging);
+      await sut(...INIT, ...merging, '--name', 'cheap');
+      await sut(...INIT);
+
+      // Act
+      await sut('start', 'T-001');
+
+      // Assert
+      expect(calls(root)[0]?.args.at(-1)).toBe(promptOf('T-001'));
     });
 
     it('Given a second item is accepted, When start is given no item, Then craft is launched on that item', async () => {
@@ -189,20 +303,20 @@ describe('craftory', () => {
         'BACKLOG.md',
         '- [ ] **T-001** In no order\n- [ ] **T-002** Accepted\n',
       );
-      await sut('init');
+      await sut(...INIT);
       await sut('accept', 'T-002');
 
       // Act
       await sut('start');
 
       // Assert
-      expect(calls(root)[0]?.args.at(-1)).toBe('/craft:run T-002');
+      expect(calls(root)[0]?.args.at(-1)).toBe(promptOf('T-002'));
     });
 
     it('Given only the parent directory is registered, When an item is started, Then it throws and names the directory', async () => {
       // Arrange
       const sut = invoke;
-      await sut('init', '--path', root);
+      await sut(...INIT, '--path', root);
 
       // Act / Assert
       await expect(sut('start', 'T-001')).rejects.toThrow(
@@ -215,7 +329,7 @@ describe('craftory', () => {
     it('Given a registered project, When an item is accepted, parked then skipped, Then the journal holds the three orders with the path of the project', async () => {
       // Arrange
       const sut = invoke;
-      await sut('init');
+      await sut(...INIT);
       print.mockClear();
 
       // Act
@@ -236,7 +350,7 @@ describe('craftory', () => {
     it('Given a directory that is not registered, When an item is accepted, Then it throws and nothing is journaled', async () => {
       // Arrange
       const sut = invoke;
-      await sut('init', '--path', root);
+      await sut(...INIT, '--path', root);
 
       // Act / Assert
       await expect(sut('accept', 'T-001')).rejects.toThrow(
@@ -261,7 +375,7 @@ describe('craftory', () => {
       async ({ args, kinds, stopped }) => {
         // Arrange
         const sut = invoke;
-        await sut('init');
+        await sut(...INIT);
         launchItem('T-001');
         const journal = join(home, 'journal');
         const before = readJournal(journal).length;
@@ -307,7 +421,7 @@ describe('craftory', () => {
     it('Given a registered project, When pause is given an item, Then it throws and nothing is journaled', async () => {
       // Arrange
       const sut = invoke;
-      await sut('init');
+      await sut(...INIT);
 
       // Act / Assert
       await expect(sut('pause', 'T-001')).rejects.toThrow(
@@ -357,7 +471,7 @@ describe('craftory', () => {
         'BACKLOG.md',
         '- [ ] **T-001** First\n- [ ] **T-002** Second\n',
       );
-      await invoke('init');
+      await invoke(...INIT);
     });
 
     it('Given a blocked item, When it is retried with words, Then the order is journaled with them and the item ends done in the same session, launched once', async () => {
@@ -617,6 +731,7 @@ describe('craftory', () => {
       // Arrange
       const sut = craftory;
       await blockFirstItem();
+      const order = invocation('retry', 'T-001');
       const claude = stubClaude(root, 'blocked', FULL_ID);
       const line = JSON.stringify({
         kind: 'awaiting-merge',
@@ -635,13 +750,7 @@ describe('craftory', () => {
       );
 
       // Act
-      const refused = sut({
-        args: ['retry', 'T-001'],
-        claude,
-        directory: checkout,
-        gh: stubGh(root, MERGED),
-        userHome: root,
-      });
+      const refused = sut(order);
 
       // Assert
       await expect(refused).rejects.toThrow(
@@ -860,6 +969,107 @@ describe('craftory', () => {
     );
   });
 
+  describe('policy', () => {
+    const at = expect.any(String);
+    const journalFile = () => join(home, 'journal');
+    const recordOf = (name: string) =>
+      readProjects(home).find((project) => project.name === name);
+    const SIX_LINES = [
+      ['push=always'],
+      ['propose=always'],
+      ['integrate=never'],
+      ['teardown=never'],
+      ['external-send=never'],
+      ['backlog-write=always'],
+    ];
+
+    it('Given a registered project, When policy is given nothing, Then the six approvals are printed in order and nothing is journaled', async () => {
+      // Arrange
+      const sut = invoke;
+      await sut(...INIT);
+      print.mockClear();
+
+      // Act
+      await sut('policy');
+
+      // Assert
+      expect(print.mock.calls).toEqual(SIX_LINES);
+      expect(readdirSync(home)).not.toContain('journal');
+    });
+
+    it('Given two registered projects, When the policy of one is changed twice, Then only its record changes, the others of its approvals are kept, and each change is journaled and printed', async () => {
+      // Arrange
+      const sut = invoke;
+      await sut(...INIT, '--name', 'elsewhere', '--path', root);
+      await sut(...INIT);
+      await sut('policy', 'push=never');
+      print.mockClear();
+
+      // Act
+      await sut('policy', 'integrate=always', 'external-send=always');
+
+      // Assert
+      const first = { ...APPROVALS, push: 'never' };
+      const second = {
+        ...first,
+        integrate: 'always',
+        teardown: 'always',
+        'external-send': 'always',
+      };
+      expect(recordOf('elsewhere')?.policy).toEqual(APPROVALS);
+      expect(recordOf('toy')?.policy).toEqual(second);
+      expect(readJournal(journalFile())).toEqual(
+        [first, second].map((approvals) => ({
+          kind: 'policy',
+          path: checkout,
+          approvals,
+          origin: 'cli',
+          at,
+        })),
+      );
+      expect(print.mock.calls).toEqual([
+        ['push=never'],
+        ['propose=always'],
+        ['integrate=always'],
+        ['teardown=always'],
+        ['external-send=always'],
+        ['backlog-write=always'],
+        ['applies from the next craftory start'],
+      ]);
+    });
+
+    it.each(['push=ask', 'nope=always', 'teardown=always'])(
+      'Given a good entry then %s, When the policy is changed, Then it throws and nothing changes',
+      async (entry) => {
+        // Arrange
+        const sut = invoke;
+        await sut(...INIT);
+        const before = readProjects(home);
+        print.mockClear();
+
+        // Act / Assert
+        await expect(sut('policy', 'push=never', entry)).rejects.toThrow(
+          `not an approval: ${entry};`,
+        );
+        expect(readProjects(home)).toEqual(before);
+        expect(readdirSync(home)).not.toContain('journal');
+        expect(print).not.toHaveBeenCalled();
+      },
+    );
+
+    it('Given a directory that is not registered, When its policy is changed, Then it throws and nothing is journaled', async () => {
+      // Arrange
+      const sut = invoke;
+      await sut(...INIT, '--path', root);
+
+      // Act / Assert
+      await expect(sut('policy', 'push=never')).rejects.toThrow(
+        `no project is registered at ${checkout}`,
+      );
+      expect(readdirSync(home)).not.toContain('journal');
+    });
+  });
+
   describe('backlog lint', () => {
     it('Given a faulty backlog on the remote and a sound one in the checkout, When it is linted, Then each faulty line is printed with no control character and it throws', async () => {
       // Arrange
@@ -870,7 +1080,7 @@ describe('craftory', () => {
         '- [ ] No\u001b[2J id\n- [ ] **F-1** One\n  - size: XL\n',
       );
       writeFileSync(join(checkout, 'TODO.md'), '- [ ] **F-1** One\n');
-      await sut('init', '--backlog', 'TODO.md');
+      await sut(...INIT, '--backlog', 'TODO.md');
       print.mockClear();
 
       // Act / Assert
@@ -887,7 +1097,7 @@ describe('craftory', () => {
       // Arrange
       const sut = invoke;
       publish(author, 'BACKLOG.md', '- [ ] **F-1** One\n');
-      await sut('init');
+      await sut(...INIT);
       print.mockClear();
 
       // Act
@@ -902,6 +1112,9 @@ describe('craftory', () => {
     [[]],
     [['begin', 'T-001']],
     [['start', 'toy', 'T-001']],
+    [['start', '']],
+    [['start', 'T-001 --policy integrate=always']],
+    [['start', '/T-001']],
     [['accept']],
     [['accept', 'T-001', 'T-002']],
     [['park']],
@@ -922,7 +1135,7 @@ describe('craftory', () => {
 
       // Act / Assert
       await expect(sut(...args)).rejects.toThrow(
-        /^usage: craftory init [^\n]+\n {21}\[--engine <engine>\] \[--config <name>\] \[--channel <channel>\]\n {21}\[--policy <action>=<verdict>\]\.\.\.\n {7}craftory start \[<item>\]\n {7}craftory accept <item>\n {7}craftory park <item>\n {7}craftory skip <item>\n {7}craftory retry \[--fresh\] <item> \[<message>\]\n {7}craftory pause \[--now\]\n {7}craftory backlog lint$/,
+        /^usage: craftory init [^\n]+\n {21}\[--engine <engine>\] \[--config <name>\] \[--channel <channel>\]\n {21}\[--policy <action>=<verdict>\]\.\.\.\n {7}craftory start \[<item>\]\n {7}craftory accept <item>\n {7}craftory park <item>\n {7}craftory skip <item>\n {7}craftory retry \[--fresh\] <item> \[<message>\]\n {7}craftory pause \[--now\]\n {7}craftory policy \[<action>=<verdict>\]\.\.\.\n {7}craftory backlog lint$/,
       );
     },
   );
@@ -934,7 +1147,7 @@ describe('craftory', () => {
     stubGh(root, MERGED);
 
     // Act
-    const printed = sut('init');
+    const printed = sut(...INIT);
     sut('start', 'T-001');
 
     // Assert

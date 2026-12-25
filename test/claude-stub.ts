@@ -10,7 +10,7 @@ const BLOCKED = 'BLOCKED build: tests are red\n';
 const NOT_MERGED =
   'BLOCKED integrate: not merged https://example.test/toy/pull/1\n';
 const CRAFT_COMMAND = '/craft:run';
-const ELECTING_PROMPT = '/craft:run T-001';
+const ELECTING_ITEM = ' T-001';
 const SHORT_ID_LENGTH = 8;
 const COPY_ID = 'c0b1c0b1';
 const resumed = args[1] === '--resume';
@@ -120,7 +120,7 @@ const endRunAt = (index: number): void => {
     writeStatus(args, BLOCKED);
     return;
   }
-  if (args.at(-1) === ELECTING_PROMPT)
+  if (args.at(-1)?.endsWith(ELECTING_ITEM))
     writeElection(args, 'It is urgent.\n', '/craft:run T-003\n');
   writeStatus(args, FINISHED);
 };

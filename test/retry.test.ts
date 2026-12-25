@@ -17,6 +17,7 @@ import { calls, stubClaude } from './claude.ts';
 import { stubGh } from './gh.ts';
 import { createAuthor, git, publish, remoteIn } from './git.ts';
 import { endProcess, startProcess } from './process.ts';
+import { APPROVALS, promptOf } from './scene.ts';
 import { stateDirIn } from './session.ts';
 
 type Cut = { readonly line: number; readonly when: 'before' | 'after' };
@@ -103,7 +104,7 @@ describe('a retry', () => {
       ({ args }) =>
         args[0] === '--bg' &&
         args[1] !== '--resume' &&
-        args.at(-1) === `/craft:run ${item}`,
+        args.at(-1) === promptOf(item),
     );
   const toEnd = async (started: Promise<void>): Promise<string> => {
     let end: string | undefined;
@@ -186,7 +187,7 @@ describe('a retry', () => {
         backlog: 'BACKLOG.md',
         engine: 'craft',
         channel: 'remote-control',
-        policy: {},
+        policy: APPROVALS,
       },
       item: undefined,
     };

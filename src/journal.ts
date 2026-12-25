@@ -116,6 +116,12 @@ export type Transition =
       readonly path: string;
       readonly origin: Origin;
     }
+  | {
+      readonly kind: 'policy';
+      readonly path: string;
+      readonly approvals: Readonly<Record<string, string>>;
+      readonly origin: Origin;
+    }
   | ({ readonly kind: 'state'; readonly path: string } & ProjectState)
   | {
       readonly kind: 'election';
