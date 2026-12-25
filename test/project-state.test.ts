@@ -54,7 +54,7 @@ const awaitingMerge = (item: string) =>
 const pause = (path = TOY) => at({ kind: 'pause', path, origin: 'cli' });
 const resume = (path = TOY) => at({ kind: 'start', path, origin: 'cli' });
 
-const ITEM_ORDER = 'craftory accept, skip or park <item>';
+const ITEM_ORDER = 'craftory retry, accept, skip or park <item>';
 const HALTED: ProjectState = {
   state: 'halted',
   reason: 'T-001 ended with an unknown status: DONE',

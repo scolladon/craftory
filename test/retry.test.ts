@@ -242,6 +242,22 @@ describe('a retry', () => {
     expect(console.log).toHaveBeenCalledWith(`${NAME} is resumed by a retry`);
   });
 
+  it('Given an item that halted its project, When it is retried, Then the halt ends and the next item is launched', async () => {
+    // Arrange
+    const sut = start;
+    const { path } = run.project;
+    append({ kind: 'halted', path, item: 'T-001', reason: 'DONE' });
+    retry();
+
+    // Act
+    const result = await toEnd(sut(run));
+
+    // Assert
+    expect(result).toBe('ended');
+    expect(resumeCalls()).toHaveLength(1);
+    expect(launchesOf('T-002')).toHaveLength(1);
+  });
+
   it('Given an old session that Claude Code no longer lists, When its item is retried, Then start says that the stop failed and resumes nothing', async () => {
     // Arrange
     const sut = start;
