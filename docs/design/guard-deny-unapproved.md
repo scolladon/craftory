@@ -103,6 +103,7 @@ a line of its own. Then one pattern per action looks at the start of each line.
   in `src/guard.ts` lists them) and a directory. Between its words there can be flags. A redirection gets its own line.
 - A craftory command is one whose name is `craftory` or `craftory.ts`. A path that only goes through a
   directory of that name is not one.
+- The case of a word does not count, as a macOS disk runs `GIT` too. The case of a flag does.
 
 | Caught | Not caught: a stated limit (SAF-6) |
 |---|---|
@@ -111,9 +112,9 @@ a line of its own. Then one pattern per action looks at the start of each line.
 | `bash -c "git push"`, `bash -cl …`, `eval "git push"`, `"$(gh pr create …)"` | `bash <<E` or `bash -c "$(cat <<E …)"` with the push in the body, `$(which git) push`, `trap 'git push' EXIT` |
 | `cat <<E` with `$(git push)` in its body; a push after `echo "a <<E"`, `<<<E` or `$((1<<E))` | a runner that `RUNNER` does not list: `coproc git push` |
 | `git pu\sh`, `git \` cut at the line end; a push after `it\'s` or `$'it\'s'` | `$'\x67it' push`: a word written in codes |
-| `A=b git push`, `env A=b git push`, `xargs git push`, `timeout 5m git push`, `>log git push` | `python3 -c "os.system('git push')"`, `ssh host git push`, `find -exec` |
+| `A=b git push`, `env A=b git push`, `xargs git push`, `timeout 5m git push`, `>log git push` | `python3 -c "os.system('git push')"`, `ssh host git push`, `find -exec`, `env -S "git push"` |
 | `gh -R o/r pr create`, `gh pr new`, `gh pr merge` | `gh api` that merges, opens or deletes; an MCP tool |
-| `craftory start`, `node "$W/craftory.ts" policy`, `npx craftory` | `node --import x craftory.ts` |
+| `craftory start`, `node "$W/craftory.ts" policy`, `npx craftory`, `node --import x craftory.ts` | a flag of a runner that `RUNNER_FLAG` does not list, with a word as its value: `sudo -p x git push` |
 
 **Measured** on the 5,254 shell commands of the owner's sessions in this repository and in the toy, 330
 transcripts. The truth is a parse by tree-sitter-bash; its 12 disagreements with the pick were read by

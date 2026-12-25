@@ -23,7 +23,7 @@ type Reading = {
 const LINE_END = '\n';
 // Stands for what only a shell can know, as the output of a substitution.
 const UNKNOWN = '$';
-const FILLER = '_';
+export const FILLER = '_';
 const EMPTY_WORD: Word = { value: '', shown: '' };
 
 const CUT_LINE = /\\\n/y;
@@ -66,7 +66,7 @@ const EVAL = 'eval';
 const SHELL_OPTION_FLAG = /^[-+]\w*o\w*$/i;
 const IS_FLAG = /^[-+]/;
 const CONTROL: Readonly<Record<string, string>> = { n: '\n', t: '\t' };
-const SHELL = /(?:^|\/)\w*sh$/;
+const SHELL = /(?:^|\/)\w*sh$/i;
 const SHELL_COMMAND_FLAG = /^-\w*c\w*$/;
 
 const cursorOn = (text: string): Cursor => ({ text, at: 0, heredocs: [] });

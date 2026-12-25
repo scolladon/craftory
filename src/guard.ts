@@ -1,6 +1,6 @@
 import { existsSync, lstatSync, readlinkSync, realpathSync } from 'node:fs';
 import { basename, dirname, join, resolve, sep } from 'node:path';
-import { commandsIn } from './shell-text.ts';
+import { commandsIn, FILLER } from './shell-text.ts';
 
 const MISSING_HOME = 'the craftory home argument is missing';
 const UNKNOWN_CALL = 'the call holds no command and no path';
@@ -14,10 +14,11 @@ const VARIABLES = String.raw`(?:\w+(?:\[\S*\])?\+?=\S* )*`;
 const RUNNER =
   '(?:env|command(?! -[vV])|builtin|exec|sudo|doas|nohup|setsid|nice|stdbuf|caffeinate|time|timeout(?: \\$\\S*)?|xargs|node|npx|tsx|npm exec)';
 const NUMBER = String.raw`\.?\d[\d.]*[smhd]?`;
+const RUNNER_WORD = String.raw`(?:\w+=\S*|${NUMBER}|${FILLER})`;
 // The flags of the runners whose value is a word. A word is read in one way only: with two, the
 // search doubles at each flag.
-const RUNNER_FLAG = String.raw`-(?:(?:[ugsICaD]|-user|-group|-signal|-unset|-chdir) (?!-|${NUMBER} |\w+=|${RUNNER} )\S+|\S+)`;
-const RUNNERS = String.raw`(?:${RUNNER} (?:(?:${RUNNER_FLAG}|\w+=\S*|${NUMBER}) )*)*`;
+const RUNNER_FLAG = String.raw`-(?:(?:[aCdDEeghIoRsuU]|-user|-group|-signal|-unset|-chdir|-import) (?!-|${RUNNER_WORD} |${RUNNER} )\S+|\S+)`;
+const RUNNERS = `(?:${RUNNER} (?:(?:${RUNNER_FLAG}|${RUNNER_WORD}) )*)*`;
 const DIRECTORY = String.raw`(?:[^\s=]*/)?`;
 const COMMAND_START =
   '(?:^|(?<= )\\{ )(?:(?:if|then|elif|else|do|while|until|!|\\{) )*';
@@ -51,6 +52,10 @@ const ORDER_REFUSAL = 'craftory denies its own commands in a session';
 
 const HOME_NAMED = 'craftory denies a command that names its home';
 const HOME_WRITTEN = 'craftory denies a write in its home';
+// A disk that ignores case runs `GIT` too. The case of a flag has a meaning.
+const caseless = (line: string): string =>
+  line.replace(/(?<=^| )[^ -]\S*/g, (word) => word.toLowerCase());
+
 // What follows the name of the home when it is the start of a longer name.
 const LONGER_NAME = /^[\w.-]/;
 
@@ -85,11 +90,12 @@ const refusalOfShell = (
 ): string | undefined => {
   const commands = commandsIn(shell);
   if (isNamed(home, commands.join('\n'))) return HOME_NAMED;
-  if (commands.some((line) => ORDER.test(line))) return ORDER_REFUSAL;
+  const lines = commands.map(caseless);
+  if (lines.some((line) => ORDER.test(line))) return ORDER_REFUSAL;
   const refused = GUARDED.find(
     ({ action, pattern }) =>
       !approvals.includes(`${action}=always`) &&
-      commands.some((line) => pattern.test(line)),
+      lines.some((line) => pattern.test(line)),
   );
   return (
     refused &&
