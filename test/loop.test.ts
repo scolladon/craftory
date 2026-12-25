@@ -35,7 +35,7 @@ const FINISHED_KINDS = [
   'settled',
   'run',
 ];
-const ITEM_ORDER = 'craftory accept, skip or park <item>';
+const ITEM_ORDER = 'craftory retry, accept, skip or park <item>';
 const told = (state: string, reason: string, endedBy: string): string =>
   `toy is ${state}: ${reason}\n  ends with: ${endedBy}`;
 

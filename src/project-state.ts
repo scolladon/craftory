@@ -20,7 +20,7 @@ export type ProjectState = {
 
 const REASON_SEPARATOR = '; ';
 const ID_SEPARATOR = ', ';
-const ITEM_ORDER = 'craftory accept, skip or park <item>';
+const ITEM_ORDER = 'craftory retry, accept, skip or park <item>';
 const DONE: ProjectState = {
   state: 'done',
   reason: 'every accepted item is done or skipped',

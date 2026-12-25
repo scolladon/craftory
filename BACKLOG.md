@@ -6,14 +6,14 @@
 > SoT — *intent:* `docs/PRD.md` (v0.5) · *architecture:* `docs/PRD.md` §10, a sketch, until a design doc lands
 > · *decisions:* `docs/PRD.md` §16, every row ruled · *spikes:* the two reports named in `docs/PRD.md` §2
 
-## Status — M1 done, M2 next
+## Status — M2 done, M3 next
 
 | Phase | What | State |
 |---|---|---|
 | M0 | Bootstrap: repository, test command, CI | ✅ done |
 | M1 | Walking skeleton, on a toy repository | ✅ done |
-| M2 | The loop, on a toy repository | ⏭️ next |
-| M3 | Safety and budget, on a toy repository | ⬜ planned |
+| M2 | The loop, on a toy repository | ✅ done |
+| M3 | Safety and budget, on a toy repository | ⏭️ next |
 | M4 | Asks and messages over Remote Control | ⬜ planned |
 | Gate | I1 to I8 shown on the toy repository; the first real project starts here: craftory itself (D6) | ⬜ planned |
 | M5 to M12 | Cuts, resilience, orders, Slack, plain engine, lifecycle, measured cuts, acceptance | ⬜ parked, one line each |
@@ -240,13 +240,14 @@
   - Delivers: the system session: a session that delivers no item, launched with a prompt craftory builds. Once an awaited PR is merged, one removes what the run left: its worktree and its branch. `retry --fresh` discards the old run first, by a system session, on the owner's order. When the engine already closed the run, a retry is a fresh run in a new state directory, after a system session removed what the old run left.
   - Evidence: tests against the stub: each of the three cases launches one system session and waits for its end before the next step; craftory's own process removes no worktree and no branch (I3).
   - Not here: the cap of a system session (F-028); the owner's confirmation of `retry --fresh` (F-026).
-- [ ] **F-021** M2 exit: a live three-item toy backlog, and a blocked item retried
+- [x] **F-021** M2 exit: a live three-item toy backlog, and a blocked item retried
   - covers: BKL-3, SCH-1, HND-4, HND-7, CUT-1, H2, H5
   - size: M
   - deps: F-018, F-020
   - engine: plain
   - Delivers: the live run that ends M2, on the toy repository.
   - Evidence: the journal: three items built, each in a fresh session, with no hand-off typed; one item blocked, retried, then done. The record lands by PR.
+  - Record: `docs/probes/F-021.md`, on CLI 2.1.358: done. T-004 was blocked, retried and done; T-005 and T-006 followed with nothing typed. One stall (H10) was cut by hand. The live cleanup found nothing to remove. The journal is in `docs/probes/F-021/`.
 
 **Surface gate:** a three-item toy backlog is built with no hand-off typed, and a blocked item is retried.
 
