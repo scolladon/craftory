@@ -3,7 +3,7 @@
 > Brief: F-023 (SAF-2, PRJ-2, ORD-5). A hook in every session craftory starts denies `git push`,
 > `gh pr create` and `gh pr merge` unless the project approved the action, a write in the craftory home,
 > and every craftory command but `report`.
-> Status: self-reviewed ×2; C1, C2 and C4 wait for the owner
+> Status: self-reviewed ×2, settled by rulings R-196..R-202, no open candidate
 
 ## Context
 
