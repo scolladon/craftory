@@ -19,6 +19,7 @@ import { calls, stubClaude } from './claude.ts';
 import { stubGh } from './gh.ts';
 import { createAuthor, git, publish, remoteIn } from './git.ts';
 import { startProcess } from './process.ts';
+import { APPROVALS, promptOf } from './scene.ts';
 import { writeTranscript } from './session.ts';
 
 type Cut = { readonly line: number; readonly when: 'before' | 'after' };
@@ -205,7 +206,7 @@ describe('a hand-off', () => {
         backlog: 'BACKLOG.md',
         engine: 'craft',
         channel: 'remote-control',
-        policy: {},
+        policy: APPROVALS,
       },
       item: undefined,
     };
@@ -247,11 +248,11 @@ describe('a hand-off', () => {
         killed: KILLED,
         ended: 'ended',
         spent: [
-          '/craft:run T-001',
+          promptOf('T-001'),
           'stop aaaaaaa1',
-          '/craft:run T-003',
+          promptOf('T-003'),
           'stop aaaaaaa2',
-          '/craft:run T-002',
+          promptOf('T-002'),
           'stop aaaaaaa3',
         ],
         statuses: 3,
@@ -275,11 +276,11 @@ describe('a hand-off', () => {
     expect(cutting.last).toBe('election');
     expect(ended).toBe('ended');
     expect(spent()).toEqual([
-      '/craft:run T-001',
+      promptOf('T-001'),
       'stop aaaaaaa1',
-      '/craft:run T-002',
+      promptOf('T-002'),
       'stop aaaaaaa2',
-      '/craft:run T-003',
+      promptOf('T-003'),
       'stop aaaaaaa3',
     ]);
   });
@@ -379,7 +380,7 @@ describe('a hand-off', () => {
 
       // Assert
       expect(end).toBe('ended');
-      expect(spent()[0]).toBe('/craft:run T-001');
+      expect(spent()[0]).toBe(promptOf('T-001'));
     });
 
     it('Given another start that launches meanwhile, When this one ends its look, Then it launches nothing', async () => {
@@ -462,7 +463,7 @@ describe('a hand-off', () => {
       await toEnd(sut(run));
 
       // Assert
-      expect(spent()[0]).toBe('/craft:run T-003');
+      expect(spent()[0]).toBe(promptOf('T-003'));
     });
   });
 
