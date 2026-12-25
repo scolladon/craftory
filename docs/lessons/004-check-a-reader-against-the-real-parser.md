@@ -6,13 +6,14 @@ phases: [implementation, review, validation]
 kind: trap
 trigger: code reads a language it does not own, as the guard reads shell
 evidence:
-  - src/shell-text.ts:150
-  - test/guard.test.ts:196
-  - test/guard.test.ts:114
+  - src/shell-text.ts:152
+  - test/guard.test.ts:223
+  - test/guard.test.ts:132
+  - test/guard.test.ts:80
 source: { run: guard-deny-unapproved, phase: review, date: 2026-12-25 }
 status: active
 supersedes: []
-last-verified: 2026-12-25
+last-verified: 2026-12-26
 ---
 # 004 — Check a reader against the real parser
 
@@ -21,7 +22,8 @@ last-verified: 2026-12-25
 The guard looks for `git push` in a shell command. The first version was one regular expression. It gave the right verdict
 on 5,254 real commands, and a push in nested quotes still passed. The reader that replaced it passed 3.5 million
 generated commands, and let a push through after `diff <(a) <(b) &&`, which the regular expression had denied: the
-generator never made a `<( )`.
+generator never made a `<( )`. A later run found one more: `true &<log git push` hid the push, because the reader took `&<` for
+one redirection. No past command holds that form.
 
 ## Lesson
 
@@ -41,3 +43,4 @@ A fix in a reader breaks forms that worked before.
 - `readSubstitution` in `src/shell-text.ts` reads `<( )` as one word of its command.
 - `test/guard.test.ts`: the case `diff <(a) <(b) && git push` fails without it.
 - `WRAPPERS` in `test/guard.test.ts` puts each spelling of a push in a substitution, in a text and in a `-c`.
+- `REDIRECTION` in `src/shell-text.ts`: `&` belongs to `>` only. `test/guard.test.ts`: the case `true &<log git push` fails without it.
