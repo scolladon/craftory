@@ -562,7 +562,8 @@ has data (CUT-8).
   this. craftory does not.
 - **SAF-7** A session craftory starts loads its settings as Claude Code does by itself: the
   owner's, the repository's and the repository's local ones. craftory adds its own (SES-1)
-  and removes none. The project's configuration then decides what a session may do without
+  and removes none, with one exception: it keeps hooks on where a file sets `disableAllHooks`,
+  or the guard would be off. The project's configuration then decides what a session may do without
   asking and how its asks travel. Preflight (PRJ-4) and ASK-10 name what to change when it
   falls short. Stated limit: a hook in the repository's settings can answer a question or
   approve a tool call in a later session (E20). craftory does not prevent it. The sessions
