@@ -29,6 +29,8 @@ export const readProjects = (home: string): readonly Project[] =>
   Object.values(readRegistry(home));
 
 export const registerProject = (home: string, project: Project): void => {
-  const registry: Registry = { ...readRegistry(home), [project.name]: project };
+  const { [project.name]: _replaced, ...others } = readRegistry(home);
+  // The last registered goes last: it is the one used when two names share a path.
+  const registry: Registry = { ...others, [project.name]: project };
   writeFileSync(registryPath(home), JSON.stringify(registry));
 };

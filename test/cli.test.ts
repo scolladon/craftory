@@ -39,6 +39,7 @@ const DECLARATION = [
 ];
 const REQUIRED = ['--policy', 'push=always', '--policy', 'propose=always'];
 const INIT = ['init', ...REQUIRED];
+const CTRL_C = '\u0003';
 
 describe('craftory', () => {
   let root: string;
@@ -218,6 +219,32 @@ describe('craftory', () => {
       });
       expect(input.isPaused()).toBe(true);
     });
+
+    it('Given a terminal, When the owner refuses propose, Then it throws and registers nothing', async () => {
+      // Arrange
+      const sut = craftory;
+      const { input, output } = terminal('y', 'n');
+
+      // Act / Assert
+      await expect(
+        sut({ ...invocation('init'), input, output }),
+      ).rejects.toThrow('not registered: craftory needs propose approved');
+      expect(readdirSync(root)).not.toContain('.craftory');
+    });
+
+    it('Given a terminal and the two required approvals, When the owner cancels a question, Then it throws and registers nothing', async () => {
+      // Arrange
+      const sut = craftory;
+      const input = Object.assign(new PassThrough(), { isTTY: true });
+      const output = Object.assign(new PassThrough(), { isTTY: true });
+      output.once('data', () => input.write(CTRL_C));
+
+      // Act / Assert
+      await expect(
+        sut({ ...invocation(...INIT), input, output }),
+      ).rejects.toThrow('Aborted');
+      expect(readdirSync(root)).not.toContain('.craftory');
+    });
   });
 
   describe('start', () => {
@@ -247,6 +274,21 @@ describe('craftory', () => {
 
       // Assert
       expect(calls(root)[0]?.args).toContain('cheap-T-001-1');
+    });
+
+    it('Given one directory under two names and the first registered again, When an item is started there, Then the approvals typed last are passed', async () => {
+      // Arrange
+      const sut = invoke;
+      const merging = ['--policy', 'integrate=always'];
+      await sut(...INIT, ...merging);
+      await sut(...INIT, ...merging, '--name', 'cheap');
+      await sut(...INIT);
+
+      // Act
+      await sut('start', 'T-001');
+
+      // Assert
+      expect(calls(root)[0]?.args.at(-1)).toBe(promptOf('T-001'));
     });
 
     it('Given a second item is accepted, When start is given no item, Then craft is launched on that item', async () => {
@@ -1066,6 +1108,9 @@ describe('craftory', () => {
     [[]],
     [['begin', 'T-001']],
     [['start', 'toy', 'T-001']],
+    [['start', '']],
+    [['start', 'T-001 --policy integrate=always']],
+    [['start', '/T-001']],
     [['accept']],
     [['accept', 'T-001', 'T-002']],
     [['park']],

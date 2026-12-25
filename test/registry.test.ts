@@ -67,7 +67,7 @@ describe('registry', () => {
     {
       name: 'the same name twice',
       registered: [CRAFT_PROJECT, PLAIN_PROJECT, MOVED_CRAFT_PROJECT],
-      expected: [MOVED_CRAFT_PROJECT, PLAIN_PROJECT],
+      expected: [PLAIN_PROJECT, MOVED_CRAFT_PROJECT],
     },
   ])(
     'Given $name registered, When the projects are read, Then each record comes back in registration order',

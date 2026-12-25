@@ -59,6 +59,9 @@ const PROJECT_OPTIONS = {
 } as const;
 const RETRY_OPTIONS = { fresh: { type: 'boolean' } } as const;
 const NEXT_START = 'applies from the next craftory start';
+// The item is a part of the launched prompt: a space in it would add a flag.
+const ITEM_ID = /^\w[\w-]*$/;
+
 const projectFrom = (args: readonly string[], directory: string): Project => {
   const { values } = parseArgs({ args: [...args], options: PROJECT_OPTIONS });
   const { name, path, policy = [], ...settled } = values;
@@ -82,8 +85,8 @@ const positionalsOf = (args: readonly string[]): readonly string[] =>
   parseArgs({ args: [...args], allowPositionals: true }).positionals;
 
 const itemFrom = (args: readonly string[]): string => {
-  const [item, ...others] = positionalsOf(args);
-  if (!item || others.length > 0) throw new Error(USAGE);
+  const [item = '', ...others] = positionalsOf(args);
+  if (!ITEM_ID.test(item) || others.length > 0) throw new Error(USAGE);
   return item;
 };
 
