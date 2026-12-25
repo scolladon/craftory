@@ -157,10 +157,11 @@ the worktree is outside its directory, so Claude Code sets the directory back (t
 | | a commit with a trace that is already on the remote |
 | `-F f` | a file that the shell puts in the body: `--body "$(cat f)"`, `-F - < f` |
 | `wc -c < f && gh pr create -F f` | a body file that the command writes after the call: `gh pr create -F f && : > f` |
-| `F=a; F=b; gh pr create -F $F` | a variable set again after the call, or in a subshell: `F=a; (F=b); gh pr create -F $F` reads `b` |
+| `F=a; F=b; gh pr create -F $F` | a variable set again after the call, in a subshell (`F=a; (F=b); gh pr create -F $F` reads `b`), between a write and the call (`F=a; cat > $F; F=b`), or a ` F=` in a text |
 | `cd x && gh pr create -F <full path>` | `cd x && gh pr create -F pr.md` when the directory of the session holds a clean `pr.md` too: that one is read. With none there, the call is refused |
 
 A body file whose path holds a space is refused, as `commandsIn` changes the space. The reason asks for a full path, and one with no space works.
+So is `gh pr create -rFrank`: `-r` and `-m` take a value there, and none in `gh pr merge`.
 
 ### Tried
 
