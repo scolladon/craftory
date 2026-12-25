@@ -42,8 +42,7 @@ const patternsOf = (home: string): readonly string[] => {
   if (!existsSync(file)) return DEFAULT_PATTERNS;
   const own = readFileSync(file, 'utf8')
     .split(LINE_END)
-    .map((line) => line.trim())
-    .filter((line) => line !== '');
+    .map((line) => line.trim());
   return [...DEFAULT_PATTERNS, ...own];
 };
 
