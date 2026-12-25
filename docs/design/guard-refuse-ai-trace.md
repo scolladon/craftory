@@ -50,7 +50,8 @@ commit, and is denied again.
 | File | Change |
 |---|---|
 | `src/ai-trace.ts`, new, about 95 lines | The patterns and the three texts. Two queries, below |
-| `src/guard.ts`, +25 lines | Splits `refusalOfShell`: the approvals first, then `refusalOfTrace` on a guarded call. `answerTo` gets `environment` as a fourth argument, `{}` by default. The payload type gets `cwd` |
+| `src/guard.ts`, +25 lines | A runner can be named by its path (`/usr/bin/env git push`). Splits `refusalOfShell`: the approvals first, then `refusalOfTrace` on a guarded call. `answerTo` gets `environment` as a fourth argument, `{}` by default. The payload type gets `cwd` |
+| `src/shell-text.ts` | The line of a redirection keeps its direction: `< f` when the command reads `f`, `> f` when it writes it |
 | `guard-call.ts`, +1 | Passes `process.env` (D-3, D-4) |
 
 ```ts
@@ -61,7 +62,7 @@ bodyFilesOf(directory, command, commands, calls, environment): readonly string[]
 refusalOfTrace(home, directory, command, files): string | undefined
 ```
 
-The implementation may group these arguments in one type. `shell-text.ts`, `session-settings.ts`, `craft.ts`, `cleanup.ts` and `registry.ts`
+The implementation may group these arguments in one type. `session-settings.ts`, `craft.ts`, `cleanup.ts` and `registry.ts`
 do not change. So the hook command and the settings do not either.
 
 ### The patterns (C1, C2)
@@ -124,8 +125,10 @@ the worktree is outside its directory, so Claude Code sets the directory back (t
 | `--fill`, `--body-file -` | 0 | the commits, the command |
 
 - `commandsIn` keeps a path, so the file name is read from the line of the call. A `-F` elsewhere in the command does not count.
+  Each body file of the line is read. `-dF f`, `-dFf` and `-F=f` count too.
+- A variable of the path takes its last value in the command, then the one of the environment.
 - Four of these files are written by the same command (`cat > f <<E`). When the lines hold `> f`, the file is not read: its new text is in the
-  command, and the old one no longer counts.
+  command, and the old one no longer counts. A file that the command only reads (`wc -c < f`) is read.
 - With no variable read, 21 of 44 PRs would be refused once. In PB12 a refused push ended the run `BLOCKED`, so a needless denial can cost a run.
 - `gh pr merge` gets the same check, since it is a guarded call. That adds no line.
 
@@ -152,6 +155,9 @@ the worktree is outside its directory, so Claude Code sets the directory back (t
 | `git commit -m … && git push` | `git commit -F f && git push`: none of the 84 pushes |
 | `gh pr merge --body` | `gh pr edit`, `gh api`, the web page (C6) |
 | | a commit with a trace that is already on the remote |
+| `-F f` | a file that the shell puts in the body: `--body "$(cat f)"`, `-F - < f` |
+| `wc -c < f && gh pr create -F f` | a body file that the command writes after the call: `gh pr create -F f && : > f` |
+| `F=a; F=b; gh pr create -F $F` | a variable set again after the call, or in a subshell: `F=a; (F=b); gh pr create -F $F` reads `b` |
 | `cd x && gh pr create -F <full path>` | `cd x && gh pr create -F pr.md` when the directory of the session holds a clean `pr.md` too: that one is read. With none there, the call is refused |
 
 A body file whose path holds a space is refused, as `commandsIn` changes the space. The reason asks for a full path, and one with no space works.
@@ -187,7 +193,8 @@ The first red test: a commit with a co-author trailer, not pushed, and `git push
 Reuse `createAuthor`, `commitFile`, `publish` and `git` of `test/git.ts`, and `shellCall` and `denialOf`, now in `test/guard.test.ts`. On the draft, once `shellCall` has its
 `cwd`, 2 of 1,417 tests fail: the two approved pushes of `session-settings`, for want of a `cwd`.
 
-No random search is needed (lesson 004): `shell-text.ts` does not change. The old and new verdicts are compared again before the PR.
+`shell-text.ts` changes, so lesson 004 applies: a random search takes the verdict of `bash` with a stub `gh`, and the old and new verdicts are
+compared on past commands.
 
 ## Out of scope
 
