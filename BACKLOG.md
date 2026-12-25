@@ -253,13 +253,14 @@
 
 ### M3 — Safety and budget, on a toy repository
 
-- [ ] **PB14** Probe: a hook in the repository's settings that allows a call the guard denies
+- [x] **PB14** Probe: a hook in the repository's settings that allows a call the guard denies
   - covers: SAF-2, SAF-7
   - size: S
   - deps: PB2, PB7
   - engine: plain
   - Delivers: a record of which decision wins when a hook of the repository allows a call that a hook passed inline denies.
   - Evidence: the guard's deny wins: the push is denied live. If it does not, the record says what wins. It lands by PR.
+  - Record: `docs/probes/PB14.md`, on CLI 2.1.358: pass. The push was denied 8 times out of 8, with the allowing hook in the repository's `settings.json` and in its `settings.local.json`. The evidence is in `docs/probes/PB14/`.
 - [ ] **F-022** Approvals as data: asked at `init`, shown and set by `policy`, passed to the engine
   - covers: SAF-1, SAF-2
   - size: M
