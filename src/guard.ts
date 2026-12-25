@@ -13,9 +13,10 @@ const VARIABLES = String.raw`(?:\w+(?:\[\S*\])?\+?=\S* )*`;
 // A runner takes the command as its arguments, after its own flags, variables and numbers.
 const RUNNER =
   '(?:env|command(?! -[vV])|builtin|exec|sudo|doas|nohup|setsid|nice|stdbuf|caffeinate|time|timeout(?: \\$\\S*)?|xargs|node|npx|tsx|npm exec)';
-// The flags of the runners whose value is a word that says nothing of itself.
+// The flags of the runners whose value is a word. A word is read in one way only: with two, the
+// search doubles at each flag.
 const RUNNER_FLAG = String.raw`-(?:(?:[ugsICaD]|-user|-group|-signal|-unset|-chdir) (?![-\d]|\w+=|${RUNNER} )\S+|\S+)`;
-const RUNNERS = String.raw`(?:${RUNNER} (?:(?:${RUNNER_FLAG}|\w+=\S*|[\d.]+[smhd]?) )*)*`;
+const RUNNERS = String.raw`(?:${RUNNER} (?:(?:${RUNNER_FLAG}|\w+=\S*|\d[\d.]*[smhd]?) )*)*`;
 const DIRECTORY = String.raw`(?:[^\s=]*/)?`;
 const COMMAND_START =
   '(?:^|(?<= )\\{ )(?:(?:if|then|elif|else|do|while|until|!|\\{) )*';

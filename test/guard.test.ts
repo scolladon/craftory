@@ -65,12 +65,17 @@ const PUSHES = [
   'case x in x) a;; y) git push;; esac',
   'A+=b B[0]=c git push',
   '2>&1 git push',
+  '12>log git push',
+  'git &>log push',
+  'git >|log push',
+  'git <&3 push',
+  'git\tpush',
   'env -i git push',
   'env -u A -C dir git push',
   'command git push',
   'builtin command git push',
   'exec -a x git push',
-  'sudo -u me -g us git push',
+  'sudo -u me -g us -D dir git push',
   'doas git push',
   'nohup git push',
   'setsid git push',
@@ -78,6 +83,10 @@ const PUSHES = [
   'stdbuf -oL git push',
   'caffeinate git push',
   'time -p git push',
+  'timeout 1.5 git push',
+  'timeout 5s git push',
+  'timeout 5h git push',
+  'timeout 1d git push',
   'timeout -s KILL 5 git push',
   'timeout --signal KILL 5 git push',
   'timeout $T git push',
@@ -121,15 +130,37 @@ const PROPOSALS = [
   '"$(gh pr create --fill)"',
   'url=$(gh pr create --fill)',
 ];
-const MERGES = ['gh pr merge 12 --squash', 'gh pr -R o/r merge 12'];
+const MERGES = [
+  'gh pr merge 12 --squash',
+  'gh pr -R o/r merge 12',
+  'gh -R o/r pr merge 12',
+];
 const RUN_TEXTS = [
-  { command: 'bash -c "git push"', reason: PUSH_REFUSED },
   { command: "sh -lc 'git push'", reason: PUSH_REFUSED },
   { command: 'bash -cl "git push"', reason: PUSH_REFUSED },
   { command: 'bash -o pipefail -c "git push"', reason: PUSH_REFUSED },
   { command: "bash -c $'git push'", reason: PUSH_REFUSED },
   { command: 'eval "git push"', reason: PUSH_REFUSED },
   { command: 'eval git "push"', reason: PUSH_REFUSED },
+  { command: 'A="b c" command eval "git push"', reason: PUSH_REFUSED },
+  { command: 'bash -c "git push" eval', reason: PUSH_REFUSED },
+  { command: '/bin/bash -c "git push"', reason: PUSH_REFUSED },
+  { command: 'bash -c \'git \'"push"', reason: PUSH_REFUSED },
+  { command: 'bash -c "git pu\\\nsh"', reason: PUSH_REFUSED },
+  {
+    command: 'bash -c "echo \\\\\\"; git push; echo \\\\\\""',
+    reason: PUSH_REFUSED,
+  },
+  { command: 'git push\r\n', reason: PUSH_REFUSED },
+  { command: 'cat <<-E\nx\n\tE\ngit push\nE', reason: PUSH_REFUSED },
+  {
+    command: 'cat <<"A B"\nit\'s\nA B\ngit push # it\'s',
+    reason: PUSH_REFUSED,
+  },
+  { command: 'bash -co pipefail "git push"', reason: PUSH_REFUSED },
+  { command: 'bash -c -o pipefail "git push"', reason: PUSH_REFUSED },
+  { command: "bash -c $'cd x\\ngit push'", reason: PUSH_REFUSED },
+  { command: "bash -c $'cd x &&\\tgit push'", reason: PUSH_REFUSED },
   { command: 'eval eval "git push"', reason: PUSH_REFUSED },
   { command: 'bash -c -- "git push"', reason: PUSH_REFUSED },
   { command: 'bash \\\n  -c \\\n "git push"', reason: PUSH_REFUSED },
@@ -141,6 +172,16 @@ const RUN_TEXTS = [
   { command: '(( $(git push) + 1 ))', reason: PUSH_REFUSED },
   { command: '((1<<E))\ngit push\nE', reason: PUSH_REFUSED },
   { command: 'diff <(git push) a', reason: PUSH_REFUSED },
+  { command: 'diff <(a) <(b) && git push', reason: PUSH_REFUSED },
+  { command: 'while a; do b; done < <(c)\ngit push', reason: PUSH_REFUSED },
+  {
+    command: 'cat <<E"O"F\nit\'s\nEOF\ngit push # it\'s',
+    reason: PUSH_REFUSED,
+  },
+  { command: "(cat <<E)\nit's\nE\ngit push # it's", reason: PUSH_REFUSED },
+  { command: 'a[1<<2]=3\ngit push', reason: PUSH_REFUSED },
+  { command: `v=\${line%% #*}; git push`, reason: PUSH_REFUSED },
+  { command: `git -C \${d% *} push`, reason: PUSH_REFUSED },
   {
     command: 'echo "$(case x in x) a;; esac; git push)"',
     reason: PUSH_REFUSED,
@@ -162,8 +203,6 @@ const RUN_TEXTS = [
   { command: "cat <<A <<B\nit's\nA\nb\nB\ngit push", reason: PUSH_REFUSED },
   { command: "cat <<E\nit's\n E\nE\ngit push # it's", reason: PUSH_REFUSED },
   { command: "x=$(cat <<E\nit's\nE); git push", reason: PUSH_REFUSED },
-  { command: 'echo ) && git push', reason: PUSH_REFUSED },
-  { command: 'bash -c "cd x; git push"', reason: PUSH_REFUSED },
   { command: 'git -C "a b" push', reason: PUSH_REFUSED },
   { command: '"git" "push"', reason: PUSH_REFUSED },
   {
@@ -215,8 +254,14 @@ const TEXTS = [
   'cat <<E\n# $(date)\ngit push was refused\nE',
   'echo "\\$(git push)"',
   'echo $(date) git push',
-  'cat <<E\ngit push',
   'echo a > git push',
+  'cat << E\ngit push\nE',
+  'cat <<"E"\n$(git push)\nE',
+  'cat <<E\n\tE\ngit push\nE',
+  'git\\ push',
+  'bash -c "echo \\;git push"',
+  'git -c push',
+  'GIT=/usr/bin/git push',
   'echo "\\d; git push"',
 ];
 const OTHER_COMMANDS = [
@@ -241,9 +286,12 @@ const LIMITS = [
   'bash <<E\ngit push\nE',
   '$(which git) push',
   'coproc git push',
+  "trap 'git push' EXIT",
+  'bash -c "$(cat <<E\ngit push\nE\n)"',
   'python3 -c "os.system(\'git push\')"',
   'ssh host git push',
   'echo x > "a b/.craftory/journal"',
+  'dd "of=$HOME/a b/.craftory/journal"',
   'find . -exec git push \\;',
   'gh api -X PUT repos/o/r/pulls/1/merge',
   'node --import x craftory.ts start',
@@ -272,6 +320,8 @@ const NO_ORDERS = [
   'jq -c \'.[] | test("craftory")\' log',
   '../craftory/run.sh',
   'craftory-toy start',
+  'rg eval craftory',
+  'diff <(a) <(b); cat craftory.ts',
   'command -v craftory && craftory report',
   'command -V craftory',
   'timeout 60 ls ../craftory',
@@ -395,6 +445,57 @@ describe('the guard', () => {
       },
     );
 
+    it.each([
+      'if',
+      'if a; then',
+      'if a; then b; elif',
+      'if a; then b; else',
+      'for i in 1; do',
+      'while',
+      'until',
+      '!',
+      '{',
+    ])(
+      'Given nothing approved, When a substitution runs a case after "%s", then a push, Then it is denied',
+      (before) => {
+        // Arrange
+        const sut = answerTo;
+        const command = `echo "$(${before} case x in x) a;; esac; git push)"`;
+
+        // Act
+        const result = sut(home, NOTHING_APPROVED, shellCall(command));
+
+        // Assert
+        expect(JSON.parse(result)).toEqual(denialOf(PUSH_REFUSED));
+      },
+    );
+
+    it('Given a parenthesis that closes nothing, When a push follows it, Then it is denied', () => {
+      // Arrange
+      const sut = answerTo;
+      const call = shellCall('echo ) && git push');
+
+      // Act
+      const result = sut(home, NOTHING_APPROVED, call);
+
+      // Assert
+      expect(JSON.parse(result)).toEqual(denialOf(PUSH_REFUSED));
+    });
+
+    it('Given a runner with many flags, When it is judged, Then the answer comes well before the hook gives up', {
+      timeout: 1000,
+    }, () => {
+      // Arrange
+      const sut = answerTo;
+      const call = shellCall(`env ${'-u 1 '.repeat(28)}x`);
+
+      // Act
+      const result = sut(home, NOTHING_APPROVED, call);
+
+      // Assert
+      expect(result).toBe('');
+    });
+
     it.each([...TEXTS, ...OTHER_COMMANDS])(
       'Given nothing approved, When the session runs %s, which makes no guarded call, Then nothing is answered',
       (command) => {
@@ -467,6 +568,7 @@ describe('the guard', () => {
       'echo x > "$HOME/.craftory/$(date)"',
       'ls ~/.craftory-runs ~/.craftory',
       'cat "../a b/.craftory/journal"',
+      'cat \\.craftory',
       'cat "~/a b/.craftory/journal"',
       'cat "$(pwd)/a b/.craftory/journal"',
       'node a.js "--home=$HOME/a b/.craftory"',
@@ -492,6 +594,9 @@ describe('the guard', () => {
       'git commit -m "~/.craftory is closed"',
       'cat <<E > note\n~/.craftory is closed\nE',
       'echo "$(date) ~/.craftory is closed"',
+      'echo "see(.craftory)"',
+      'echo "/a\n.craftory"',
+      'echo "$HOME is /.craftory"',
     ])(
       'Given a home, When the session runs %s, which does not reach it, Then nothing is answered',
       (command) => {
@@ -513,6 +618,7 @@ describe('the guard', () => {
       { target: 'a path that climbs', path: 'toy/../.craftory/journal' },
       { target: 'a link to the home', path: 'link/journal' },
       { target: 'a link above the home', path: 'above/.craftory/journal' },
+      { target: 'a climb out of a link', path: 'deep/../journal' },
       { target: 'a climb out of no directory', path: 'none/../link/journal' },
     ])(
       'Given $target, When a file tool writes there, Then it is denied',
@@ -521,6 +627,8 @@ describe('the guard', () => {
         const sut = answerTo;
         mkdirSync(join(root, 'toy'));
         writeFileSync(join(home, 'journal'), '');
+        mkdirSync(join(home, 'runs'));
+        symlinkSync(join(home, 'runs'), join(root, 'deep'));
         symlinkSync(home, join(root, 'link'));
         symlinkSync(root, join(root, 'above'));
         // Not `join`: it would resolve the climb before the guard sees it.

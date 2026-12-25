@@ -92,7 +92,7 @@ a line of its own. Then one pattern per action looks at the start of each line.
 
 - It reads one character after the other: what opens first hides the others. So a `<<` in a quote, in a comment, in `<<<`
   or in `$(( ))` opens no heredoc, and a quote inside a `$( )` closes no quote around it.
-- A comment goes. So does the body of a heredoc.
+- A comment goes. So does the body of a heredoc. With no end mark, the `<<` was no heredoc, as in `a[1<<2]=3`: what follows is judged.
 - The commands of a `$( )` or of backquotes get their own lines, wherever a shell runs them: in a word, in a text in double
   quotes, in the body of a heredoc with a plain mark. One neutral character stays in their place.
 - What follows the `-c` of a shell, or `eval`, is read again as that shell gets it: its pieces joined, its escapes out.
@@ -108,7 +108,7 @@ a line of its own. Then one pattern per action looks at the start of each line.
 |---|---|
 | `git push`, `/usr/bin/git push`, `git -C "a b" push`, `git -c a=b push` | `g=git; $g push`, a git alias, `git send-pack` |
 | `cd x && git push`, a second line, `(git push)`, `if git push`, `elif git push`, `case x in x) git push` | a script file or an npm script that pushes |
-| `bash -c "git push"`, `bash -cl …`, `eval "git push"`, `"$(gh pr create …)"` | `bash <<E` with the push in its body, `$(which git) push` |
+| `bash -c "git push"`, `bash -cl …`, `eval "git push"`, `"$(gh pr create …)"` | `bash <<E` or `bash -c "$(cat <<E …)"` with the push in the body, `$(which git) push`, `trap 'git push' EXIT` |
 | `cat <<E` with `$(git push)` in its body; a push after `echo "a <<E"`, `<<<E` or `$((1<<E))` | a runner that `RUNNER` does not list: `coproc git push` |
 | `git pu\sh`, `git \` cut at the line end; a push after `it\'s` or `$'it\'s'` | `$'\x67it' push`: a word written in codes |
 | `A=b git push`, `env A=b git push`, `xargs git push`, `timeout 5m git push`, `>log git push` | `python3 -c "os.system('git push')"`, `ssh host git push`, `find -exec` |
@@ -130,9 +130,10 @@ The one false denial in the toy matters: it is craft's own report that a push wa
 (`… blocked propose - <<'R'`, then a line that starts with `git push`). Denied, the session could not say it is
 blocked. The rules were written against these same transcripts, so the zeros are not a promise for new ones.
 The first version was one regular expression, and the review found holes in how it read nested quotes. With the reader, the
-verdict is the same on all 5,254 commands, for each action and for the home. A random search gave it 3.5 million commands
-that tree-sitter-bash reads as a push: none passed. One false denial is known: a file name such as `craftory.ts` alone on a line
-of an array, or as a label of a `case`.
+verdict is the same on all 5,254 commands, for each action and for the home. A random search made 3.5 million commands that
+tree-sitter-bash reads as a guarded call or as one that names the home: 74 passed, all on quotes or heredoc marks that nobody writes.
+Known false denials: a file name such as `craftory.ts` alone on a line of an array or as a label of a `case`, and
+`node --check craftory.ts`. Known misses: a quote in a `${…}` that is itself in quotes, and a heredoc with CRLF line ends.
 
 ### The home (C4)
 
@@ -144,9 +145,9 @@ of an array, or as a label of a `case`.
 - **Shell commands.** One that names the home is denied, a read included. The name is the last part of its
   path, not followed by a letter, a digit, `_`, `-` or `.`: so `~`, `$HOME` and a relative spelling count, and
   `<home>-runs` does not. The case does not count: a macOS disk ignores it. Text taken out by `commandsIn` does not count, so a
-  commit message can name the home. A quoted path with a space counts when it starts with `/`, `~`, `$` or `.`.
+  commit message can name the home. A quoted path with a space counts when it starts with `/`, `~`, `.` or `$X/`, also after `--name=`.
 - The recorder writes there as a hook, which is no tool call: the guard never sees it.
-- Limits: a quoted relative path with a space (`"a b/.craftory/journal"`), a glob, a name built from variables, a program that opens the home by itself (`node -e "…"`).
+- Limits: a quoted word with a space that does not start as a path does (`"a b/.craftory/journal"`, `"of=/a b/.craftory/x"`), a glob, a name built from variables, a program that opens the home by itself (`node -e "…"`).
 
 ### When the guard fails (C2)
 

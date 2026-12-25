@@ -7,13 +7,13 @@ type Heredoc = {
   readonly quoted: boolean;
 };
 
-type Cursor = { readonly text: string; at: number };
+// The heredocs whose body starts at the next line, wherever they were opened.
+type Cursor = { readonly text: string; at: number; heredocs: Heredoc[] };
 
 type Found = { readonly all: string; readonly inner: string };
 
 type Reading = {
   readonly lines: string[];
-  heredocs: Heredoc[];
   words: Word[];
   word: Word | undefined;
   redirected: boolean;
@@ -38,10 +38,12 @@ const LINE_BREAK = /\n/y;
 const TABS = /\t+/y;
 const REDIRECTION = /&?(?:>[>&|]?|<<<|<[&>]?)/y;
 const HEREDOC =
-  /<<-?[ \t]*(?:'([^'\n]*)'|"([^"\n]*)"|\\?([^\s;&|()<>'"\\`]+))/y;
+  /<<-?[ \t]*((?:\\[^\n]|'[^'\n]*'|"[^"\n]*"|[^\s;&|()<>'"\\`])+)/y;
 const ARITHMETIC = /\$\(\(((?:[^()'"\n]|\([^()'"\n]*\))*)\)\)/y;
 const ARITHMETIC_COMMAND = /\(\(((?:[^()'"\n]|\([^()'"\n]*\))*)\)\)/y;
 const SUBSTITUTION = /\$\(/y;
+// With no quote and no other expansion in it. A blank or a `#` in it ends nothing.
+const EXPANSION = /\$\{[^{}'"`$\\\n]*\}/y;
 const BACKQUOTED = /`((?:\\[\s\S]|[^\\`])*)`/y;
 const SINGLE_QUOTED = /'([^']*)'/y;
 const ANSI_QUOTED = /\$'((?:\\[\s\S]|[^\\'])*)'/y;
@@ -58,10 +60,18 @@ const NOT_OF_A_WORD = /[\s;&|()]/g;
 const DESCRIPTOR = /^\d+$/;
 const ESCAPED_IN_TEXT = /[\\"$`]/;
 
-const KEYWORD = /^(?:if|then|elif|else|do|while|until|!|\{)$/;
+// What can come before the name of a command that is part of the shell.
+const BEFORE_NAME =
+  /^(?:if|then|elif|else|do|while|until|!|\{|time|command|builtin|\w+=[\s\S]*)$/;
 const EVAL = 'eval';
+// An `o` in the flags of a shell takes the next word as its value.
+const SHELL_OPTION_FLAG = /^[-+]\w*o\w*$/i;
+const IS_FLAG = /^[-+]/;
+const CONTROL: Readonly<Record<string, string>> = { n: '\n', r: '\r', t: '\t' };
 const SHELL = /(?:^|\/)\w*sh$/;
 const SHELL_COMMAND_FLAG = /^-\w*c\w*$/;
+
+const cursorOn = (text: string): Cursor => ({ text, at: 0, heredocs: [] });
 
 const take = (cursor: Cursor, pattern: RegExp): Found | undefined => {
   pattern.lastIndex = cursor.at;
@@ -80,9 +90,11 @@ const takeUpTo = (cursor: Cursor, special: RegExp): string => {
   return cursor.text.slice(start, cursor.at);
 };
 
+const filled = (text: string): string => text.replace(NOT_OF_A_WORD, FILLER);
+
 const shownText = (text: string): string => {
   if (PLAIN_WORD.test(text)) return text;
-  return PATH.test(text) ? text.replace(NOT_OF_A_WORD, FILLER) : TEXT;
+  return PATH.test(text) ? filled(text) : TEXT;
 };
 
 const extend = (reading: Reading, value: string, shown: string): void => {
@@ -99,33 +111,40 @@ const endWord = (reading: Reading): void => {
   reading.redirected = false;
 };
 
-// The text that `eval` or the `-c` of a shell runs.
-const scriptOf = (words: readonly Word[]): string => {
-  const values = words.map(({ value }) => value);
-  const evalAt = values.indexOf(EVAL);
-  if (evalAt >= 0)
-    return values
-      .slice(evalAt)
-      .filter((value) => value !== EVAL)
-      .join(' ');
+const evalScriptOf = (values: readonly string[]): string => {
+  const nameAt = values.findIndex((value) => !BEFORE_NAME.test(value));
+  if (values[nameAt] !== EVAL) return '';
+  const script = values.slice(nameAt).filter((value) => value !== EVAL);
+  return script.join(' ');
+};
+
+const isOptionValue = (args: readonly string[], at: number): boolean =>
+  SHELL_OPTION_FLAG.test(args.slice(at - 1, at).join());
+
+const shellScriptOf = (values: readonly string[]): string => {
   const shellAt = values.findIndex((value) => SHELL.test(value));
   if (shellAt < 0) return '';
   const args = values.slice(shellAt + 1);
   const flagAt = args.findIndex((value) => SHELL_COMMAND_FLAG.test(value));
   if (flagAt < 0) return '';
-  return args.slice(flagAt + 1).find((value) => !value.startsWith('-')) ?? '';
+  const isScript = (value: string, at: number): boolean =>
+    at > flagAt && !IS_FLAG.test(value) && !isOptionValue(args, at);
+  return args.find(isScript) ?? '';
 };
 
 const endCommand = (reading: Reading): void => {
   endWord(reading);
   const { words, lines } = reading;
-  const name = words.find(({ value }) => !KEYWORD.test(value))?.value;
+  const name = words.find(({ value }) => !BEFORE_NAME.test(value))?.value;
   if (name === 'case') reading.openCases += 1;
   if (name === 'esac') reading.openCases -= 1;
   lines.push(words.map(({ shown }) => shown || FILLER).join(' '));
-  const script = scriptOf(words);
-  if (script) lines.push(...commandsIn(script));
+  const values = words.map(({ value }) => value);
+  lines.push(...commandsIn(evalScriptOf(values)));
+  lines.push(...commandsIn(shellScriptOf(values)));
   reading.words = [];
+  // The `<` of a `<(` has no word after it.
+  reading.redirected = false;
 };
 
 const commandsOfArithmetic = ({ inner }: Found): string[] =>
@@ -144,6 +163,12 @@ const unescapedInText = (character: string): string => {
   if (character === LINE_END) return '';
   return ESCAPED_IN_TEXT.test(character) ? character : `\\${character}`;
 };
+
+const unescapedAnsi = (text: string): string =>
+  text.replace(
+    /\\([\s\S])/g,
+    (_, character: string) => CONTROL[character] ?? character,
+  );
 
 const readPiece = (cursor: Cursor, lines: string[]): string => {
   const escaped = take(cursor, ESCAPED);
@@ -169,27 +194,33 @@ const takeLine = (cursor: Cursor): string => {
   return cursor.text.slice(start, cursor.at);
 };
 
-// The body of a heredoc, up to its mark. A `)` can close a substitution after the mark.
+// Up to the mark. A `)` can close a substitution after it.
 const readBody = (cursor: Cursor, { end, tabbed }: Heredoc): string => {
+  const start = cursor.at;
   const body: string[] = [];
   while (cursor.at < cursor.text.length) {
     if (tabbed) take(cursor, TABS);
     const line = takeLine(cursor);
-    const isClosing = line.startsWith(`${end})`);
-    if (isClosing) cursor.at -= line.length - end.length;
-    if (isClosing || line === end) break;
+    if (line === end) return body.join(LINE_END);
+    if (line.startsWith(`${end})`)) {
+      cursor.at -= line.length - end.length;
+      return body.join(LINE_END);
+    }
     body.push(line);
     take(cursor, LINE_BREAK);
   }
-  return body.join(LINE_END);
+  // With no mark, the `<<` was no heredoc, or a shell complains: what follows is judged.
+  cursor.at = start;
+  return '';
 };
 
-const readHeredocs = (cursor: Cursor, reading: Reading): void => {
-  for (const heredoc of reading.heredocs) {
-    const text = readBody(cursor, heredoc);
-    if (!heredoc.quoted) readText({ text, at: 0 }, NO_END, reading.lines);
+const readHeredocs = (cursor: Cursor, lines: string[]): void => {
+  const heredocs = cursor.heredocs;
+  cursor.heredocs = [];
+  for (const heredoc of heredocs) {
+    const body = readBody(cursor, heredoc);
+    if (!heredoc.quoted) readText(cursorOn(body), NO_END, lines);
   }
-  reading.heredocs = [];
 };
 
 type Rule = readonly [
@@ -207,19 +238,21 @@ const RULES: readonly Rule[] = [
     (reading, { inner }) =>
       extend(reading, inner, PLAIN_CHARACTER.test(inner) ? inner : FILLER),
   ],
+  [EXPANSION, (reading, { all }) => extend(reading, all, filled(all))],
   [BLANKS, endWord],
   [
     LINE_BREAK,
     (reading, _, cursor) => {
       endCommand(reading);
-      readHeredocs(cursor, reading);
+      readHeredocs(cursor, reading.lines);
     },
   ],
   [
     HEREDOC,
-    ({ heredocs }, { all, inner }) => {
+    (_, { all, inner }, cursor) => {
+      const end = inner.replace(/\\(.)|['"]/g, '$1');
       const tabbed = all.startsWith('<<-');
-      heredocs.push({ end: inner, tabbed, quoted: /['"\\]/.test(all) });
+      cursor.heredocs.push({ end, tabbed, quoted: end !== inner });
     },
   ],
   [
@@ -245,8 +278,7 @@ const RULES: readonly Rule[] = [
   [SINGLE_QUOTED, (reading, { inner }) => extendQuoted(reading, inner)],
   [
     ANSI_QUOTED,
-    (reading, { inner }) =>
-      extendQuoted(reading, inner.replace(/\\([\s\S])/g, '$1')),
+    (reading, { inner }) => extendQuoted(reading, unescapedAnsi(inner)),
   ],
   [
     DOUBLE_QUOTE,
@@ -281,7 +313,6 @@ const isClosed = (cursor: Cursor, reading: Reading): boolean => {
 const readCommands = (cursor: Cursor): string[] => {
   const reading: Reading = {
     lines: [],
-    heredocs: [],
     words: [],
     word: undefined,
     redirected: false,
@@ -295,7 +326,7 @@ const readCommands = (cursor: Cursor): string[] => {
 
 // Each command that a shell runs in the text, on a line of its own.
 export const commandsIn = (text: string): string[] => {
-  const cursor = { text, at: 0 };
+  const cursor = cursorOn(text);
   const lines: string[] = [];
   // A `)` that closes nothing ends no more than one command.
   while (cursor.at < text.length) lines.push(...readCommands(cursor));
