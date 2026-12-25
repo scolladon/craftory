@@ -1,5 +1,14 @@
 import { basename, join, resolve } from 'node:path';
+import { createInterface } from 'node:readline/promises';
+import type { Readable, Writable } from 'node:stream';
 import { parseArgs } from 'node:util';
+import {
+  type Approvals,
+  approvalsFrom,
+  approvalsOf,
+  askMissing,
+  entriesOf,
+} from './approvals.ts';
 import { findFaults } from './backlog.ts';
 import { fetchDefaultBranch, readFromDefaultBranch } from './default-branch.ts';
 import { journalPath } from './home.ts';
@@ -7,7 +16,7 @@ import { init, linesToCommit } from './init.ts';
 import { appendEvent } from './journal.ts';
 import { cutRun } from './pause.ts';
 import { printable } from './printable.ts';
-import { type Project, readProjects } from './registry.ts';
+import { type Project, readProjects, registerProject } from './registry.ts';
 import { orderRetry } from './retry.ts';
 import { start } from './start.ts';
 
@@ -16,6 +25,8 @@ export type Invocation = {
   readonly claude: string;
   readonly directory: string;
   readonly gh: string;
+  readonly input: Readable & { readonly isTTY?: boolean };
+  readonly output: Writable;
   readonly userHome: string;
 };
 
@@ -33,6 +44,7 @@ const USAGE = [
   '       craftory skip <item>',
   '       craftory retry [--fresh] <item> [<message>]',
   '       craftory pause [--now]',
+  '       craftory policy [<action>=<verdict>]...',
   '       craftory backlog lint',
 ].join(LINE_END);
 const PROJECT_OPTIONS = {
@@ -46,16 +58,7 @@ const PROJECT_OPTIONS = {
   policy: { type: 'string', multiple: true },
 } as const;
 const RETRY_OPTIONS = { fresh: { type: 'boolean' } } as const;
-const APPROVAL_SEPARATOR = '=';
-const APPROVAL = /^[^=]+=[^=]+$/;
-
-const approvalOf = (entry: string): readonly [string, string] => {
-  if (!APPROVAL.test(entry))
-    throw new Error(`not an <action>=<verdict> policy: ${entry}`);
-  const index = entry.indexOf(APPROVAL_SEPARATOR);
-  return [entry.slice(0, index), entry.slice(index + 1)];
-};
-
+const NEXT_START = 'applies from the next craftory start';
 const projectFrom = (args: readonly string[], directory: string): Project => {
   const { values } = parseArgs({ args: [...args], options: PROJECT_OPTIONS });
   const { name, path, policy = [], ...settled } = values;
@@ -64,7 +67,7 @@ const projectFrom = (args: readonly string[], directory: string): Project => {
     name: name ?? basename(checkout),
     path: checkout,
     ...settled,
-    policy: Object.fromEntries(policy.map(approvalOf)),
+    policy: approvalsFrom(policy),
   };
 };
 
@@ -84,8 +87,27 @@ const itemFrom = (args: readonly string[]): string => {
   return item;
 };
 
-const runInit = (home: string, project: Project): void => {
-  init(home, project);
+const askAtTerminal = async (
+  { input, output }: Invocation,
+  given: Approvals,
+): Promise<Approvals> => {
+  if (!input.isTTY) return given;
+  const terminal = createInterface({ input, output });
+  try {
+    return await askMissing((question) => terminal.question(question), given);
+  } finally {
+    terminal.close();
+  }
+};
+
+const runInit = async (
+  invocation: Invocation,
+  args: readonly string[],
+): Promise<void> => {
+  const asked = projectFrom(args, invocation.directory);
+  const policy = await askAtTerminal(invocation, asked.policy);
+  const project = { ...asked, policy: approvalsOf(policy) };
+  init(homeOf(invocation), project);
   for (const line of linesToCommit(project)) console.log(line);
 };
 
@@ -154,11 +176,41 @@ const orderPause = async (
   if (now) await cutRun(invocation.claude, home, project);
 };
 
+const setPolicy = (
+  home: string,
+  project: Project,
+  entries: readonly string[],
+): void => {
+  const given = { ...project.policy, ...approvalsFrom(entries) };
+  const approvals = approvalsOf(given);
+  const { path } = project;
+  registerProject(home, { ...project, policy: approvals });
+  appendEvent(journalPath(home), {
+    kind: 'policy',
+    path,
+    approvals,
+    origin: 'cli',
+  });
+};
+
+const runPolicy = (
+  invocation: Invocation,
+  entries: readonly string[],
+): void => {
+  const { directory } = invocation;
+  const home = homeOf(invocation);
+  if (entries.length > 0) setPolicy(home, projectAt(home, directory), entries);
+  for (const entry of entriesOf(projectAt(home, directory).policy))
+    console.log(entry);
+  if (entries.length > 0) console.log(NEXT_START);
+};
+
 export const craftory = async (invocation: Invocation): Promise<void> => {
   const { args: words, directory } = invocation;
   const home = homeOf(invocation);
   const [command, ...args] = words;
-  if (command === 'init') return runInit(home, projectFrom(args, directory));
+  if (command === 'init') return runInit(invocation, args);
+  if (command === 'policy') return runPolicy(invocation, positionalsOf(args));
   if (command === 'start') return runStart(invocation, args);
   if (command === 'accept' || command === 'park' || command === 'skip')
     return orderItem(invocation, command, itemFrom(args));

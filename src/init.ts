@@ -1,5 +1,6 @@
 import { lstatSync } from 'node:fs';
 import { join } from 'node:path';
+import { refuseUnpublishable } from './approvals.ts';
 import { openHome } from './home.ts';
 import { type Project, registerProject } from './registry.ts';
 
@@ -24,6 +25,7 @@ const backlogDeclaration = (manifest: string, backlog: string): string[] => [
 ];
 
 export const init = (home: string, project: Project): void => {
+  refuseUnpublishable(project.policy);
   openHome(home);
   registerProject(home, project);
 };
