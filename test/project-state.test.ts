@@ -48,7 +48,7 @@ const skip = (item: string) =>
 const blocked = (item: string) =>
   at({ kind: 'blocked', path: TOY, item, reason: 'tests are red' });
 const halted = (item: string, path = TOY) =>
-  at({ kind: 'halted', path, item, reason: 'DONE' });
+  at({ kind: 'halted', path, item, reason: 'its cause' });
 const awaitingMerge = (item: string) =>
   at({ kind: 'awaiting-merge', path: TOY, item, url: URL });
 const pause = (path = TOY) => at({ kind: 'pause', path, origin: 'cli' });
@@ -57,7 +57,7 @@ const resume = (path = TOY) => at({ kind: 'start', path, origin: 'cli' });
 const ITEM_ORDER = 'craftory retry, accept, skip or park <item>';
 const HALTED: ProjectState = {
   state: 'halted',
-  reason: 'T-001 ended with an unknown status: DONE',
+  reason: 'T-001: its cause',
   endedBy: ITEM_ORDER,
 };
 const PAUSED: ProjectState = {

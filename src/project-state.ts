@@ -35,7 +35,7 @@ const haltedState = (
   if (halted === undefined) return undefined;
   return {
     state: 'halted',
-    reason: `${halted.item} ended with an unknown status: ${halted.reason}`,
+    reason: `${halted.item}: ${halted.reason}`,
     endedBy: ITEM_ORDER,
   };
 };

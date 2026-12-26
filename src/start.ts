@@ -101,6 +101,18 @@ const deliveryOutcome = (
   return { kind, path, item, reason };
 };
 
+const undelivered = (
+  { path, item }: Run,
+  status: Status,
+  content: string,
+): Transition => {
+  const said = printable(content);
+  if (status.kind !== 'unknown')
+    return { kind: 'blocked', path, item, reason: said };
+  const reason = `ended with an unknown status: ${said}`;
+  return { kind: 'halted', path, item, reason };
+};
+
 const endOf = ({ gh, home }: Start, run: Run): End => {
   const { name, path, item, stateDir, cleans } = run;
   if (!holdsStatus(stateDir))
@@ -112,8 +124,7 @@ const endOf = ({ gh, home }: Start, run: Run): End => {
   const url = deliveryOf(status);
   if (url !== undefined)
     return { status, outcome: deliveryOutcome(gh, { path, item, url }) };
-  const kind = status.kind === 'unknown' ? 'halted' : 'blocked';
-  return { status, outcome: { kind, path, item, reason: printable(content) } };
+  return { status, outcome: undelivered(run, status, content) };
 };
 
 const hasOutcome = ({ item, since }: Run): boolean =>

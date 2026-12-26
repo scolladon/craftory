@@ -505,7 +505,7 @@ describe('start', () => {
       content: 'DONE\n',
       status: { kind: 'unknown', line: 'DONE' },
       outcome: 'halted',
-      reason: 'DONE',
+      reason: 'ended with an unknown status: DONE',
     },
     {
       given: 'the bare verb of a cleanup',
@@ -519,7 +519,7 @@ describe('start', () => {
       content: '\u001b[31mDONE\u009b0m\n',
       status: { kind: 'unknown', line: '\u001b[31mDONE\u009b0m' },
       outcome: 'halted',
-      reason: '[31mDONE 0m',
+      reason: 'ended with an unknown status: [31mDONE 0m',
     },
     {
       given: 'a malformed status of two lines',
