@@ -268,6 +268,14 @@ const RUN_TEXTS = [
   { command: 'echo "see; `gh pr merge 1`"', reason: INTEGRATE_REFUSED },
   { command: 'cat <<E && git push\nbody\nE', reason: PUSH_REFUSED },
   { command: 'cat <<E\nbody\nE\ngit push', reason: PUSH_REFUSED },
+  {
+    command: "cat <<E\nE) '\nE\ngit push\necho ''",
+    reason: PUSH_REFUSED,
+  },
+  {
+    command: "x=$(a)\ncat <<E\nE) '\nE\ngit push\necho ''",
+    reason: PUSH_REFUSED,
+  },
   { command: 'cat <<E\n$(git push)\nE', reason: PUSH_REFUSED },
   { command: 'cat <<E\nsee `gh pr merge 1`\nE', reason: INTEGRATE_REFUSED },
   { command: 'cat <<E && bash -c "git push"\nbody\nE', reason: PUSH_REFUSED },
@@ -276,6 +284,11 @@ const RUN_TEXTS = [
   { command: 'cat <<<E\ngit push\nE', reason: PUSH_REFUSED },
   { command: 'echo $((1<<E))\ngit push\nE', reason: PUSH_REFUSED },
   { command: 'echo $(( (1<<E) + 1 ))\ngit push\nE', reason: PUSH_REFUSED },
+  {
+    command: 'echo $(( ((1+(2))) <<E ))\ngit push\nE',
+    reason: PUSH_REFUSED,
+  },
+  { command: '(( ((1+(2))) <<E ))\ngit push\nE', reason: PUSH_REFUSED },
   { command: "echo it\\'s; git push; echo it\\'s", reason: PUSH_REFUSED },
   { command: 'echo \\"; git push; echo \\"', reason: PUSH_REFUSED },
   {

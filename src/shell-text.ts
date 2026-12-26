@@ -8,7 +8,12 @@ type Heredoc = {
 };
 
 // The heredocs whose body starts at the next line, wherever they were opened.
-type Cursor = { readonly text: string; at: number; heredocs: Heredoc[] };
+type Cursor = {
+  readonly text: string;
+  at: number;
+  heredocs: Heredoc[];
+  openSubstitutions: number;
+};
 
 type Found = { readonly all: string; readonly inner: string };
 
@@ -40,8 +45,15 @@ const TABS = /\t+/y;
 const REDIRECTION = /&?>[>&|]?|<<<|<[&>]?/y;
 const HEREDOC =
   /<<-?[ \t]*((?:\\[^\n]|'[^'\n]*'|"[^"\n]*"|[^\s;&|()<>'"\\`])+)/y;
-const ARITHMETIC = /\$\(\(((?:[^()'"\n]|\([^()'"\n]*\))*)\)\)/y;
-const ARITHMETIC_COMMAND = /\(\(((?:[^()'"\n]|\([^()'"\n]*\))*)\)\)/y;
+// A pattern cannot count: brackets nested deeper than this are not read as arithmetic.
+const ARITHMETIC_DEPTH = 10;
+const arithmeticOf = (depth: number): string => {
+  const nested = depth > 0 ? `|\\(${arithmeticOf(depth - 1)}\\)` : '';
+  return `(?:[^()'"\\n]${nested})*`;
+};
+const IN_BRACKETS = `\\(\\((${arithmeticOf(ARITHMETIC_DEPTH)})\\)\\)`;
+const ARITHMETIC = new RegExp(`\\$${IN_BRACKETS}`, 'y');
+const ARITHMETIC_COMMAND = new RegExp(IN_BRACKETS, 'y');
 const SUBSTITUTION = /\$\(/y;
 const PROCESS_SUBSTITUTION = /[<>]\(/y;
 // With no quote and no other expansion in it. A blank or a `#` in it ends nothing.
@@ -71,7 +83,12 @@ const CONTROL: Readonly<Record<string, string>> = { n: '\n', t: '\t' };
 const SHELL = /(?:^|\/)\w*sh$/i;
 const SHELL_COMMAND_FLAG = /^-\w*c\w*$/;
 
-const cursorOn = (text: string): Cursor => ({ text, at: 0, heredocs: [] });
+const cursorOn = (text: string): Cursor => ({
+  text,
+  at: 0,
+  heredocs: [],
+  openSubstitutions: 0,
+});
 
 const take = (cursor: Cursor, pattern: RegExp): Found | undefined => {
   pattern.lastIndex = cursor.at;
@@ -152,7 +169,9 @@ const commandsOfArithmetic = ({ inner }: Found): string[] =>
 const readSubstitution = (cursor: Cursor): string[] => {
   const outer = cursor.heredocs;
   cursor.heredocs = [];
+  cursor.openSubstitutions += 1;
   const lines = readCommands(cursor);
+  cursor.openSubstitutions -= 1;
   cursor.heredocs = [...outer, ...cursor.heredocs];
   return lines;
 };
@@ -201,7 +220,7 @@ const takeLine = (cursor: Cursor): string => {
   return cursor.text.slice(start, cursor.at);
 };
 
-// Up to the mark. A `)` can close a substitution after it.
+// Up to the mark. In a substitution, the `)` that closes it can come right after.
 const readBody = (cursor: Cursor, { end, tabbed }: Heredoc): string => {
   const start = cursor.at;
   const body: string[] = [];
@@ -209,7 +228,7 @@ const readBody = (cursor: Cursor, { end, tabbed }: Heredoc): string => {
     if (tabbed) take(cursor, TABS);
     const line = takeLine(cursor);
     if (line === end) return body.join(LINE_END);
-    if (line.startsWith(`${end})`)) {
+    if (cursor.openSubstitutions > 0 && line.startsWith(`${end})`)) {
       cursor.at -= line.length - end.length;
       return body.join(LINE_END);
     }
