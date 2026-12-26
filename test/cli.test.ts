@@ -332,6 +332,29 @@ describe('craftory', () => {
       });
     });
 
+    it('Given a registered path and a terminal, When a wider approval is answered in a second init, Then the last question names what widens and the yes registers it', async () => {
+      // Arrange
+      const sut = craftory;
+      await invoke(...INIT);
+      const { input, output, questions } = terminal('y', '', '', 'y');
+
+      // Act
+      await sut({ ...invocation(...INIT), input, output });
+
+      // Assert
+      expect(questions).toEqual([
+        'integrate: merge a pull request you did not read? [y/N] ',
+        'external-send: send to another service? [y/N] ',
+        'backlog-write: tick the item in the backlog? [Y/n] ',
+        'approve integrate=always and teardown=always in toy? [y/N] ',
+      ]);
+      expect(readProjects(home)[0]?.policy).toEqual({
+        ...APPROVALS,
+        integrate: 'always',
+        teardown: 'always',
+      });
+    });
+
     it('Given a registered path and no terminal, When it is initialised again with a narrower approval, Then the record holds it', async () => {
       // Arrange
       const sut = invoke;
@@ -928,6 +951,14 @@ describe('craftory', () => {
         setUp: () => endWith(`FINISHED ${PULL_REQUEST}`),
         args: ['retry', 'T-001'],
       },
+      {
+        order: 'a plain retry after a failed discard',
+        setUp: async () => {
+          await blockFirstItem();
+          await confirmedOn('dirty')('retry', '--fresh', 'T-001');
+        },
+        args: ['retry', 'T-001'],
+      },
     ];
 
     it.each(
@@ -1138,18 +1169,21 @@ describe('craftory', () => {
       });
     });
 
-    it('Given a discard of T-001 not carried out yet, When T-002 is retried afresh, Then it is refused and T-001 is still discarded', async () => {
+    it('Given a terminal and a discard of T-001 not carried out yet, When T-002 is retried afresh, Then it is refused, nothing is asked and T-001 is still discarded', async () => {
       // Arrange
-      const sut = retried;
+      const sut = craftory;
       await blockFirstItem();
-      await sut('start', 'T-002');
+      await retried('start', 'T-002');
       closePullRequestOf('T-002');
       appendDiscard('T-001', 'reverse-text');
+      const { input, output, questions } = terminal('y');
+      const order = invocation('retry', '--fresh', 'T-002');
 
       // Act / Assert
-      await expect(sut('retry', '--fresh', 'T-002')).rejects.toThrow(
+      await expect(sut({ ...order, input, output })).rejects.toThrow(
         'the discard of T-001 has not ended: craftory start carries it out, craftory park T-001 drops it',
       );
+      expect(questions).toEqual([]);
       expect(kindsOf('discard')).toHaveLength(1);
     });
 
@@ -1277,17 +1311,20 @@ describe('craftory', () => {
         },
       },
     ])(
-      'Given a cut run with $given that cannot be read, When T-001 is retried afresh, Then it throws and journals nothing',
+      'Given a terminal and a cut run with $given that cannot be read, When T-001 is retried afresh, Then it throws, asks nothing and journals nothing',
       async ({ setUp }) => {
         // Arrange
-        const sut = retried;
+        const sut = craftory;
         await setUp();
         const journaled = journal();
+        const { input, output, questions } = terminal('y');
+        const order = invocation('retry', '--fresh', 'T-001');
 
         // Act / Assert
-        await expect(sut('retry', '--fresh', 'T-001')).rejects.toThrow(
+        await expect(sut({ ...order, input, output })).rejects.toThrow(
           UNREADABLE,
         );
+        expect(questions).toEqual([]);
         expect(journal()).toEqual(journaled);
       },
     );
@@ -1420,6 +1457,22 @@ describe('craftory', () => {
         expect(print).not.toHaveBeenCalled();
       },
     );
+
+    it('Given a refused backlog-write and no terminal, When the policy narrows push, Then both are refused', async () => {
+      // Arrange
+      const sut = invoke;
+      await sut(...INIT, '--policy', 'backlog-write=never');
+
+      // Act
+      await sut('policy', 'push=never');
+
+      // Assert
+      expect(recordOf('toy')?.policy).toEqual({
+        ...APPROVALS,
+        push: 'never',
+        'backlog-write': 'never',
+      });
+    });
 
     it('Given an approval set by another order during the answer, When the owner says yes to a wider policy, Then one question was asked and both changes are kept', async () => {
       // Arrange
