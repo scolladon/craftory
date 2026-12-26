@@ -6,8 +6,8 @@ phases: [implementation, review, validation]
 kind: trap
 trigger: code reads a language it does not own, as the guard reads shell
 evidence:
-  - src/shell-text.ts:152
-  - test/guard.test.ts:223
+  - src/shell-text.ts:169
+  - test/guard.test.ts:225
   - test/guard.test.ts:132
   - test/guard.test.ts:80
 source: { run: guard-deny-unapproved, phase: review, date: 2026-12-25 }
