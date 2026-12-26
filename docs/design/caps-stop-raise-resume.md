@@ -274,6 +274,7 @@ capsOf ─► refuseBusy ─► runToRetry ─► refuseSpent, or refuseNoRaise 
 |---|---|
 | `undefined`: no event yet, no transcript yet, or a deleted one | The row adds nothing to the sum: what is known is compared. The poll goes on |
 | A broken line, or a file that cannot be opened | The session is stopped. The item is `blocked`: `the spend of toy-T-001-1 cannot be read: a line of <file> is not JSON` |
+| A usage with a count that is missing, or is not a whole number from zero | The same stop: `a line of <file> holds a bad count of tokens`. Such a sum would compare with no cap |
 | The same, on a `retry` or a `start T-001` | The order throws that message before its line. Once the file is mended or moved away, a plain `retry` works. `skip` and `park` always do |
 
 `JSON.parse` puts a piece of the line in its message. One helper replaces it, for transcripts and for events, since each poll reads both:

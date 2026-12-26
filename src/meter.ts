@@ -3,12 +3,17 @@ import { join } from 'node:path';
 import { isOpening, linesOf } from './hand-off.ts';
 import { parsedLine, transcriptOf } from './recorder.ts';
 
-type Usage = {
-  readonly input_tokens: number;
-  readonly output_tokens: number;
-  readonly cache_read_input_tokens: number;
-  readonly cache_creation_input_tokens: number;
-};
+const USAGE_FIELDS = [
+  'input_tokens',
+  'output_tokens',
+  'cache_read_input_tokens',
+  'cache_creation_input_tokens',
+] as const;
+
+// Read from a file that craftory does not write: a count can be missing or be anything.
+type Usage = Readonly<
+  Partial<Record<(typeof USAGE_FIELDS)[number], unknown>>
+> | null;
 
 type Billed = {
   readonly requestId?: string | undefined;
@@ -38,11 +43,19 @@ const SUB_AGENT_FILES = 'subagents/**/*.jsonl*';
 
 const everySession = (): boolean => true;
 
-const tokensIn = (usage: Usage): number =>
-  usage.input_tokens +
-  usage.output_tokens +
-  usage.cache_read_input_tokens +
-  usage.cache_creation_input_tokens;
+const isCount = (value: unknown): value is number =>
+  Number.isSafeInteger(value) && Number(value) >= 0;
+
+const sumOf = (counts: readonly number[]): number =>
+  counts.reduce((sum, count) => sum + count, 0);
+
+// A sum with a bad count compares with no cap. The error holds no text of the transcript.
+const tokensIn = (file: string, usage: Usage): number => {
+  const counts = USAGE_FIELDS.map((field) => usage?.[field]);
+  if (!counts.every(isCount))
+    throw new Error(`a line of ${file} holds a bad count of tokens`);
+  return sumOf(counts);
+};
 
 // What follows the last line end is a line that the session still writes.
 const entriesOf = (file: string): readonly Entry[] =>
@@ -60,17 +73,19 @@ const filesOf = (transcript: string): readonly string[] => {
   return [transcript, ...subAgents.map((file) => join(directory, file))];
 };
 
+const turnsOf = (
+  file: string,
+): readonly (readonly [string | undefined, number])[] =>
+  entriesOf(file)
+    .map(callOf)
+    .flatMap(({ requestId, usage }) =>
+      usage === undefined ? [] : [[requestId, tokensIn(file, usage)] as const],
+    );
+
 // One billed turn spans several lines, each with the usage of the whole turn.
 const tokensOf = (transcript: string): number => {
-  const turns = new Map(
-    filesOf(transcript)
-      .flatMap(entriesOf)
-      .map(callOf)
-      .flatMap(({ requestId, usage }) =>
-        usage === undefined ? [] : [[requestId, tokensIn(usage)]],
-      ),
-  );
-  return [...turns.values()].reduce((sum, tokens) => sum + tokens, 0);
+  const turns = new Map(filesOf(transcript).flatMap(turnsOf));
+  return sumOf([...turns.values()]);
 };
 
 // Claude Code writes a transcript after the first event, and removes an old one.
