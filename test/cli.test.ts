@@ -1568,6 +1568,62 @@ describe('craftory', () => {
     },
   );
 
+  const TWO_WIDE = ['integrate=always', 'external-send=always'];
+  const INIT_TWO_WIDE = [
+    ...INIT,
+    ...[...TWO_WIDE, 'backlog-write=always'].flatMap((entry) => [
+      '--policy',
+      entry,
+    ]),
+  ];
+
+  it.each([
+    {
+      order: 'an init',
+      during: 'an approval it does not name is narrowed',
+      args: INIT_TWO_WIDE,
+      change: () => ({ policy: APPROVALS }),
+    },
+    {
+      order: 'an init',
+      during: 'its name is taken by another path',
+      args: INIT_TWO_WIDE,
+      change: () => ({ path: root }),
+    },
+    {
+      order: 'a policy',
+      during: 'an entry it does not name is narrowed',
+      args: ['policy', ...TWO_WIDE],
+      change: () => ({ policy: APPROVALS }),
+    },
+  ])(
+    'Given $order that widens, When $during before the yes, Then it throws and the record of the other order stays',
+    async ({ args, change }) => {
+      // Arrange
+      const sut = craftory;
+      await invoke(...INIT, '--policy', 'integrate=always');
+      const [record] = readProjects(home);
+      if (record === undefined) throw new Error('no record');
+      const changed = { ...record, ...change() };
+      const { input, output, questions } = terminal('y');
+      output.prependOnceListener('data', () => registerProject(home, changed));
+
+      // Act / Assert
+      await expect(
+        sut({ ...invocation(...args), input, output }),
+      ).rejects.toThrow(
+        new Error(
+          'nothing changed: the project changed before your yes, give the order again',
+        ),
+      );
+      expect(questions).toEqual([
+        'approve external-send=always in toy? [y/N] ',
+      ]);
+      expect(readProjects(home)).toEqual([changed]);
+      expect(readdirSync(home)).not.toContain('journal');
+    },
+  );
+
   it.each([
     [[]],
     [['begin', 'T-001']],

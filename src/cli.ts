@@ -129,10 +129,16 @@ const confirm = async (
 
 const confirmChanges = async (
   invocation: Invocation,
-  changes: readonly string[],
+  changesNow: () => readonly string[],
 ): Promise<void> => {
-  if (changes.length === 0) return;
-  await confirm(invocation, changes.join(LIST_SEPARATOR));
+  const change = changesNow().join(LIST_SEPARATOR);
+  if (change === '') return;
+  await confirm(invocation, change);
+  // An answer can take hours: the yes holds only for the change it was asked for.
+  if (changesNow().join(LIST_SEPARATOR) !== change)
+    throw new Error(
+      'nothing changed: the project changed before your yes, give the order again',
+    );
 };
 
 const wideningOf = (
@@ -169,7 +175,7 @@ const runInit = async (
   const project = { ...asked, policy };
   const home = homeOf(invocation);
   refuseUnpublishable(policy);
-  await confirmChanges(invocation, changesOf(home, project));
+  await confirmChanges(invocation, () => changesOf(home, project));
   init(home, project);
   console.log(LIMIT);
   for (const line of linesToCommit(project)) console.log(line);
@@ -261,11 +267,12 @@ const setPolicy = async (
   entries: readonly string[],
 ): Promise<void> => {
   const home = homeOf(invocation);
-  const before = projectAt(home, invocation.directory);
   const given = approvalsFrom(entries);
-  const asked = { ...before.policy, ...given };
-  await confirmChanges(invocation, wideningOf(before, asked));
-  // The record may have changed during the answer.
+  await confirmChanges(invocation, () => {
+    const before = projectAt(home, invocation.directory);
+    return wideningOf(before, { ...before.policy, ...given });
+  });
+  // An approval that the entries do not name may have changed during the answer.
   const project = projectAt(home, invocation.directory);
   const approvals = approvalsOf({ ...project.policy, ...given });
   const { path } = project;
