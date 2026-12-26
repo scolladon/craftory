@@ -1,7 +1,7 @@
 import { existsSync, globSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { isOpening, linesOf } from './hand-off.ts';
-import { transcriptOf } from './recorder.ts';
+import { parsedLine, transcriptOf } from './recorder.ts';
 
 type Usage = {
   readonly input_tokens: number;
@@ -30,9 +30,13 @@ export type SessionSpend = {
   readonly tokens: number | undefined;
 };
 
+type Session = Pick<SessionSpend, 'kind' | 'item' | 'name'>;
+
 const LINE_END = '\n';
 const TRANSCRIPT_END = '.jsonl';
 const SUB_AGENT_FILES = 'subagents/**/*.jsonl*';
+
+const everySession = (): boolean => true;
 
 const tokensIn = (usage: Usage): number =>
   usage.input_tokens +
@@ -45,7 +49,7 @@ const entriesOf = (file: string): readonly Entry[] =>
   readFileSync(file, 'utf8')
     .split(LINE_END)
     .slice(0, -1)
-    .map((line): Entry => JSON.parse(line));
+    .map(parsedLine<Entry>(file));
 
 const callOf = ({ requestId, message, attachment }: Entry): Billed =>
   attachment?.came ?? { requestId, usage: message?.usage };
@@ -80,6 +84,7 @@ const tokensIfAny = (transcript: string | undefined): number | undefined =>
 export const spendOf = (
   home: string,
   path: string,
+  isWanted: (session: Session) => boolean = everySession,
 ): readonly SessionSpend[] => {
   const lines = linesOf(home, path);
   const openings = lines.filter(isOpening);
@@ -88,7 +93,11 @@ export const spendOf = (
     .map(({ name, fullId }) => {
       const opening = openings.find((line) => line.name === name);
       if (opening === undefined) throw new Error(`no launch line for ${name}`);
+      return { kind: opening.kind, item: opening.item, name, fullId };
+    })
+    .filter(isWanted)
+    .map(({ fullId, ...session }) => {
       const tokens = tokensIfAny(transcriptOf(home, fullId));
-      return { kind: opening.kind, item: opening.item, name, tokens };
+      return { ...session, tokens };
     });
 };

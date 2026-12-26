@@ -238,12 +238,34 @@ describe('meter', () => {
     });
   });
 
-  it('Given a transcript with a broken line that is ended, When the spend is read, Then it throws', () => {
+  it('Given a transcript with a broken line that is ended, When the spend is read, Then it throws and names the file, not the line', () => {
     // Arrange
     const sut = spendOf;
     writeTranscript(`${TORN_TRANSCRIPT}\n`);
 
     // Act / Assert
-    expect(() => sut(home, TOY)).toThrow(SyntaxError);
+    expect(() => sut(home, TOY)).toThrow(
+      new Error(`a line of ${join(home, 'transcript.jsonl')} is not JSON`),
+    );
+  });
+
+  it('Given a broken transcript of another session, When the spend of one session is asked, Then its row alone is given', () => {
+    // Arrange
+    const sut = spendOf;
+    writeTranscript(`${TORN_TRANSCRIPT}\n`);
+    recordTranscript(BUILD_ID, recorded(BUILD_ID));
+
+    // Act
+    const result = sut(
+      home,
+      TOY,
+      ({ kind, item, name }) =>
+        kind === BUILD_ROW.kind &&
+        item === BUILD_ROW.item &&
+        name === BUILD_ROW.name,
+    );
+
+    // Assert
+    expect(result).toEqual([BUILD_ROW]);
   });
 });
