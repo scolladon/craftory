@@ -244,6 +244,21 @@ describe('a hook copy that changed', () => {
     },
   );
 
+  it('Given a cleanup whose copy changed, When its status comes in the same second, Then the project is halted and the status is not used', async () => {
+    // Arrange
+    const { end } = await openCleaning('merge');
+    const before = scene.kinds().length;
+
+    // Act
+    changeCopy();
+    writeStatus(scene.cleanups()[0] ?? [], 'FINISHED\n');
+    const result = await end;
+
+    // Assert
+    expect(result).toBe(`T-001 is halted: ${CLEANUP_CHANGED}`);
+    expect(kindsAfter(before)).toEqual(['halted', 'stop', 'settled', 'state']);
+  });
+
   it.each([
     { given: 'the session works', leave: () => undefined },
     {
