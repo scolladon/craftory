@@ -46,6 +46,9 @@ export const APPROVALS = {
   'backlog-write': 'always',
 };
 
+// One turn of the recorded transcript has 87,598 tokens.
+export const CAPS = { item: 20_000_000, system: 1_000_000 };
+
 // The prompt of an item of a project that holds APPROVALS.
 export const promptOf = (item: string): string =>
   `${CRAFT_COMMAND} ${POLICY_FLAGS} ${item}`;
@@ -111,6 +114,7 @@ export const openScene = (mode: string, state = 'MERGED') => {
       engine: 'craft',
       channel: 'remote-control',
       policy: APPROVALS,
+      caps: CAPS,
     },
     item: undefined,
   };

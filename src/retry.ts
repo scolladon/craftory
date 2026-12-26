@@ -1,3 +1,4 @@
+import { capsOf } from './caps.ts';
 import { discardOf, pendingDiscard } from './cleanup.ts';
 import { runIdIfAny } from './craft.ts';
 import {
@@ -135,10 +136,12 @@ const orderContinued = (
 
 export const orderRetry = async (
   host: Host,
-  { path }: Project,
+  project: Project,
   { item, message, mode }: RetryOrder,
 ): Promise<void> => {
   const { home } = host;
+  const { path } = project;
+  capsOf(project);
   refuseBusy(home, path);
   const run = runToRetry(home, path, item);
   const isFresh =

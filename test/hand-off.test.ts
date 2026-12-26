@@ -19,7 +19,7 @@ import { calls, stubClaude } from './claude.ts';
 import { stubGh } from './gh.ts';
 import { createAuthor, git, publish, remoteIn } from './git.ts';
 import { startProcess } from './process.ts';
-import { APPROVALS, promptOf } from './scene.ts';
+import { APPROVALS, CAPS, promptOf } from './scene.ts';
 import { writeTranscript } from './session.ts';
 
 type Cut = { readonly line: number; readonly when: 'before' | 'after' };
@@ -207,6 +207,7 @@ describe('a hand-off', () => {
         engine: 'craft',
         channel: 'remote-control',
         policy: APPROVALS,
+        caps: CAPS,
       },
       item: undefined,
     };

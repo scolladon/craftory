@@ -14,7 +14,7 @@ import { type Start, start } from '../src/start.ts';
 import { calls, stubClaude } from './claude.ts';
 import { stubGh } from './gh.ts';
 import { createAuthor, git, publish, remoteIn } from './git.ts';
-import { APPROVALS, promptOf } from './scene.ts';
+import { APPROVALS, CAPS, promptOf } from './scene.ts';
 import { endTurn, writeStatus } from './session.ts';
 
 const POLL_MS = 1000;
@@ -52,6 +52,7 @@ const createSite = (parent: string, name: string, fullId: string): Site => {
         engine: 'craft',
         channel: 'remote-control',
         policy: APPROVALS,
+        caps: CAPS,
       },
       item: 'T-001',
     },

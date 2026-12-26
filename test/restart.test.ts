@@ -15,7 +15,7 @@ import { type Start, start } from '../src/start.ts';
 import { calls, stubClaude } from './claude.ts';
 import { stubGh } from './gh.ts';
 import { createAuthor, git, publish, remoteIn } from './git.ts';
-import { APPROVALS, promptOf } from './scene.ts';
+import { APPROVALS, CAPS, promptOf } from './scene.ts';
 import { endTurn, writeElection, writeStatus } from './session.ts';
 
 const FULL_ID = '92888960-5d0c-4b7e-9f43-0c7a3f1f5b11';
@@ -116,6 +116,7 @@ describe('a restart', () => {
         engine: 'craft',
         channel: 'remote-control',
         policy: APPROVALS,
+        caps: CAPS,
       },
       item: undefined,
     };

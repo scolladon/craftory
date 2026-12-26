@@ -1,5 +1,6 @@
 import { mkdirSync } from 'node:fs';
 import { readItems } from './backlog.ts';
+import { capsOf } from './caps.ts';
 import {
   cleanupOutcome,
   discardOf,
@@ -431,6 +432,7 @@ const buildNext = (run: Ordered): Promise<void> => {
 export const start = async (asked: Start): Promise<void> => {
   const { claude, home, project, item } = asked;
   const { path } = project;
+  capsOf(project);
   appendEvent(journalPath(home), { kind: 'start', path, origin: 'cli' });
   const run = { ...asked, order: startsOf(asked) };
   await findLaunched(claude, home, path);
