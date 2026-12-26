@@ -2,7 +2,7 @@
 
 > Brief: F-026 (ORD-5). An order that widens what is approved or built takes effect only once the owner says yes at a terminal:
 > `accept`, `policy`, the fresh form of `retry`.
-> Status: self-reviewed ×2, one row open for the owner (C4)
+> Status: self-reviewed ×2, settled by R-221 to R-225 (C4: the owner chose (a))
 
 ## Context
 
