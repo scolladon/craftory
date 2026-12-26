@@ -2,7 +2,7 @@
 
 > Brief: F-026 (ORD-5). An order that widens what is approved or built takes effect only once the owner says yes at a terminal:
 > `accept`, `policy`, the fresh form of `retry`.
-> Status: self-reviewed ×2, settled by R-221 to R-225 (C4: the owner chose (a))
+> Status: self-reviewed ×2, settled by R-221 to R-226 (C4: the owner chose (a); R-226 came after, from a review)
 
 ## Context
 
@@ -21,7 +21,8 @@
 3. R3. In a session, the guard denies the order. If the guard misses it, R2 holds: the shell of a session has no terminal.
 4. R4. An impossible order is refused before the question. What changed during the answer is seen before the line.
 5. R5. An order that does not widen asks nothing: `park`, `skip`, `pause`, a `retry` that resumes, a `policy` that shows or narrows.
-6. R6. A second `init` that widens the approvals of its path asks the same question (C4).
+6. R6. A second `init` that widens the approvals of its path asks the same question (C4). So does an `init` whose name belongs to another path, since it
+   replaces that record and the next `init` of the lost path would be a first one (R-226).
 7. R7. The limit is printed: a process of the same user can answer in the owner's place.
 
 ## Design
@@ -59,10 +60,12 @@ Measured in the shell of a Claude Code session: `process.stdin.isTTY` is `undefi
 | `retry --fresh T-001`, or a `retry` that becomes one | Always | `discard toy-T-001-1 and build T-001 again` |
 | A `retry` that resumes | No | |
 | `init` on a registered path (C4) | As `policy` | As `policy` |
-| The first `init` of a path | As today (R-186) | |
+| `init` with the name of a project at another path (R-226) | Always | `replace toy at <its path>` |
+| The first `init` of a path, its name free | As today (R-186) | |
 
 - The approvals are compared once complete (`entriesOf`), so `teardown` and a default are seen.
-- One order gets one question. A `policy` that widens one action and narrows another applies whole, or not at all.
+- One order gets one question: an `init` that takes a name and widens its path names both changes in it.
+- A `policy` that widens one action and narrows another applies whole, or not at all.
 - The item of `accept` is one word already. The item of a `retry` is the one of a launched run. So neither needs `printable`.
 
 ### Before and after the question (C3)
@@ -133,7 +136,8 @@ confirmDiscard(host, run): Promise<void>                              // the que
 ```
 
 - `orderFresh` calls `confirmDiscard` right before `appendEvent`. `orderContinued` does not change.
-- `runInit` looks at `isTTY` before it calls `askMissing`, then calls `confirmWidening` before `init`.
+- `runInit` looks at `isTTY` before it calls `askMissing`, then asks for its yes before `init`: the record of its path that widens, the
+  record of its name at another path, or both. The path is shown through `printable`.
 - `runRetry` awaits `orderRetry` before `runStart`. A small `hostOf(invocation)` keeps it short.
 - `accept` leaves `orderItem`'s branch in `craftory()`. `park` and `skip` stay there.
 
@@ -149,8 +153,6 @@ The draft passes the type check on `src` and the lint. It has no `hostOf` and no
 | C4 | `init` on a registered path, when it widens the approvals | (a) The same question, and refused with no terminal · (b) As today | (a) | With (b), `craftory init … --policy integrate=always` does with no question what `policy` now asks for, and the owner took this way in F-021. (a) costs about 5 lines. The first `init` of a path keeps R-186. The cost: at a terminal, an owner who answers yes to `integrate` is asked once more; a script that widens by `init` stops working. ASK(a\|b): the item names three orders and `init` is not one, so (a) widens its scope. It also refuses a case that R-186 lets pass with no terminal |
 | C5 | Where the limit of the confirmation is stated | (a) A few words more in the line that `init` and `policy` print · (b) In this document only | (a) | The line of today says that a session can write in the home, not that it can say yes. That was tried: it can. Trade-off: stated-limit -> printed-where-approved. Basis: PRECEDENT(stated-limit -> printed-where-approved, R-218), PRD(SAF-6) |
 
-If the owner picks C4 (b): `runInit` loses three lines, `registeredAt` goes back into `projectAt`, and R6 and its tests go.
-
 ## Test strategy
 
 Vitest, Given/When/Then, `sut`. `npm test`, then mutation on the changed lines of `src`.
@@ -161,7 +163,7 @@ The first red test: `accept T-001` with no terminal throws, and the journal is a
 | `test/cli.test.ts` | R1, R2: for `accept`, a wider `policy`, `retry --fresh`, a plain `retry` of a run that is over: no terminal, `n`, an empty answer. Each throws its message, and the journal and the record are as before. With `y`: one question, its text, then the order |
 | | R4: with a terminal and an order that is refused today, no question is asked. A line added to the journal during the answer: no discard. An approval set during the answer: it is kept |
 | | R5: with no terminal, a narrower `policy` and a `retry` that resumes work |
-| | R6: a second `init` that widens, with no terminal then with `y`; one that narrows asks nothing |
+| | R6: a second `init` that widens, with no terminal then with `y`; one that narrows asks nothing. The two steps of R-226: the first is refused with no terminal and the record stays |
 | | R3: the entry, run by a shell with no terminal, exits 1 on `accept` |
 | `test/guard.test.ts` | R3: `craftory policy integrate=always` and `craftory retry --fresh T-001` join the denied commands. `accept` is there |
 | `test/approvals.test.ts` | `widenedBy`: `integrate` with `teardown`; `backlog-write` from its default; nothing on an equal or a narrower record |
