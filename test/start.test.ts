@@ -404,7 +404,9 @@ describe('start', () => {
       rmSync(join(home, 'events'));
 
       // Act / Assert
-      await expect(sut(next)).rejects.toThrow('ENOENT');
+      await expect(sut(next)).rejects.toThrow(
+        'no recorded transcript for the session',
+      );
       expect(kinds().slice(-2)).toEqual(['stop', 'settled']);
       expect(sessions()).toHaveLength(2);
       await sut(next);

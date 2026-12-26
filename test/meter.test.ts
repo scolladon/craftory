@@ -1,0 +1,249 @@
+import {
+  copyFileSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { appendEvent } from '../src/journal.ts';
+import { spendOf } from '../src/meter.ts';
+import { recordEvent } from '../src/recorder.ts';
+
+const RECORD = join(import.meta.dirname, '..', 'docs', 'probes', 'F-021');
+const TOY = '~/workspace/perso/craftory-toy';
+const OTHER = '/work/other';
+const BUILD_ID = 'f030e2dc-c80a-4272-ba69-f551b3bfc706';
+const CLEANUP_ID = 'abf6f358-ed4a-40f5-834b-338d0704414b';
+const FIRST_LAUNCH = {
+  kind: 'launch',
+  path: OTHER,
+  item: 'T-001',
+  name: 'other-T-001-1',
+  prompt: '/craft:run T-001',
+  flags: [],
+  approvals: {},
+  stateDir: '/runs/run-1',
+} as const;
+const FIRST_SESSION = {
+  kind: 'session',
+  path: OTHER,
+  name: 'other-T-001-1',
+  shortId: 'abf6f358',
+  fullId: CLEANUP_ID,
+} as const;
+
+// Added by hand, one number for each billed turn: input, output, cache read and cache creation.
+//   cleanup      46,346 + 56,509 + 56,987, written on 1, 2 and 3 lines
+//   main thread  74,492 + 85,880 + 91,060, written on 1, 2 and 4 lines
+//   sub-agent    8,609 + 14,225 + 14,740 + 15,512 + 16,106, each written on 2 lines
+//   compaction   129,421
+const CLEANUP_TOKENS = 159_842;
+const CLEANUP_FIRST_TURN = 46_346;
+const MAIN_THREAD_TOKENS = 251_432;
+const BUILD_TOKENS = 450_045;
+const CLEANUP_ROW = {
+  kind: 'cleanup',
+  item: 'T-004',
+  name: 'craftory-toy-cleanup-T-004-3',
+  tokens: CLEANUP_TOKENS,
+};
+const BUILD_ROW = {
+  kind: 'launch',
+  item: 'T-004',
+  name: 'craftory-toy-T-004-2',
+  tokens: BUILD_TOKENS,
+};
+const UNREAD_ROWS = [
+  { kind: 'launch', item: 'T-005', name: 'craftory-toy-T-005-4' },
+  { kind: 'launch', item: 'T-006', name: 'craftory-toy-T-006-5' },
+].map((row) => ({ ...row, tokens: undefined }));
+
+const recorded = (fullId: string): string =>
+  join(RECORD, 'transcripts', `${fullId}.jsonl`);
+const CLEANUP_LINES = readFileSync(recorded(CLEANUP_ID), 'utf8').split('\n');
+const HALF_LINE = CLEANUP_LINES[1]?.slice(0, 100);
+const TORN_TRANSCRIPT = `${CLEANUP_LINES[0]}\n${HALF_LINE}`;
+
+describe('meter', () => {
+  let home: string;
+  let journal: string;
+
+  const recordTranscript = (fullId: string, path: string): void =>
+    recordEvent(
+      home,
+      JSON.stringify({ session_id: fullId, transcript_path: path }),
+    );
+
+  const writeTranscript = (content: string): void => {
+    const path = join(home, 'transcript.jsonl');
+    writeFileSync(path, content);
+    recordTranscript(CLEANUP_ID, path);
+  };
+
+  beforeEach(() => {
+    home = mkdtempSync(join(tmpdir(), 'craftory-test-'));
+    journal = join(home, 'journal');
+    copyFileSync(join(RECORD, 'journal.jsonl'), journal);
+  });
+
+  afterEach(() => {
+    rmSync(home, { recursive: true, force: true });
+  });
+
+  it('Given a cleanup whose turns span several lines, When the spend is read, Then its row counts each turn once', () => {
+    // Arrange
+    const sut = spendOf;
+    recordTranscript(CLEANUP_ID, recorded(CLEANUP_ID));
+
+    // Act
+    const result = sut(home, TOY);
+
+    // Assert
+    expect(result).toContainEqual(CLEANUP_ROW);
+  });
+
+  it('Given a session that ended, When the spend is read, Then its tokens are the total Claude Code wrote at its end', () => {
+    // Arrange
+    const sut = spendOf;
+    recordTranscript(CLEANUP_ID, recorded(CLEANUP_ID));
+    const { modelUsage } = JSON.parse(CLEANUP_LINES.at(-2) ?? '');
+    const counts: readonly number[] = Object.values(modelUsage).flatMap(
+      (usage) => Object.values(usage as Record<string, number>),
+    );
+
+    // Act
+    const result = sut(home, TOY);
+
+    // Assert
+    const row = result.find(({ kind }) => kind === 'cleanup');
+    expect(row?.tokens).toBe(counts.reduce((sum, count) => sum + count, 0));
+  });
+
+  it('Given a session with no sub-agent, When the spend is read, Then its row counts its main thread', () => {
+    // Arrange
+    const sut = spendOf;
+    const path = join(home, 'transcript.jsonl');
+    copyFileSync(recorded(BUILD_ID), path);
+    recordTranscript(BUILD_ID, path);
+
+    // Act
+    const result = sut(home, TOY);
+
+    // Assert
+    expect(result).toContainEqual({
+      ...BUILD_ROW,
+      tokens: MAIN_THREAD_TOKENS,
+    });
+  });
+
+  it('Given a transcript with no billed turn yet, When the spend is read, Then its tokens are zero', () => {
+    // Arrange
+    const sut = spendOf;
+    writeTranscript('{"type":"user","message":{}}\n');
+
+    // Act
+    const result = sut(home, TOY);
+
+    // Assert
+    expect(result).toContainEqual({ ...CLEANUP_ROW, tokens: 0 });
+  });
+
+  it('Given no recorded event, When the spend is read, Then the tokens of each session are undefined, not zero', () => {
+    // Arrange
+    const sut = spendOf;
+
+    // Act
+    const result = sut(home, TOY);
+
+    // Assert
+    expect(result).toEqual([
+      { ...BUILD_ROW, tokens: undefined },
+      { ...CLEANUP_ROW, tokens: undefined },
+      ...UNREAD_ROWS,
+    ]);
+  });
+
+  it('Given two launches of one name and one session in another project, When the spend of that project is read, Then there is one row, of that project', () => {
+    // Arrange
+    const sut = spendOf;
+    for (const line of [FIRST_LAUNCH, FIRST_LAUNCH, FIRST_SESSION])
+      appendEvent(journal, line);
+    recordTranscript(CLEANUP_ID, recorded(CLEANUP_ID));
+
+    // Act
+    const result = sut(home, OTHER);
+
+    // Assert
+    expect(result).toEqual([
+      {
+        kind: 'launch',
+        item: 'T-001',
+        name: 'other-T-001-1',
+        tokens: CLEANUP_TOKENS,
+      },
+    ]);
+  });
+
+  it('Given a session with no launch, When the spend is read, Then it throws and names the session', () => {
+    // Arrange
+    const sut = spendOf;
+    appendEvent(journal, FIRST_SESSION);
+
+    // Act / Assert
+    expect(() => sut(home, OTHER)).toThrow(
+      new Error('no launch line for other-T-001-1'),
+    );
+  });
+
+  it('Given a build resumed twice, with a sub-agent and a compaction, When the spend is read, Then each session has one row, in order, and the build counts them all', () => {
+    // Arrange
+    const sut = spendOf;
+    recordTranscript(BUILD_ID, recorded(BUILD_ID));
+    recordTranscript(CLEANUP_ID, recorded(CLEANUP_ID));
+
+    // Act
+    const result = sut(home, TOY);
+
+    // Assert
+    expect(result).toEqual([BUILD_ROW, CLEANUP_ROW, ...UNREAD_ROWS]);
+  });
+
+  it('Given a transcript that is gone, When the spend is read, Then its tokens are undefined, not zero', () => {
+    // Arrange
+    const sut = spendOf;
+    recordTranscript(CLEANUP_ID, join(home, 'gone.jsonl'));
+
+    // Act
+    const result = sut(home, TOY);
+
+    // Assert
+    expect(result).toContainEqual({ ...CLEANUP_ROW, tokens: undefined });
+  });
+
+  it('Given a transcript whose last line is half written, When the spend is read, Then the lines before it are counted', () => {
+    // Arrange
+    const sut = spendOf;
+    writeTranscript(TORN_TRANSCRIPT);
+
+    // Act
+    const result = sut(home, TOY);
+
+    // Assert
+    expect(result).toContainEqual({
+      ...CLEANUP_ROW,
+      tokens: CLEANUP_FIRST_TURN,
+    });
+  });
+
+  it('Given a transcript with a broken line that is ended, When the spend is read, Then it throws', () => {
+    // Arrange
+    const sut = spendOf;
+    writeTranscript(`${TORN_TRANSCRIPT}\n`);
+
+    // Act / Assert
+    expect(() => sut(home, TOY)).toThrow(SyntaxError);
+  });
+});
