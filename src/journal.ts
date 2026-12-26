@@ -18,6 +18,8 @@ export type Transition =
       readonly flags: readonly string[];
       readonly approvals: Readonly<Record<string, string>>;
       readonly stateDir: string;
+      // The hash of the hook copy of the session. The lines written before there was one have none.
+      readonly hooks?: string;
     }
   | {
       readonly kind: 'session';
@@ -75,6 +77,7 @@ export type Transition =
       readonly prompt: string;
       readonly stateDir: string;
       readonly cleans: string;
+      readonly hooks?: string;
     }
   | { readonly kind: 'run'; readonly runId: string }
   | {

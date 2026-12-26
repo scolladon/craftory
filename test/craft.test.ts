@@ -17,6 +17,7 @@ import {
   launchCraft,
   recordRunId,
 } from '../src/craft.ts';
+import { isHookCopyChanged } from '../src/hook-copy.ts';
 import { readJournal } from '../src/journal.ts';
 import { recordEvent } from '../src/recorder.ts';
 import { sessionSettings } from '../src/session-settings.ts';
@@ -197,6 +198,7 @@ describe('craft', () => {
               entries.map((entry) => entry.split('=')),
             ),
             stateDir: launch.stateDir,
+            hooks: expect.stringMatching(/^[0-9a-f]{64}$/),
             at: INSTANT,
           },
           {
@@ -229,6 +231,31 @@ describe('craft', () => {
         expect(settings.env).toEqual({ CRAFT_DRIVER_STATE: launch.stateDir });
       },
     );
+
+    it('Given an item, When craft is launched, Then the copy of its hooks is there before claude is called, and the launch line holds its hash', () => {
+      // Arrange
+      const sut = launchCraft;
+      const seen = join(root, 'seen');
+      const stub = readFileSync(launch.claude, 'utf8');
+      writeFileSync(
+        launch.claude,
+        stub.replace(
+          'exec',
+          () => `ls '${join(home, 'hooks', 'run-a1')}' > '${seen}'\nexec`,
+        ),
+      );
+
+      // Act
+      sut(launch);
+
+      // Assert
+      const line = readJournal(join(home, 'journal')).find(
+        (event) => event.kind === 'launch',
+      );
+      if (line === undefined) throw new Error('no launch in the journal');
+      expect(readFileSync(seen, 'utf8')).toContain('guard-call.ts');
+      expect(isHookCopyChanged(home, line)).toBe(false);
+    });
 
     it('Given an untrusted checkout, When craft is launched, Then it throws and the journal holds the launch only', () => {
       // Arrange

@@ -2,6 +2,7 @@ import { readFileSync, statSync } from 'node:fs';
 import { approvalsOf, entriesOf } from './approvals.ts';
 import type { Run } from './hand-off.ts';
 import { journalPath } from './home.ts';
+import { copyHooks, hookHash } from './hook-copy.ts';
 import { appendEvent, type Transition } from './journal.ts';
 import { readEvents } from './recorder.ts';
 import type { Project } from './registry.ts';
@@ -41,7 +42,7 @@ const refuseStale = (stateDir: string): void => {
 };
 
 const launchEvent = (
-  { project, item, stateDir }: CraftLaunch,
+  { home, project, item, stateDir }: CraftLaunch,
   name: string,
   prompt: string,
 ): Transition => ({
@@ -53,6 +54,7 @@ const launchEvent = (
   flags: flagsOf(project),
   approvals: approvalsOf(project.policy),
   stateDir,
+  hooks: hookHash(home, stateDir),
 });
 
 export const launchCraft = (launch: CraftLaunch): void => {
@@ -60,6 +62,7 @@ export const launchCraft = (launch: CraftLaunch): void => {
   refuseStale(stateDir);
   const prompt = [RUN_COMMAND, ...flagsOf(project), item].join(WORD_SEPARATOR);
   const name = nextName(home, project, item);
+  copyHooks(home, stateDir);
   appendEvent(journalPath(home), launchEvent(launch, name, prompt));
   launchSession({
     claude,
