@@ -208,7 +208,8 @@ const cleanUp = async (run: Ordered): Promise<void> => {
 | As in F-019: something in flight, a merge awaited, no run | As in F-019 |
 | The run is over and the item is `done` | `T-001 is done` |
 | A `discard` with a message | `a new run of T-001 takes no message`. Its prompt is built from ids (SCH-3) |
-| No run key in the transcript | `no run id in the transcript of the session <id>`. A plain `retry` still works |
+
+No run key in the transcript is no longer a refusal (R-220): the discard has no cleanup, and `start` tells what is left.
 
 | Ruling | Stays | Superseded |
 |---|---|---|
