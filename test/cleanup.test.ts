@@ -127,6 +127,7 @@ describe('the cleanup after a merge by the owner', () => {
       prompt: PROMPT,
       stateDir: expect.any(String),
       cleans: launch?.stateDir,
+      hooks: expect.stringMatching(/^[0-9a-f]{64}$/),
       at: expect.any(String),
     });
     expect(cleanup?.stateDir).not.toBe(launch?.stateDir);

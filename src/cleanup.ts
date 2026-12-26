@@ -3,6 +3,7 @@ import { entriesOf } from './approvals.ts';
 import { findRunId } from './craft.ts';
 import { lastItemRun, lastRunOf, linesOf, type Run } from './hand-off.ts';
 import { journalPath } from './home.ts';
+import { copyHooks, hookHash } from './hook-copy.ts';
 import { appendEvent, type JournalEvent, type Transition } from './journal.ts';
 import { printable } from './printable.ts';
 import type { Project } from './registry.ts';
@@ -178,6 +179,7 @@ export const launchCleanup = (
   const { path } = project;
   const prompt = promptFor(leftovers);
   const name = nextName(home, project, [PURPOSE, item].join(NAME_SEPARATOR));
+  copyHooks(home, stateDir);
   appendEvent(journalPath(home), {
     kind: 'cleanup',
     path,
@@ -186,6 +188,7 @@ export const launchCleanup = (
     prompt,
     stateDir,
     cleans,
+    hooks: hookHash(home, stateDir),
   });
   const approvals = approvalsFor(leftovers.cause, project);
   const settings = sessionSettings(home, stateDir, approvals);

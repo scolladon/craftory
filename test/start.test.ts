@@ -33,6 +33,7 @@ import { createAuthor, git, publish, remoteIn } from './git.ts';
 import { endProcess, startProcess } from './process.ts';
 import { endTurn, writeStatus } from './session.ts';
 
+const TOKEN = 'a-token-of-the-owner';
 const FULL_ID = '92888960-5d0c-4b7e-9f43-0c7a3f1f5b11';
 const SHORT_ID = '92888960';
 const URL = 'https://example.test/toy/pull/1';
@@ -117,6 +118,7 @@ describe('start', () => {
   });
 
   afterEach(() => {
+    vi.unstubAllEnvs();
     vi.useRealTimers();
     vi.restoreAllMocks();
     rmSync(root, { recursive: true, force: true });
@@ -166,6 +168,32 @@ describe('start', () => {
       expect.objectContaining({ kind: 'run', runId: 'reverse-text' }),
       expect.objectContaining({ kind: 'state', state: 'done' }),
     ]);
+  });
+
+  it('Given a token in the environment, When an item is built to its end, Then no file that craftory keeps and no argument of claude holds it', async () => {
+    // Arrange
+    const sut = start;
+    vi.stubEnv('GH_TOKEN', TOKEN);
+    stubClaude(root, 'finished', FULL_ID);
+
+    // Act
+    const ended = sut(run);
+    await nextPoll();
+    await ended;
+
+    // Assert
+    const kept = [home, join(root, 'home-runs')].flatMap((directory) =>
+      readdirSync(directory, { recursive: true, withFileTypes: true })
+        .filter((entry) => entry.isFile())
+        .map(({ name, parentPath }) => join(parentPath, name)),
+    );
+    const holders = kept.filter((file) =>
+      readFileSync(file, 'utf8').includes(TOKEN),
+    );
+    expect(kept).toContain(join(home, 'events'));
+    expect(calls(root)[0]?.env).toContain('GH_TOKEN');
+    expect(holders).toEqual([]);
+    expect(JSON.stringify(calls(root))).not.toContain(TOKEN);
   });
 
   it.each(['toy', 'other'])(
