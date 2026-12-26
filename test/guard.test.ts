@@ -11,8 +11,18 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+} from 'vitest';
 import { answerTo } from '../src/guard.ts';
+import { git } from './git.ts';
+import { denialOf, shellCallIn } from './guard-answer.ts';
 
 const ENTRY = join(import.meta.dirname, '..', 'guard-call.ts');
 const HOME_NAME = '.craftory';
@@ -67,6 +77,8 @@ const PUSHES = [
   '2>&1 git push',
   '12>log git push',
   'git &>log push',
+  'true &<log git push',
+  'true &<<<x git push',
   'git >|log push',
   'git <&3 push',
   'git <log push',
@@ -99,6 +111,12 @@ const PUSHES = [
   'xargs -I {} git push origin {}',
   'sudo --user me --group us git push',
   'env --unset A --chdir dir git push',
+  '/usr/bin/env git push',
+  '/usr/bin/time git push',
+  'sudo -u me /usr/bin/env git push',
+  'sudo -n /usr/bin/env git push',
+  `timeout \${T/m/s} git push`,
+  '"$BREW/bin/timeout" 5 git push',
   'git --work-tree x push',
   'git --namespace x push',
   'git --config-env a=B push',
@@ -136,6 +154,7 @@ const PROPOSALS = [
   'url=$(gh pr create --fill)',
 ];
 const MERGES = [
+  '/usr/bin/env gh pr merge 1',
   'gh pr merge 12 --squash',
   'gh pr -R o/r merge 12',
   'gh -R o/r pr merge 12',
@@ -195,6 +214,8 @@ const RUN_TEXTS = [
   { command: 'echo $(( $(git push) + 1 ))', reason: PUSH_REFUSED },
   { command: 'echo "$(( $(git push) + 1 ))"', reason: PUSH_REFUSED },
   { command: '(( $(git push) + 1 ))', reason: PUSH_REFUSED },
+  { command: 'echo $(( $(git <f push) ))', reason: PUSH_REFUSED },
+  { command: 'echo $(( (1+$(git <f push)) ))', reason: PUSH_REFUSED },
   { command: '((1<<E))\ngit push\nE', reason: PUSH_REFUSED },
   { command: '(( (1<<E) + 1 ))\ngit push\nE', reason: PUSH_REFUSED },
   { command: 'echo "$(sudo case x)"; git push', reason: PUSH_REFUSED },
@@ -249,6 +270,14 @@ const RUN_TEXTS = [
   { command: 'echo "see; `gh pr merge 1`"', reason: INTEGRATE_REFUSED },
   { command: 'cat <<E && git push\nbody\nE', reason: PUSH_REFUSED },
   { command: 'cat <<E\nbody\nE\ngit push', reason: PUSH_REFUSED },
+  {
+    command: "cat <<E\nE) '\nE\ngit push\necho ''",
+    reason: PUSH_REFUSED,
+  },
+  {
+    command: "x=$(a)\ncat <<E\nE) '\nE\ngit push\necho ''",
+    reason: PUSH_REFUSED,
+  },
   { command: 'cat <<E\n$(git push)\nE', reason: PUSH_REFUSED },
   { command: 'cat <<E\nsee `gh pr merge 1`\nE', reason: INTEGRATE_REFUSED },
   { command: 'cat <<E && bash -c "git push"\nbody\nE', reason: PUSH_REFUSED },
@@ -257,6 +286,15 @@ const RUN_TEXTS = [
   { command: 'cat <<<E\ngit push\nE', reason: PUSH_REFUSED },
   { command: 'echo $((1<<E))\ngit push\nE', reason: PUSH_REFUSED },
   { command: 'echo $(( (1<<E) + 1 ))\ngit push\nE', reason: PUSH_REFUSED },
+  {
+    command: 'echo $(( ((1+(2))) <<E ))\ngit push\nE',
+    reason: PUSH_REFUSED,
+  },
+  { command: '(( ((1+(2))) <<E ))\ngit push\nE', reason: PUSH_REFUSED },
+  {
+    command: `echo $(( ${'('.repeat(10)}1${')'.repeat(10)} <<E ))\ngit push\nE`,
+    reason: PUSH_REFUSED,
+  },
   { command: "echo it\\'s; git push; echo it\\'s", reason: PUSH_REFUSED },
   { command: 'echo \\"; git push; echo \\"', reason: PUSH_REFUSED },
   {
@@ -335,6 +373,8 @@ const LIMITS = [
   'gh api -X PUT repos/o/r/pulls/1/merge',
   'env -S "git push"',
   'sudo -p x git push',
+  `echo $(( ${'('.repeat(11)}1${')'.repeat(11)} <<E ))\ngit push\nE`,
+  "x=$(cat <<E\nE) '\nE\n)\ngit push\necho ''",
 ];
 const ORDERS = [
   'craftory',
@@ -371,23 +411,25 @@ const NO_ORDERS = [
   'node "$S/save.mjs" ../craftory',
 ];
 
-const shellCall = (command: string): string =>
-  JSON.stringify({ tool_name: 'Bash', tool_input: { command } });
+// It holds no commit: an approved push has nothing to judge there.
+const REPOSITORY = mkdtempSync(join(tmpdir(), 'craftory-test-'));
+
+const shellCall = (command: string): string => shellCallIn(REPOSITORY, command);
 
 const fileCall = (field: 'file_path' | 'notebook_path', path: string): string =>
   JSON.stringify({ tool_input: { [field]: path } });
 
-const denialOf = (reason: string) => ({
-  hookSpecificOutput: {
-    hookEventName: 'PreToolUse',
-    permissionDecision: 'deny',
-    permissionDecisionReason: reason,
-  },
-});
-
 describe('the guard', () => {
   let root: string;
   let home: string;
+
+  beforeAll(() => {
+    git(REPOSITORY, 'init');
+  });
+
+  afterAll(() => {
+    rmSync(REPOSITORY, { recursive: true, force: true });
+  });
 
   beforeEach(() => {
     root = realpathSync(mkdtempSync(join(tmpdir(), 'craftory-test-')));
@@ -525,8 +567,18 @@ describe('the guard', () => {
       expect(JSON.parse(result)).toEqual(denialOf(PUSH_REFUSED));
     });
 
-    it.each(['-u 1 ', '-u .5 ', '-C . ', '-u A=b ', '-u env '])(
-      'Given a runner with the flag %s many times, When it is judged, Then the answer comes well before the hook gives up',
+    it.each([
+      '-u 1 ',
+      '-u .5 ',
+      '-C . ',
+      '-u A=b ',
+      '-u env ',
+      '-u /bin/env ',
+      '-u/bin/env ',
+      'timeout $T/env ',
+      'A=/env ',
+    ])(
+      'Given a runner with %s after it many times, When it is judged, Then the answer comes well before the hook gives up',
       {
         timeout: 1000,
       },
@@ -804,10 +856,15 @@ describe('the guard', () => {
   });
 
   describe('the entry', () => {
-    const runEntry = (args: readonly string[], input: string) =>
+    const runEntry = (
+      args: readonly string[],
+      input: string,
+      env: Readonly<Record<string, string>> = {},
+    ) =>
       spawnSync(process.execPath, [ENTRY, ...args], {
         input,
         cwd: root,
+        env: { ...process.env, ...env },
         encoding: 'utf8',
       });
 
@@ -832,6 +889,20 @@ describe('the guard', () => {
         expect(readdirSync(home)).toEqual([]);
       },
     );
+
+    it('Given a body file named by a variable of its environment, When it gets a pull request, Then it reads that file', () => {
+      // Arrange
+      const sut = runEntry;
+      writeFileSync(join(root, 'pr.md'), 'Generated with Claude Code');
+      const call = shellCall('gh pr create -t x -F "$JOB_DIR/pr.md"');
+
+      // Act
+      const result = sut([home, ...ALL_APPROVED], call, { JOB_DIR: root });
+
+      // Assert
+      expect(result.status).toBe(0);
+      expect(result.stdout).toContain('pr.md holds an AI trace');
+    });
 
     it.each([
       {

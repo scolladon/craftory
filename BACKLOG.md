@@ -277,7 +277,7 @@
   - Delivers: the guard, a hook in every session craftory starts. It denies `git push`, `gh pr create` and `gh pr merge` unless the project approved the action. It denies a write in the craftory home. Inside an item session it denies every craftory command but `report`.
   - Evidence: tests on the guard: each of those calls is denied when its action is not approved and passes when it is; the deny holds beside a hook of the repository that allows the same call, as PB14 recorded it.
   - Not here: the commands the console session may run (M7).
-- [ ] **F-024** Guard: refuse a push or a PR that holds an AI trace
+- [x] **F-024** Guard: refuse a push or a PR that holds an AI trace — [design](docs/design/guard-refuse-ai-trace.md)
   - covers: SAF-4
   - size: S
   - deps: F-023

@@ -5,4 +5,6 @@ const FIRST_ARGUMENT = 2;
 const STDIN = 0;
 
 const [home, ...approvals] = process.argv.slice(FIRST_ARGUMENT);
-process.stdout.write(answerTo(home, approvals, readFileSync(STDIN, 'utf8')));
+process.stdout.write(
+  answerTo(home, approvals, readFileSync(STDIN, 'utf8'), process.env),
+);

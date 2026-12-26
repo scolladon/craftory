@@ -1,5 +1,10 @@
 import { existsSync, lstatSync, readlinkSync, realpathSync } from 'node:fs';
 import { basename, dirname, join, resolve, sep } from 'node:path';
+import {
+  type Environment,
+  refusalOfTrace,
+  type ShellCall,
+} from './ai-trace.ts';
 import { commandsIn, FILLER } from './shell-text.ts';
 
 const MISSING_HOME = 'the craftory home argument is missing';
@@ -10,9 +15,10 @@ const VALUED =
   '(?:[CcR]|-repo|-git-dir|-work-tree|-namespace|-config-env|-attr-source)';
 const FLAGS = String.raw`(?: -(?:${VALUED} \S+|(?!${VALUED} )\S+))*`;
 const VARIABLES = String.raw`(?:\w+(?:\[\S*\])?\+?=\S* )*`;
-// A runner takes the command as its arguments, after its own flags, variables and numbers.
+// A runner takes the command as its arguments, after its own flags, variables and numbers. It can
+// be named by its path: a word that is one is no flag, and no duration.
 const RUNNER =
-  '(?:env|command(?! -[vV])|builtin|exec|sudo|doas|nohup|setsid|nice|stdbuf|caffeinate|time|timeout(?: \\$\\S*)?|xargs|node|npx|tsx|npm exec)';
+  '(?:(?!-)[^\\s=]*/)?(?:env|command(?! -[vV])|builtin|exec|sudo|doas|nohup|setsid|nice|stdbuf|caffeinate|time|timeout(?: \\$(?!\\S*/\\w+ )\\S*)?|xargs|node|npx|tsx|npm exec)';
 const NUMBER = String.raw`\.?\d[\d.]*[smhd]?`;
 const RUNNER_WORD = String.raw`(?:\w+=\S*|${NUMBER}|${FILLER})`;
 // The flags of the runners whose value is a word. A word is read in one way only: with two, the
@@ -83,27 +89,44 @@ const isInside = (home: string, path: string): boolean =>
     `${realPathOf(written)}${sep}`.startsWith(`${realPathOf(home)}${sep}`),
   );
 
+// The line keeps its case: it can name a file.
+const guardedIn = (lines: readonly string[]) =>
+  GUARDED.flatMap(({ action, call, pattern }) =>
+    lines
+      .filter((line) => pattern.test(caseless(line)))
+      .map((line) => ({ action, call, line })),
+  );
+
+const refusalOfGuarded = (
+  home: string,
+  approvals: readonly string[],
+  call: ShellCall,
+): string | undefined => {
+  const guarded = guardedIn(call.lines);
+  const refused = guarded.find(
+    ({ action }) => !approvals.includes(`${action}=always`),
+  );
+  if (refused)
+    return `craftory denies ${refused.call}: the project did not approve ${refused.action}`;
+  const [first] = guarded;
+  const lines = guarded.map(({ line }) => line);
+  const reason = first && refusalOfTrace(home, call, lines);
+  return reason && `craftory denies ${first.call}: ${reason}`;
+};
+
 const refusalOfShell = (
   home: string,
   approvals: readonly string[],
-  shell: string,
+  call: ShellCall,
 ): string | undefined => {
-  const commands = commandsIn(shell);
-  if (isNamed(home, commands.join('\n'))) return HOME_NAMED;
-  const lines = commands.map(caseless);
-  if (lines.some((line) => ORDER.test(line))) return ORDER_REFUSAL;
-  const refused = GUARDED.find(
-    ({ action, pattern }) =>
-      !approvals.includes(`${action}=always`) &&
-      lines.some((line) => pattern.test(line)),
-  );
-  return (
-    refused &&
-    `craftory denies ${refused.call}: the project did not approve ${refused.action}`
-  );
+  if (isNamed(home, call.lines.join('\n'))) return HOME_NAMED;
+  if (call.lines.some((line) => ORDER.test(caseless(line))))
+    return ORDER_REFUSAL;
+  return refusalOfGuarded(home, approvals, call);
 };
 
 type GuardedCall = {
+  readonly cwd: string;
   readonly tool_input: {
     readonly command?: string;
     readonly file_path?: string;
@@ -114,10 +137,17 @@ type GuardedCall = {
 const refusalOf = (
   home: string,
   approvals: readonly string[],
-  { tool_input }: GuardedCall,
+  { cwd, tool_input }: GuardedCall,
+  environment: Environment,
 ): string | undefined => {
   const { command, file_path, notebook_path } = tool_input;
-  if (command !== undefined) return refusalOfShell(home, approvals, command);
+  if (command !== undefined)
+    return refusalOfShell(home, approvals, {
+      directory: cwd,
+      command,
+      lines: commandsIn(command),
+      environment,
+    });
   const path = file_path ?? notebook_path;
   if (path === undefined) throw new Error(UNKNOWN_CALL);
   return isInside(home, path) ? HOME_WRITTEN : undefined;
@@ -137,8 +167,9 @@ export const answerTo = (
   home: string | undefined,
   approvals: readonly string[],
   payload: string,
+  environment: Environment = {},
 ): string => {
   if (!home) throw new Error(MISSING_HOME);
-  const reason = refusalOf(home, approvals, JSON.parse(payload));
+  const reason = refusalOf(home, approvals, JSON.parse(payload), environment);
   return reason === undefined ? '' : denial(reason);
 };
