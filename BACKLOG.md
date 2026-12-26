@@ -291,7 +291,7 @@
   - engine: craft
   - Delivers: approvals are fixed before launch. craftory's hooks run from a read-only copy that it hashes again on every poll; a changed copy stops the session and halts the project. craftory stores no secret and passes none to a session. The limit of SAF-6 is stated where the owner reads it.
   - Evidence: tests: a changed copy is detected within one poll, the session is stopped and the project is `halted`; the home and the inline settings hold no credential.
-- [ ] **F-026** Widening orders wait for the owner's confirmation
+- [x] **F-026** Widening orders wait for the owner's confirmation — [design](docs/design/confirm-widening-orders.md)
   - covers: ORD-5
   - size: S
   - deps: F-010, F-020, F-022
