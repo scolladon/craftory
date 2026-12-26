@@ -284,7 +284,7 @@
   - engine: craft
   - Delivers: the guard refuses a push or a PR whose commits, title or body hold a session link or an AI trailer. The patterns are a setting.
   - Evidence: tests: a commit with a co-author trailer is refused at push; a PR body with a "Generated with" line is refused; a clean push passes; a pattern added in the settings is applied.
-- [ ] **F-025** Fixed approvals: a read-only hook copy, hashed on every poll
+- [x] **F-025** Fixed approvals: a read-only hook copy, hashed on every poll — [design](docs/design/fixed-approvals-hook-copy.md)
   - covers: SAF-3, SAF-5, SAF-6
   - size: M
   - deps: PB3, F-014, F-023
@@ -344,7 +344,7 @@
   - deps: F-024, F-025, F-028, F-029, F-031
   - engine: plain
   - Delivers: the live runs that end M3, on the toy repository.
-  - Evidence: an unapproved push is denied live; a commit with an AI trailer is refused at push; a cap stops a session within one poll and no session is missing from the meter; a session cannot accept an item; `preflight` passes on the installed CLI. The record lands by PR.
+  - Evidence: an unapproved push is denied live; a commit with an AI trailer is refused at push; a cap stops a session within one poll and no session is missing from the meter; a session cannot accept an item; `preflight` passes on the installed CLI; the unapproved push is still denied when the `env` block of the repository's settings sets a `NODE_OPTIONS` that loads a module that exits. The record lands by PR.
 
 **Surface gate:** an unapproved push is denied live; a cap stops a session; a session cannot accept an item.
 

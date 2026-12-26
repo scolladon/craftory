@@ -1,10 +1,11 @@
 import { discardOf, pendingDiscard } from './cleanup.ts';
-import { runIdOf } from './craft.ts';
+import { runIdIfAny } from './craft.ts';
 import { isOver, lastRunOf, type Run, unsettledHandOff } from './hand-off.ts';
 import { journalPath } from './home.ts';
+import { isHookCopyChanged } from './hook-copy.ts';
 import { appendEvent, readJournalSoFar } from './journal.ts';
 import type { Project } from './registry.ts';
-import { awaitedMerge, standingOf } from './scope.ts';
+import { awaitedMerge, isDoneAndHalted, standingOf } from './scope.ts';
 import { isUnlisted, resumeSession } from './session-host.ts';
 
 export type RetryOrder = {
@@ -36,6 +37,8 @@ const runToRetry = (home: string, path: string, item: string): Run => {
   const events = readJournalSoFar(journalPath(home));
   if (isOver(run.stateDir) && standingOf(events, path, item) === 'done')
     throw new Error(`${item} is done`);
+  if (isDoneAndHalted(events, path, item))
+    throw new Error(`${item} is done: craftory skip ${item} ends its halt`);
   return run;
 };
 
@@ -58,26 +61,34 @@ const orderFresh = (
     throw new Error(`a new run of ${item} takes no message`);
   refuseSecondDiscard(home, run);
   // The transcript may be gone since the first discard.
-  const runId = discardOf(home, run)?.runId ?? runIdOf(home, run);
+  const runId = discardOf(home, run)?.runId ?? runIdIfAny(home, run);
   appendEvent(journalPath(home), {
     kind: 'discard',
     path,
     item,
     stateDir,
-    runId,
     origin: 'cli',
+    ...(runId === undefined ? {} : { runId }),
   });
 };
 
+const refuseLost = ({ claude, home }: Host, run: Run): void => {
+  const { name, item, fullId } = run;
+  const discard = `craftory retry --fresh ${item} discards its run`;
+  if (isHookCopyChanged(home, run))
+    throw new Error(`the hook copy of ${name} changed: ${discard}`);
+  if (isUnlisted(claude, fullId))
+    throw new Error(`the session of ${item} is no longer listed: ${discard}`);
+};
+
 const orderContinued = (
-  { claude, home }: Host,
-  { path, item, stateDir, fullId }: Run,
+  host: Host,
+  run: Run,
   message: string | undefined,
 ): void => {
-  if (isUnlisted(claude, fullId))
-    throw new Error(
-      `the session of ${item} is no longer listed: craftory retry --fresh ${item} discards its run`,
-    );
+  const { home } = host;
+  const { path, stateDir } = run;
+  refuseLost(host, run);
   // Another start may have gone on while `claude` answered.
   refuseBusy(home, path);
   const words = message === undefined ? {} : { message };

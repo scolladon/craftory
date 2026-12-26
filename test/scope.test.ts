@@ -4,6 +4,7 @@ import type { JournalEvent } from '../src/journal.ts';
 import {
   awaitedMerge,
   haltedItem,
+  isDoneAndHalted,
   openItems,
   standingOf,
 } from '../src/scope.ts';
@@ -234,6 +235,62 @@ describe('awaitedMerge', () => {
 
       // Assert
       expect(result).toBe(awaited);
+    },
+  );
+});
+
+describe('isDoneAndHalted', () => {
+  it.each([
+    { given: 'no event', events: [], expected: false },
+    { given: 'a done', events: [done], expected: false },
+    { given: 'a halted', events: [accept, halted], expected: false },
+    { given: 'a done then a halted', events: [done, halted], expected: true },
+    {
+      given: 'a done, an accept, then a halted',
+      events: [done, accept, halted],
+      expected: true,
+    },
+    {
+      given: 'a done, a halted, a skip, then a halted',
+      events: [done, halted, skip, halted],
+      expected: true,
+    },
+    {
+      given: 'a done, a launch, then a halted',
+      events: [done, launch, halted],
+      expected: false,
+    },
+    {
+      given: 'a launch, a done, a launch of another item, then a halted',
+      events: [launch, done, { ...launch, item: 'T-002' }, halted],
+      expected: true,
+    },
+    {
+      given: 'a done, a halted, then a skip',
+      events: [done, halted, skip],
+      expected: false,
+    },
+    {
+      given: 'a done of another item, then a halted',
+      events: [order('done', 'T-002'), halted],
+      expected: false,
+    },
+    {
+      given: 'a done in another project, then a halted',
+      events: [order('done', 'T-001', '/work/other'), halted],
+      expected: false,
+    },
+  ])(
+    'Given $given, When it is asked if the item was merged since its launch, then halted, Then the answer is $expected',
+    ({ events, expected }) => {
+      // Arrange
+      const sut = isDoneAndHalted;
+
+      // Act
+      const result = sut(events, TOY, 'T-001');
+
+      // Assert
+      expect(result).toBe(expected);
     },
   );
 });

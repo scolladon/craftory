@@ -11,7 +11,7 @@ type Opening = Of<'launch'> | Of<'cleanup'>;
 
 export type HandOff = Pick<
   Opening,
-  'path' | 'item' | 'name' | 'prompt' | 'stateDir' | 'at'
+  'path' | 'item' | 'name' | 'prompt' | 'stateDir' | 'hooks' | 'at'
 > & {
   // Set on a cleanup: the state directory of the run it cleans.
   readonly cleans?: string;
@@ -134,7 +134,7 @@ export const openRun = (home: string, path: string): Run | undefined => {
   const run = unsettledRun(home, path);
   if (run === undefined || isCutCleanup(run)) return undefined;
   const closed = run.since.some(
-    ({ kind }) => kind === 'status' || kind === 'blocked',
+    ({ kind }) => kind === 'status' || kind === 'blocked' || kind === 'halted',
   );
   return closed ? undefined : run;
 };

@@ -17,6 +17,8 @@ export const createAuthor = (root: string, branch: string): string => {
   const author = join(root, 'author');
   const initialBranch = `--initial-branch=${branch}`;
   git(root, 'init', '--bare', initialBranch, remoteIn(root));
+  // A push would start a maintenance in the background, and a clone fails on its lock file.
+  git(remoteIn(root), 'config', 'receive.autogc', 'false');
   git(root, 'init', initialBranch, author);
   git(author, 'remote', 'add', 'origin', remoteIn(root));
   return author;

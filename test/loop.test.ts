@@ -588,7 +588,7 @@ describe('the loop', () => {
     async ({ item }) => {
       // Arrange
       const sut = start;
-      const refusal = expect(sut(run)).rejects.toThrow('T-001 is halted: DONE');
+      const refusal = expect(sut(run)).rejects.toThrow('T-001 is halted');
       await endSession(1, 'DONE\n');
       await refusal;
       vi.mocked(console.log).mockClear();
@@ -597,7 +597,7 @@ describe('the loop', () => {
       await sut({ ...run, item });
 
       // Assert
-      const reason = 'T-001 ended with an unknown status: DONE';
+      const reason = 'T-001: ended with an unknown status: DONE';
       expect(prompts()).toEqual([promptOf('T-001')]);
       expect(callsOf('stop')).toHaveLength(1);
       expect(console.log).toHaveBeenCalledExactlyOnceWith(
@@ -629,7 +629,7 @@ describe('the loop', () => {
     {
       state: 'halted then accepted',
       status: 'DONE\n',
-      ended: 'T-001 is halted: DONE',
+      ended: 'T-001 is halted',
       item: undefined,
       accepted: ['T-001'],
     },

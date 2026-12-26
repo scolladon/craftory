@@ -7,13 +7,13 @@ phases: [design, implementation, review]
 kind: trap
 trigger: a value typed by a person or read from a file becomes a part of a launched prompt
 evidence:
-  - src/cli.ts:63
-  - src/cli.ts:69
-  - test/cli.test.ts:177
+  - src/cli.ts:65
+  - src/cli.ts:71
+  - test/cli.test.ts:181
 source: { run: approvals-as-data, phase: review, date: 2026-12-25 }
 status: active
 supersedes: []
-last-verified: 2026-12-25
+last-verified: 2026-12-26
 ---
 # 003 — A value in a launched prompt is one word
 

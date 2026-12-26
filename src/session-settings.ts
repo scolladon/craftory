@@ -1,8 +1,7 @@
 import { join } from 'node:path';
+import { GUARD_ENTRY, hookCopyPath, RECORDER_ENTRY } from './hook-copy.ts';
 
 const STATE_DIR_VARIABLE = 'CRAFT_DRIVER_STATE';
-const RECORDER_ENTRY = join(import.meta.dirname, '..', 'record-event.ts');
-const GUARD_ENTRY = join(import.meta.dirname, '..', 'guard-call.ts');
 const GUARDED_TOOLS = 'Bash|Write|Edit|NotebookEdit';
 const HOOK_TIMEOUT_SECONDS = 10;
 const RECORDED_EVENTS: readonly string[] = [
@@ -54,9 +53,9 @@ const hookOf = (entry: string, args: readonly string[]): CommandHook => ({
 });
 
 // Without `onFailure`, Claude Code lets the call go on when the guard crashes or times out.
-const guardGroup = (home: string, approvals: readonly string[]): HookGroup => ({
+const guardGroup = (entry: string, args: readonly string[]): HookGroup => ({
   matcher: GUARDED_TOOLS,
-  hooks: [{ ...hookOf(GUARD_ENTRY, [home, ...approvals]), onFailure: 'block' }],
+  hooks: [{ ...hookOf(entry, args), onFailure: 'block' }],
 });
 
 export const sessionSettings = (
@@ -64,7 +63,11 @@ export const sessionSettings = (
   stateDir: string,
   approvals: readonly string[],
 ): SessionSettings => {
-  const recorder: HookGroup = { hooks: [hookOf(RECORDER_ENTRY, [home])] };
+  const copy = hookCopyPath(home, stateDir);
+  const recorder: HookGroup = {
+    hooks: [hookOf(join(copy, RECORDER_ENTRY), [home])],
+  };
+  const guard = guardGroup(join(copy, GUARD_ENTRY), [home, ...approvals]);
   const recorded = Object.fromEntries(
     RECORDED_EVENTS.map((event) => [event, [recorder]]),
   );
@@ -72,6 +75,6 @@ export const sessionSettings = (
     env: { [STATE_DIR_VARIABLE]: stateDir },
     // A settings file of the owner or of the repository can turn every hook off: this ranks above it.
     disableAllHooks: false,
-    hooks: { ...recorded, PreToolUse: [recorder, guardGroup(home, approvals)] },
+    hooks: { ...recorded, PreToolUse: [recorder, guard] },
   };
 };

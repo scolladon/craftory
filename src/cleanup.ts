@@ -3,6 +3,7 @@ import { entriesOf } from './approvals.ts';
 import { findRunId } from './craft.ts';
 import { lastItemRun, lastRunOf, linesOf, type Run } from './hand-off.ts';
 import { journalPath } from './home.ts';
+import { copyHooks, hookHash } from './hook-copy.ts';
 import { appendEvent, type JournalEvent, type Transition } from './journal.ts';
 import { printable } from './printable.ts';
 import type { Project } from './registry.ts';
@@ -82,16 +83,22 @@ const cleanupStatus = (
   return end?.kind === 'status' ? end.status : undefined;
 };
 
-export const isCleaned = (home: string, run: Run): boolean =>
-  cleanupStatus(home, run)?.kind === 'cleaned';
-
 export const discardOf = (
   home: string,
   { path, stateDir }: Run,
 ): Discard | undefined =>
   linesOf(home, path)
     .filter((event) => event.kind === 'discard')
-    .find((event) => event.stateDir === stateDir);
+    .findLast((event) => event.stateDir === stateDir);
+
+// No session can be told what a run with no id left: its discard needs no cleanup.
+const needsNoCleanup = (home: string, run: Run): boolean => {
+  const discard = discardOf(home, run);
+  return discard !== undefined && discard.runId === undefined;
+};
+
+export const isCleaned = (home: string, run: Run): boolean =>
+  needsNoCleanup(home, run) || cleanupStatus(home, run)?.kind === 'cleaned';
 
 // A later launch or retry, or a later order on the item, ends the order.
 export const pendingDiscard = (
@@ -155,6 +162,15 @@ export const cleanupOutcome = (
 export const tellKept = ({ name }: Run): void =>
   console.log(`what ${name} left is not removed: no run id in its transcript`);
 
+export const tellKeptByDiscard = (
+  home: string,
+  path: string,
+  item: string,
+): void => {
+  const last = lastRunOf(home, path, item);
+  if (last !== undefined && needsNoCleanup(home, last)) tellKept(last);
+};
+
 export const tellCleanup = ({ name, stateDir }: Run): void => {
   const content = readStatus(stateDir);
   if (parseStatus(content).kind === 'cleaned') return;
@@ -178,6 +194,7 @@ export const launchCleanup = (
   const { path } = project;
   const prompt = promptFor(leftovers);
   const name = nextName(home, project, [PURPOSE, item].join(NAME_SEPARATOR));
+  copyHooks(home, stateDir);
   appendEvent(journalPath(home), {
     kind: 'cleanup',
     path,
@@ -186,6 +203,7 @@ export const launchCleanup = (
     prompt,
     stateDir,
     cleans,
+    hooks: hookHash(home, stateDir),
   });
   const approvals = approvalsFor(leftovers.cause, project);
   const settings = sessionSettings(home, stateDir, approvals);

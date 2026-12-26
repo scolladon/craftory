@@ -9,6 +9,7 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { copyHooks } from '../src/hook-copy.ts';
 import { readEvents } from '../src/recorder.ts';
 import {
   type SessionSettings,
@@ -31,11 +32,10 @@ const EVENTS: readonly string[] = [
   'SubagentStop',
   'SessionEnd',
 ];
-const GUARD_ENTRY = join(import.meta.dirname, '..', 'guard-call.ts');
 const APPROVALS = ['push=always', 'propose=never'];
 const PUSH_REFUSED = ['push=never'];
 const HOME = '/h';
-const STATE_DIR = '/h/run-a1';
+const STATE_DIR = '/h-runs/run-a1';
 const STATE_DIR_NAME = 'run-a1';
 const DECOY_DIR = 'my';
 const SESSION_START_LINE = 4;
@@ -79,6 +79,16 @@ const contestedPushes = (): readonly unknown[] =>
       ),
   );
 
+// The hooks run from the copy alone: a file that is not in it fails them.
+const copiedSettings = (
+  home: string,
+  stateDir: string,
+  approvals: readonly string[],
+): SessionSettings => {
+  copyHooks(home, stateDir);
+  return sessionSettings(home, stateDir, approvals);
+};
+
 const runCommand = (
   command: string,
   input: string,
@@ -105,7 +115,7 @@ describe('sessionSettings', () => {
       hooks: [
         {
           type: 'command',
-          command: `'${process.execPath}' '${ENTRY}' '/h'`,
+          command: `'${process.execPath}' '/h/hooks/run-a1/record-event.ts' '/h'`,
           timeout: 10,
         },
       ],
@@ -115,7 +125,7 @@ describe('sessionSettings', () => {
       hooks: [
         {
           type: 'command',
-          command: `'${process.execPath}' '${GUARD_ENTRY}' '/h' 'push=always' 'propose=never'`,
+          command: `'${process.execPath}' '/h/hooks/run-a1/guard-call.ts' '/h' 'push=always' 'propose=never'`,
           timeout: 10,
           onFailure: 'block',
         },
@@ -136,15 +146,17 @@ describe('sessionSettings', () => {
       name: 'a home with shell metacharacters',
       home: '/a;$b`c`',
       word: "'/a;$b`c`'",
+      copied: '/a;$b`c`/hooks/run-a1',
     },
     {
       name: 'a home with a single quote',
       home: "/it's h",
       word: "'/it'\\''s h'",
+      copied: "/it'\\''s h/hooks/run-a1",
     },
   ])(
     'Given $name, When the settings are built, Then both commands hold each word in single quotes',
-    ({ home, word }) => {
+    ({ home, word, copied }) => {
       // Arrange
       const sut = sessionSettings;
 
@@ -153,10 +165,10 @@ describe('sessionSettings', () => {
 
       // Assert
       expect(result.hooks.Stop?.[0]?.hooks[0]?.command).toBe(
-        `'${process.execPath}' '${ENTRY}' ${word}`,
+        `'${process.execPath}' '${copied}/record-event.ts' ${word}`,
       );
       expect(guardCommand(result)).toBe(
-        `'${process.execPath}' '${GUARD_ENTRY}' ${word} 'push=always' 'propose=never'`,
+        `'${process.execPath}' '${copied}/guard-call.ts' ${word} 'push=always' 'propose=never'`,
       );
     },
   );
@@ -214,7 +226,7 @@ describe('the recorder command', () => {
     'Given the $name payload on stdin, When the recorder command runs, Then it exits 0, prints nothing and the payload is recorded',
     ({ line }) => {
       // Arrange
-      const settings = sessionSettings(
+      const settings = copiedSettings(
         root,
         join(root, STATE_DIR_NAME),
         APPROVALS,
@@ -247,7 +259,7 @@ describe('the recorder command', () => {
       const decoy = join(root, DECOY_DIR);
       mkdirSync(home);
       mkdirSync(decoy);
-      const settings = sessionSettings(
+      const settings = copiedSettings(
         home,
         join(home, STATE_DIR_NAME),
         APPROVALS,
@@ -309,7 +321,7 @@ describe('the guard command', () => {
   });
 
   const settingsWith = (home: string, approvals: readonly string[]) =>
-    sessionSettings(home, join(root, STATE_DIR_NAME), approvals);
+    copiedSettings(home, join(root, STATE_DIR_NAME), approvals);
 
   it('Given each recorded push that a hook of the repository allowed, When the guard command runs without the approval, Then it answers the deny that won over that allow', () => {
     // Arrange

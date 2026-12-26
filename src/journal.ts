@@ -4,7 +4,8 @@ import type { Status } from './status.ts';
 
 export type Origin = 'cli';
 
-export type StopCause = 'status' | 'pause' | 'copy' | 'retry' | 'discard';
+export type StopCause =
+  'status' | 'pause' | 'copy' | 'retry' | 'discard' | 'halt';
 
 export type ResumeCause = 'crash' | 'retry';
 
@@ -18,6 +19,8 @@ export type Transition =
       readonly flags: readonly string[];
       readonly approvals: Readonly<Record<string, string>>;
       readonly stateDir: string;
+      // The hash of the hook copy of the session. The lines written before there was one have none.
+      readonly hooks?: string;
     }
   | {
       readonly kind: 'session';
@@ -63,7 +66,8 @@ export type Transition =
       readonly path: string;
       readonly item: string;
       readonly stateDir: string;
-      readonly runId: string;
+      // None when the session named no run: nothing can be told to remove what it left.
+      readonly runId?: string;
       readonly origin: Origin;
     }
   | {
@@ -75,6 +79,7 @@ export type Transition =
       readonly prompt: string;
       readonly stateDir: string;
       readonly cleans: string;
+      readonly hooks?: string;
     }
   | { readonly kind: 'run'; readonly runId: string }
   | {

@@ -37,6 +37,8 @@ const DECLARATION = [
   '  ref: BACKLOG.md',
   '---',
 ];
+const LIMIT =
+  'limit: a session runs as your user. It can change the hooks of craftory between two looks, or write in its home. Only a sandbox of the system prevents it.';
 const REQUIRED = ['--policy', 'push=always', '--policy', 'propose=always'];
 const INIT = ['init', ...REQUIRED];
 const CTRL_C = '\u0003';
@@ -131,7 +133,9 @@ describe('craftory', () => {
           policy: APPROVALS,
         },
       ]);
-      expect(print.mock.calls).toEqual(DECLARATION.map((line) => [line]));
+      expect(print.mock.calls).toEqual(
+        [LIMIT, ...DECLARATION].map((line) => [line]),
+      );
     });
 
     it('Given every flag, When a project is initialised, Then the record holds them and its path is absolute', async () => {
@@ -641,13 +645,22 @@ describe('craftory', () => {
     const names = () => launches().map(({ args }) => args[2]);
     const kindsOf = (kind: string) =>
       journal().filter((event) => event.kind === kind);
-    const closePullRequestOf = (item: string): void =>
+    // The run ends on a closed pull request, in place of a merged one.
+    const closePullRequestOf = (item: string): void => {
+      const lines = readFileSync(journalFile(), 'utf8').split('\n');
+      const isDone = (line: string): boolean =>
+        line.includes('"kind":"done"') && line.includes(`"item":"${item}"`);
+      writeFileSync(
+        journalFile(),
+        lines.filter((line) => !isDone(line)).join('\n'),
+      );
       appendEvent(journalFile(), {
         kind: 'blocked',
         path: checkout,
         item,
         reason: 'the pull request is closed',
       });
+    };
     const appendDiscard = (item: string, runId: string): void =>
       appendEvent(journalFile(), {
         kind: 'discard',
@@ -918,7 +931,68 @@ describe('craftory', () => {
         }),
       );
     };
-    const NO_RUN_ID = `no run id in the transcript of the session ${FIRST_ID}`;
+    const UNREADABLE = 'EISDIR: illegal operation on a directory, read';
+
+    it.each([
+      {
+        given: 'no run key',
+        setUp: () => {
+          const transcript = join(root, 'transcript');
+          writeFileSync(transcript, '');
+          return cutWithTranscript(transcript);
+        },
+      },
+      {
+        given: 'a transcript that is gone',
+        setUp: () => cutWithTranscript(join(root, 'gone')),
+      },
+    ])(
+      'Given a cut run with $given, When T-001 is retried afresh, Then what is left is told and the item is launched again with no cleanup',
+      async ({ setUp }) => {
+        // Arrange
+        const sut = retried;
+        await setUp();
+
+        // Act
+        await sut('retry', '--fresh', 'T-001');
+
+        // Assert
+        expect(kindsOf('discard')).toHaveLength(1);
+        expect(print).toHaveBeenCalledWith(
+          'what toy-T-001-1 left is not removed: no run id in its transcript',
+        );
+        expect(names()).toEqual(['toy-T-001-1', 'toy-T-001-2']);
+      },
+    );
+
+    it.each([
+      {
+        given: 'a transcript',
+        setUp: () => cutWithTranscript(root),
+      },
+      {
+        given: 'an events file',
+        setUp: async () => {
+          launchItem('T-001', 'working');
+          await retried('pause', '--now');
+          mkdirSync(join(home, 'events'));
+        },
+      },
+    ])(
+      'Given a cut run with $given that cannot be read, When T-001 is retried afresh, Then it throws and journals nothing',
+      async ({ setUp }) => {
+        // Arrange
+        const sut = retried;
+        await setUp();
+        const journaled = journal();
+
+        // Act / Assert
+        await expect(sut('retry', '--fresh', 'T-001')).rejects.toThrow(
+          UNREADABLE,
+        );
+        expect(journal()).toEqual(journaled);
+      },
+    );
 
     it.each([
       {
@@ -932,22 +1006,6 @@ describe('craftory', () => {
         setUp: blockFirstItem,
         words: ['go on'],
         message: 'a new run of T-001 takes no message',
-      },
-      {
-        refused: 'a run with no run key',
-        setUp: async () => {
-          const transcript = join(root, 'transcript');
-          writeFileSync(transcript, '');
-          await cutWithTranscript(transcript);
-        },
-        words: [],
-        message: NO_RUN_ID,
-      },
-      {
-        refused: 'a run whose transcript is gone',
-        setUp: () => cutWithTranscript(join(root, 'gone')),
-        words: [],
-        message: NO_RUN_ID,
       },
     ])(
       'Given $refused, When T-001 is retried afresh, Then it throws, journals nothing and calls no claude',
@@ -993,7 +1051,7 @@ describe('craftory', () => {
       await sut('policy');
 
       // Assert
-      expect(print.mock.calls).toEqual(SIX_LINES);
+      expect(print.mock.calls).toEqual([...SIX_LINES, [LIMIT]]);
       expect(readdirSync(home)).not.toContain('journal');
     });
 
@@ -1034,6 +1092,7 @@ describe('craftory', () => {
         ['teardown=always'],
         ['external-send=always'],
         ['backlog-write=always'],
+        [LIMIT],
         ['applies from the next craftory start'],
       ]);
     });
@@ -1151,7 +1210,7 @@ describe('craftory', () => {
     sut('start', 'T-001');
 
     // Assert
-    expect(printed).toBe(`${DECLARATION.join('\n')}\n`);
+    expect(printed).toBe(`${[LIMIT, ...DECLARATION].join('\n')}\n`);
     expect(readJournal(join(home, 'journal')).map(({ kind }) => kind)).toEqual([
       'start',
       'launch',

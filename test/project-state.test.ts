@@ -48,7 +48,7 @@ const skip = (item: string) =>
 const blocked = (item: string) =>
   at({ kind: 'blocked', path: TOY, item, reason: 'tests are red' });
 const halted = (item: string, path = TOY) =>
-  at({ kind: 'halted', path, item, reason: 'DONE' });
+  at({ kind: 'halted', path, item, reason: 'its cause' });
 const awaitingMerge = (item: string) =>
   at({ kind: 'awaiting-merge', path: TOY, item, url: URL });
 const pause = (path = TOY) => at({ kind: 'pause', path, origin: 'cli' });
@@ -57,7 +57,7 @@ const resume = (path = TOY) => at({ kind: 'start', path, origin: 'cli' });
 const ITEM_ORDER = 'craftory retry, accept, skip or park <item>';
 const HALTED: ProjectState = {
   state: 'halted',
-  reason: 'T-001 ended with an unknown status: DONE',
+  reason: 'T-001: its cause',
   endedBy: ITEM_ORDER,
 };
 const PAUSED: ProjectState = {
@@ -118,6 +118,11 @@ describe('heldState', () => {
 
   it.each([
     { given: 'a halted item', events: [halted('T-001')], expected: HALTED },
+    {
+      given: 'an item halted after it was done',
+      events: [done('T-001'), halted('T-001')],
+      expected: { ...HALTED, endedBy: 'craftory skip T-001' },
+    },
     {
       given: 'a halted item and an open pull request',
       events: [awaitingMerge('T-002'), halted('T-001')],
