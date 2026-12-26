@@ -330,6 +330,10 @@ describe('an item at its cap', () => {
       const launches = calls(scene.root).filter(
         ({ args }) => args[0] === '--bg',
       );
+      const causes = scene
+        .journal()
+        .flatMap((line) => (line.kind === 'stop' ? [line.cause] : []));
+      expect(new Set(causes)).toEqual(new Set(['cap']));
       expect(killed).toBe(`killed ${cut.when} ${cut.kind}`);
       expect(end).toBe('ended');
       expect(countOf('capped')).toBe(1);

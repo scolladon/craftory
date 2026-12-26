@@ -1634,7 +1634,7 @@ describe('craftory', () => {
       });
     });
 
-    it('Given an approval set by another order during the answer, When the owner says yes to a wider policy, Then one question was asked and both changes are kept', async () => {
+    it('Given an approval and a cap set by another order during the answer, When the owner says yes to a wider policy, Then one question was asked and all the changes are kept', async () => {
       // Arrange
       const sut = craftory;
       await invoke(...INIT);
@@ -1642,12 +1642,18 @@ describe('craftory', () => {
       const [record] = readProjects(home);
       if (record === undefined) throw new Error('no record');
       const policy = { ...APPROVALS, 'backlog-write': 'never' };
+      const caps = { ...CAPS, system: 500_000 };
       output.prependOnceListener('data', () =>
-        registerProject(home, { ...record, policy }),
+        registerProject(home, { ...record, policy, caps }),
       );
 
       // Act
-      await sut({ ...invocation('policy', 'integrate=always'), input, output });
+      const order = invocation(
+        'policy',
+        'integrate=always',
+        'item-cap=5000000',
+      );
+      await sut({ ...order, input, output });
 
       // Assert
       expect(questions).toEqual([
@@ -1658,6 +1664,7 @@ describe('craftory', () => {
         integrate: 'always',
         teardown: 'always',
       });
+      expect(recordOf('toy')?.caps).toEqual({ ...caps, item: 5_000_000 });
     });
 
     it.each(['push=ask', 'nope=always', 'teardown=always'])(

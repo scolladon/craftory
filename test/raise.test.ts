@@ -334,12 +334,13 @@ describe('the raise of a cap', () => {
     scene.answerAs('forgotten');
 
     // Act
-    const refused = sut({ cap: RAISED });
+    const refused = await toEnd(sut({ cap: RAISED }));
+    const asked = confirm.mock.calls.length;
+    await sut({ cap: RAISED, mode: 'fresh' });
 
     // Assert
-    await expect(refused).rejects.toThrow(new Error(LOST));
-    expect(confirm).not.toHaveBeenCalled();
-    await sut({ cap: RAISED, mode: 'fresh' });
+    expect(refused).toBe(LOST);
+    expect(asked).toBe(0);
     expect(scene.journal().at(-1)).toMatchObject({
       kind: 'discard',
       cap: RAISED,
@@ -355,14 +356,16 @@ describe('the raise of a cap', () => {
     const message = `a line of ${transcript} is not JSON`;
 
     // Act
-    const refused = sut();
-
-    // Assert
-    await expect(refused).rejects.toThrow(new Error(message));
-    expect(scene.journal()).toEqual(journaled);
-    expect(await startOn('T-001')).toBe(message);
+    const refused = await toEnd(sut());
+    const journaledSince = scene.journal();
+    const started = await startOn('T-001');
     writeFileSync(transcript, '');
     await sut();
+
+    // Assert
+    expect(refused).toBe(message);
+    expect(journaledSince).toEqual(journaled);
+    expect(started).toBe(message);
     expect(scene.kinds().at(-1)).toBe('retry');
   });
 });

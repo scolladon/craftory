@@ -2,10 +2,16 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { itemBudget, refuseNoRaise, refuseSpent } from '../src/budget.ts';
+import {
+  excessOf,
+  itemBudget,
+  refuseNoRaise,
+  refuseSpent,
+} from '../src/budget.ts';
+import { lastHandOff, type Run } from '../src/hand-off.ts';
 import { appendEvent, type Transition } from '../src/journal.ts';
 import type { Project } from '../src/registry.ts';
-import { recordSpend } from './spend.ts';
+import { recordSpend, recordTranscript } from './spend.ts';
 
 const TOY = '/work/toy';
 const PROJECT: Project = {
@@ -169,6 +175,46 @@ describe('the budget of an item', () => {
       expect(result).toEqual({ spent, cap: 100 });
     },
   );
+
+  const lastRun = (): Run => {
+    const last = lastHandOff(home, TOY);
+    if (last?.session === undefined) throw new Error('no session');
+    const { shortId, fullId } = last.session;
+    return { ...last, shortId, fullId };
+  };
+
+  it('Given two cleanups under the cap of a system session, over it together, When the excess of the second one is read, Then there is none', () => {
+    // Arrange
+    const sut = excessOf;
+    openJournal([
+      ...launch('T-001', 'first'),
+      ...cleanup('T-001', 'cleaner'),
+      ...cleanup('T-001', 'second-cleaner'),
+    ]);
+    recordSpend(home, 'cleaner', 4);
+    recordSpend(home, 'second-cleaner', 4);
+
+    // Act
+    const result = sut(home, PROJECT, lastRun());
+
+    // Assert
+    expect(result).toBeUndefined();
+  });
+
+  it('Given a broken transcript whose path holds an escape character, When the excess is read, Then the reason holds none', () => {
+    // Arrange
+    const sut = excessOf;
+    const name = 'first\u001b[2J';
+    openJournal(launch('T-001', name));
+    recordTranscript(home, name, 'broken\n');
+
+    // Act
+    const result = sut(home, PROJECT, lastRun());
+
+    // Assert
+    expect(result?.reason).toContain('is not JSON');
+    expect(result?.reason).not.toContain('\u001b');
+  });
 });
 
 describe('refuseSpent', () => {
