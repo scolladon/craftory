@@ -17,18 +17,26 @@ const blockedByCut = ({ path, item, cleans }: Run): Transition | undefined =>
 
 type Host = { readonly claude: string; readonly home: string };
 
+type Cut = {
+  readonly cause: 'pause' | 'cap';
+  // Throws when another process took over: asked again after each answer of `claude`.
+  readonly refuse?: () => void;
+  readonly outcomeOf: (run: Run) => Transition | undefined;
+};
+
 // `claude` takes time: another start may have ended the run, and a status that came wins.
 export const cutOpenRun = async (
   { claude, home }: Host,
   run: Run,
-  cause: 'pause' | 'cap',
-  outcomeOf: (run: Run) => Transition | undefined,
+  { cause, refuse, outcomeOf }: Cut,
 ): Promise<void> => {
   const pid = pidOf(claude, run.fullId);
   if (stillUnsettled(home, run) === undefined) return;
+  refuse?.();
   stopSession(claude, home, run, cause);
   if (holdsStatus(run.stateDir) || stillUnsettled(home, run) === undefined)
     return;
+  refuse?.();
   const outcome = changedCopyHalt(home, run) ?? outcomeOf(run);
   if (outcome !== undefined) appendEvent(journalPath(home), outcome);
   await settleAfterExit(home, run, pid);
@@ -41,5 +49,8 @@ export const cutRun = async (
 ): Promise<void> => {
   const run = openRun(home, path);
   if (run === undefined || holdsStatus(run.stateDir)) return;
-  await cutOpenRun({ claude, home }, run, 'pause', blockedByCut);
+  await cutOpenRun({ claude, home }, run, {
+    cause: 'pause',
+    outcomeOf: blockedByCut,
+  });
 };

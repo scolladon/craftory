@@ -124,7 +124,11 @@ const stopAtCap = async (run: Ordered, open: Run | undefined): Promise<void> => 
   const excess = open && excessOf(run.home, run.project, open);
   if (open === undefined || excess === undefined) return;
   console.log(`${open.name} stops: ${excess.reason}`);
-  await cutOpenRun(run, open, 'cap', cappedOutcome(run.home, open, excess));
+  await cutOpenRun(run, open, {
+    cause: 'cap',
+    refuse: () => refuseReplaced(run),
+    outcomeOf: (ended) => cappedOutcome(run.home, ended, excess),
+  });
 };
 ```
 
@@ -154,15 +158,18 @@ The cost grows with the events file: about 2.6 ms per MB, once per session of th
 
 ```ts
 // src/pause.ts
-cutOpenRun({ claude, home }, run: Run, cause: 'pause' | 'cap', outcome: Transition | undefined): Promise<void>
+type Cut = { cause: 'pause' | 'cap'; refuse?: () => void; outcomeOf: (run: Run) => Transition | undefined }
+cutOpenRun({ claude, home }, run: Run, cut: Cut): Promise<void>
 ```
 
 | Step | Why |
 |---|---|
 | `pidOf` | The pid is listed only before the stop (R-134) |
 | `stillUnsettled`, else return | `claude` took time: another start may have ended the run (lesson 001). `cutRun` did not do it |
+| `refuse`, given by the cap only | A start that a newer one replaced throws here, and stops nothing |
 | `stopSession` with the cause | |
 | `stillUnsettled` and no status, else return | A status that came during the stop wins. The run stays open, and the end of today does the rest |
+| `refuse` again | A newer start may have come during the stop: no `capped` line then |
 | `changedCopyHalt(home, run) ?? outcome`, written when there is one | A changed copy still halts (R-217) |
 | `settleAfterExit` | As today. It looks at the run again after the exit |
 
@@ -201,7 +208,7 @@ without it, a plain `retry` a month later would find no spend and pass.
 | `OUTCOMES`, so `hasOutcome` | Has it. Killed before `settled`, the next start only settles |
 | `stopCauseOf` | `capped` gives `cap` |
 | `STANDINGS` | `capped`. `accept`, `discard`, `park` and `skip` after it change the standing, not the spend |
-| `restingState` | `blockedReasons` takes `capped` too: `toy is waiting: T-001 is capped: 20400000 of …`. A dependent stalls, as behind a blocked item |
+| `restingState` | `stopsOf` takes `capped` too: `toy is waiting: T-001 is capped: 20400000 of …`. A dependent stalls, as behind a blocked item. The hint for a capped item is `craftory retry --cap <tokens>, skip or park <item>`: a plain `retry` and an `accept` do not free it |
 | `refuseStopped` | Throws `T-001 is capped: …` when the start built it. An adopted run is told, exit 0 (R-155) |
 | `resumeCrashed` | Never on a capped run: it is closed, and the cap is looked at in the same poll, before the 90 s of a crash end |
 | `carryOutRetry`, `isRetryPending` | No change. The raise is on the retry line, so a kill after it loses nothing |
@@ -213,11 +220,11 @@ without it, a plain `retry` a month later would find no spend and pass.
 
 ```
 capsOf ─► refuseBusy ─► runToRetry ─► refuseSpent, or refuseNoRaise when --cap is given ─► continued or fresh, as today
-   continued: refuseLost ─► refuseBusy ─► the question, only with --cap ─► retry line
-   fresh:     refuseSecondDiscard ─► run id ─► the question, always        ─► discard line
+   continued: refuseLost ─► refuseBusy ─► the question, only with --cap ─► the cap and refuseLost again ─► retry line
+   fresh:     refuseSecondDiscard ─► run id ─► the question, always        ─► the cap again ─► discard line
 ```
 
-`confirmDiscard` becomes `confirmOrder(host, run, changes: readonly string[])`: no change, no question. After the yes it counts the lines of the project again, as today.
+`confirmDiscard` becomes `confirmOrder(host, run, changes: readonly string[], refuse: () => void)`. After the yes it counts the lines of the project again, as today, calls `refuse` for the checks above, then counts once more: `claude` takes time.
 `orderContinued` becomes async. The session gets the text of today (`RETRY_MESSAGE`), then the words of the owner.
 
 | Given | Result |
@@ -251,7 +258,7 @@ capsOf ─► refuseBusy ─► runToRetry ─► refuseSpent, or refuseNoRaise 
 | A status arrives during `claude stop` | The status wins. One `stop` line of cause `cap` stays as a record |
 | `pause --now` | Both stop the session, both lines can be written. When `blocked` comes last, `retry` still refuses: it compares tokens, not the standing |
 | A retry | Refused while the run is not settled. After a settle, `stillUnsettled` sees the other attempt |
-| A newer start | The older one ends at its next poll. During the stop, both can write `capped`: the second line changes nothing |
+| A newer start | The older one ends at its next poll. When it is about to stop a session at its cap, it looks again after `claude agents` and after `claude stop`: it writes no `capped` line. A `claude stop` it had already given leaves its `stop` line |
 
 ### A kill at each step
 
@@ -311,7 +318,7 @@ limit: a cap is compared with what the transcripts hold: 1.8 % under the bill on
 | `src/start.ts` | `capsOf` first; `stopAtCap`; `OUTCOMES`, `stopCauseOf`, `refuseStopped`; `refuseSpent` in `buildFrom` |
 | `src/hand-off.ts` | `openRun`, `isCutCleanup` |
 | `src/cleanup.ts` | `leftoversOf` sees a capped cleanup as ended |
-| `src/scope.ts`, `src/project-state.ts` | `STANDINGS`; `blockedReasons` |
+| `src/scope.ts`, `src/project-state.ts` | `STANDINGS`; `stopsOf`, and the hint of a capped item |
 | `src/retry.ts` | `RetryOrder` gets `cap: number \| undefined`; `confirmOrder`; the refusals |
 
 `craft.ts`, `session-host.ts`, `guard.ts` and `crash.ts` do not change. The guard denies `craftory retry` and `craftory policy` in a session today.

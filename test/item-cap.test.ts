@@ -266,6 +266,31 @@ describe('an item at its cap', () => {
     },
   );
 
+  it.each([
+    { command: 'agents', causes: [] },
+    { command: 'stop', causes: ['cap'] },
+  ])(
+    'Given a newer start that comes while `claude $command` answers, When a session is over its cap, Then the older start gives way and caps nothing',
+    async ({ command, causes }) => {
+      // Arrange
+      const { end } = await openBuilding();
+      recordSpend(scene.home, FIRST_ID, 20);
+      const { path } = scene;
+      scene.meanwhile(command, { kind: 'start', path, origin: 'cli' });
+
+      // Act
+      const ended = await end;
+
+      // Assert
+      const stopLines = scene.journal().filter((line) => line.kind === 'stop');
+      expect(ended).toBe('a newer craftory start took over toy');
+      expect(stops()).toHaveLength(causes.length);
+      expect(stopLines.map(({ cause }) => cause)).toEqual(causes);
+      expect(countOf('capped')).toBe(0);
+      expect(countOf('settled')).toBe(0);
+    },
+  );
+
   it('Given a session over its cap, When the project is paused now, Then the run is settled once and the item is not capped', async () => {
     // Arrange
     const sut = cutRun;

@@ -252,15 +252,18 @@ const silentRun = (run: Ordered, stateDir: string): Run | undefined => {
 };
 
 const stopAtCap = async (
-  { claude, home, project }: Ordered,
+  run: Ordered,
   open: Run | undefined,
 ): Promise<void> => {
+  const { claude, home, project } = run;
   const excess = open && excessOf(home, project, open);
   if (open === undefined || excess === undefined) return;
   console.log(`${open.name} stops: ${excess.reason}`);
-  await cutOpenRun({ claude, home }, open, 'cap', (run) =>
-    cappedOutcome(home, run, excess),
-  );
+  await cutOpenRun({ claude, home }, open, {
+    cause: 'cap',
+    refuse: () => refuseReplaced(run),
+    outcomeOf: (ended) => cappedOutcome(home, ended, excess),
+  });
 };
 
 const silentRunAtNextLook = async (

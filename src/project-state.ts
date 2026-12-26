@@ -22,6 +22,8 @@ export type ProjectState = {
 const REASON_SEPARATOR = '; ';
 const ID_SEPARATOR = ', ';
 const ITEM_ORDER = 'craftory retry, accept, skip or park <item>';
+const CAPPED_ORDER = 'craftory retry --cap <tokens>, skip or park <item>';
+const MIXED_ORDER = `${ITEM_ORDER}; for a capped item, ${CAPPED_ORDER}`;
 const DONE: ProjectState = {
   state: 'done',
   reason: 'every accepted item is done or skipped',
@@ -82,13 +84,20 @@ export const heldState = (
   pausedState(events, path) ??
   mergeState(events, path);
 
-const blockedReasons = ({ events, path, items }: Scope): readonly string[] =>
+type Stop = Extract<JournalEvent, { readonly kind: 'blocked' | 'capped' }>;
+
+const stopsOf = ({ events, path, items }: Scope): readonly Stop[] =>
   items.flatMap(({ done, id }) => {
     const last = standingEvent(events, path, id);
     if (done || (last?.kind !== 'blocked' && last?.kind !== 'capped'))
       return [];
-    return [`${id} is ${last.kind}: ${last.reason}`];
+    return [last];
   });
+
+const reasonOf = ({ item, kind, reason }: Stop): string =>
+  `${item} is ${kind}: ${reason}`;
+
+const isCapped = ({ kind }: Stop): boolean => kind === 'capped';
 
 const unmetReason = ({ events, path, items }: Scope, item: Item): string => {
   const unmet = unmetDependencies(item, items).map(
@@ -100,21 +109,24 @@ const unmetReason = ({ events, path, items }: Scope, item: Item): string => {
 const stalledState = (scope: Scope): ProjectState | undefined => {
   const open = openItems(scope.events, scope.path, scope.items);
   if (open.length === 0 || nextItem(scope) !== undefined) return undefined;
+  const stops = stopsOf(scope);
   const unmet = open.map((item) => unmetReason(scope, item));
+  const order = stops.some(isCapped) ? MIXED_ORDER : ITEM_ORDER;
   return {
     state: 'stalled',
-    reason: [...blockedReasons(scope), ...unmet].join(REASON_SEPARATOR),
-    endedBy: `the dependency ticked, or ${ITEM_ORDER}`,
+    reason: [...stops.map(reasonOf), ...unmet].join(REASON_SEPARATOR),
+    endedBy: `the dependency ticked, or ${order}`,
   };
 };
 
 const blockedState = (scope: Scope): ProjectState | undefined => {
-  const blocked = blockedReasons(scope);
-  if (blocked.length === 0) return undefined;
+  const stops = stopsOf(scope);
+  if (stops.length === 0) return undefined;
+  const mixed = stops.some(isCapped) ? MIXED_ORDER : ITEM_ORDER;
   return {
     state: 'waiting',
-    reason: blocked.join(REASON_SEPARATOR),
-    endedBy: ITEM_ORDER,
+    reason: stops.map(reasonOf).join(REASON_SEPARATOR),
+    endedBy: stops.every(isCapped) ? CAPPED_ORDER : mixed,
   };
 };
 

@@ -1,10 +1,5 @@
 import { LIST_SEPARATOR } from './approvals.ts';
-import {
-  type Budget,
-  itemBudget,
-  refuseNoRaise,
-  refuseSpent,
-} from './budget.ts';
+import { itemBudget, refuseNoRaise, refuseSpent } from './budget.ts';
 import { capsOf } from './caps.ts';
 import { discardOf, pendingDiscard } from './cleanup.ts';
 import { runIdIfAny } from './craft.ts';
@@ -72,32 +67,46 @@ const refuseSecondDiscard = (home: string, { path, item }: Run): void => {
     );
 };
 
-const refuseOverCap = (budget: Budget, { item, cap }: RetryOrder): void =>
-  cap === undefined
-    ? refuseSpent(budget, item)
-    : refuseNoRaise(budget, item, cap);
+const refuseOverCap = (
+  home: string,
+  project: Project,
+  { item, cap }: RetryOrder,
+): void => {
+  const budget = itemBudget(home, project, item);
+  if (cap === undefined) refuseSpent(budget, item);
+  else refuseNoRaise(budget, item, cap);
+};
 
 const raiseOf = (
-  { cap: held }: Budget,
+  home: string,
+  project: Project,
   { item, cap }: RetryOrder,
-): readonly string[] =>
-  cap === undefined
-    ? []
-    : [`raise the cap of ${item} from ${held} to ${cap} tokens`];
+): readonly string[] => {
+  if (cap === undefined) return [];
+  const { cap: held } = itemBudget(home, project, item);
+  return [`raise the cap of ${item} from ${held} to ${cap} tokens`];
+};
 
-const confirmOrder = async (
-  { home, confirm }: Host,
-  { path }: Run,
-  changes: readonly string[],
-): Promise<void> => {
-  if (changes.length === 0) return;
-  const seen = linesOf(home, path).length;
-  await confirm(changes.join(LIST_SEPARATOR));
-  // An answer can take hours: a start may have gone on, or ended this run.
+const refuseMoved = (home: string, path: string, seen: number): void => {
   if (linesOf(home, path).length > seen)
     throw new Error(
       'nothing changed: the project went on before your yes, give the order again',
     );
+};
+
+// An answer can take hours: a start may have gone on, or ended this run.
+const confirmOrder = async (
+  { home, confirm }: Host,
+  { path }: Run,
+  changes: readonly string[],
+  refuse: () => void,
+): Promise<void> => {
+  const seen = linesOf(home, path).length;
+  await confirm(changes.join(LIST_SEPARATOR));
+  refuseMoved(home, path, seen);
+  refuse();
+  // `claude` may have been asked, and that takes time too.
+  refuseMoved(home, path, seen);
 };
 
 const appendDiscard = (
@@ -118,18 +127,22 @@ const appendDiscard = (
 
 const orderFresh = async (
   host: Host,
+  project: Project,
   run: Run,
-  { message, cap }: RetryOrder,
-  raise: readonly string[],
+  order: RetryOrder,
 ): Promise<void> => {
   const { home } = host;
+  const { message, cap } = order;
   if (message !== undefined)
     throw new Error(`a new run of ${run.item} takes no message`);
   refuseSecondDiscard(home, run);
   // The transcript may be gone since the first discard.
   const runId = discardOf(home, run)?.runId ?? runIdIfAny(home, run);
   const discard = `discard ${run.name} and build ${run.item} again`;
-  await confirmOrder(host, run, [discard, ...raise]);
+  const changes = [discard, ...raiseOf(home, project, order)];
+  await confirmOrder(host, run, changes, () =>
+    refuseOverCap(home, project, order),
+  );
   appendDiscard(home, run, runId, cap);
 };
 
@@ -163,15 +176,21 @@ const appendRetry = (
 
 const orderContinued = async (
   host: Host,
+  project: Project,
   run: Run,
   order: RetryOrder,
-  raise: readonly string[],
 ): Promise<void> => {
+  const { home } = host;
   refuseLost(host, run, order);
   // Another start may have gone on while `claude` answered.
-  refuseBusy(host.home, run.path);
-  await confirmOrder(host, run, raise);
-  appendRetry(host.home, run, order);
+  refuseBusy(home, run.path);
+  const raise = raiseOf(home, project, order);
+  if (raise.length > 0)
+    await confirmOrder(host, run, raise, () => {
+      refuseOverCap(home, project, order);
+      refuseLost(host, run, order);
+    });
+  appendRetry(home, run, order);
 };
 
 export const orderRetry = async (
@@ -184,14 +203,13 @@ export const orderRetry = async (
   capsOf(project);
   refuseBusy(home, project.path);
   const run = runToRetry(home, project.path, item);
-  const budget = itemBudget(home, project, item);
-  refuseOverCap(budget, order);
+  refuseOverCap(home, project, order);
   const isFresh =
     mode === 'fresh' ||
     isOver(run.stateDir) ||
     discardOf(home, run) !== undefined;
   const give = isFresh ? orderFresh : orderContinued;
-  await give(host, run, order, raiseOf(budget, order));
+  await give(host, project, run, order);
 };
 
 export const isRetryPending = ({ retry, since }: Run): boolean =>

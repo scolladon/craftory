@@ -20,6 +20,8 @@ const RAISED = 1_000_000;
 const SPENT =
   'T-001 spent 20 of 10 tokens: craftory retry --cap <tokens> T-001 raises its cap';
 const RAISE = 'raise the cap of T-001 from 10 to 1000000 tokens';
+const LOST =
+  'the session of T-001 is no longer listed: craftory retry --fresh --cap 1000000 T-001 discards its run';
 const DISCARD = `discard ${NAME} and build T-001 again`;
 
 describe('the raise of a cap', () => {
@@ -130,6 +132,61 @@ describe('the raise of a cap', () => {
     const sut = retry;
     await capItem();
     confirm.mockImplementationOnce(async () => order('park'));
+
+    // Act / Assert
+    await expect(sut({ cap: RAISED })).rejects.toThrow(
+      'nothing changed: the project went on before your yes, give the order again',
+    );
+    expect(scene.kinds()).not.toContain('retry');
+  });
+
+  it('Given a session that claude forgets during the answer, When the owner says yes to a raise, Then it is refused, and the fresh retry it names is accepted', async () => {
+    // Arrange
+    const sut = retry;
+    await capItem();
+    const journaled = scene.journal();
+    confirm.mockImplementationOnce(async () => {
+      scene.answerAs('forgotten');
+    });
+
+    // Act
+    const refused = await toEnd(sut({ cap: RAISED }));
+    const journaledSince = scene.journal();
+    await sut({ cap: RAISED, mode: 'fresh' });
+
+    // Assert
+    expect(refused).toBe(LOST);
+    expect(journaledSince).toEqual(journaled);
+    expect(scene.kinds().at(-1)).toBe('discard');
+  });
+
+  it.each(['continue', 'fresh'] as const)(
+    'Given a session that spends the new cap during the answer, When the owner says yes to a raise of mode %s, Then it is refused and nothing is journaled',
+    async (mode) => {
+      // Arrange
+      const sut = retry;
+      await capItem();
+      const journaled = scene.journal();
+      confirm.mockImplementationOnce(async () => {
+        recordSpend(scene.home, FIRST_ID, RAISED);
+      });
+
+      // Act / Assert
+      await expect(sut({ cap: RAISED, mode })).rejects.toThrow(
+        new Error('1000000 is not a raise: T-001 spent 1000000 of 10 tokens'),
+      );
+      expect(scene.journal()).toEqual(journaled);
+    },
+  );
+
+  it('Given a line of the project journaled while claude answers after the yes, When a raise is ordered, Then it is refused', async () => {
+    // Arrange
+    const sut = retry;
+    await capItem();
+    const { path } = scene;
+    confirm.mockImplementationOnce(async () =>
+      scene.meanwhile('agents', { kind: 'start', path, origin: 'cli' }),
+    );
 
     // Act / Assert
     await expect(sut({ cap: RAISED })).rejects.toThrow(
@@ -280,11 +337,7 @@ describe('the raise of a cap', () => {
     const refused = sut({ cap: RAISED });
 
     // Assert
-    await expect(refused).rejects.toThrow(
-      new Error(
-        'the session of T-001 is no longer listed: craftory retry --fresh --cap 1000000 T-001 discards its run',
-      ),
-    );
+    await expect(refused).rejects.toThrow(new Error(LOST));
     expect(confirm).not.toHaveBeenCalled();
     await sut({ cap: RAISED, mode: 'fresh' });
     expect(scene.journal().at(-1)).toMatchObject({
