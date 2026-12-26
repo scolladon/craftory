@@ -25,7 +25,7 @@ export type Run = HandOff & {
   readonly fullId: string;
 };
 
-const isOpening = (event: JournalEvent): event is Opening =>
+export const isOpening = (event: JournalEvent): event is Opening =>
   event.kind === 'launch' || event.kind === 'cleanup';
 
 const LOOKS = 10;
