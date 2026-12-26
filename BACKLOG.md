@@ -14,7 +14,7 @@
 | M1 | Walking skeleton, on a toy repository | ✅ done |
 | M2 | The loop, on a toy repository | ✅ done |
 | M3 | Safety and budget, on a toy repository | ⏭️ next |
-| M4 | Asks and messages over Remote Control | ⬜ planned |
+| M4 | Asks over Remote Control, and the status view | ⬜ planned |
 | Gate | I1 to I8 shown on the toy repository; the first real project starts here: craftory itself (D6) | ⬜ planned |
 | M5 to M12 | Cuts, resilience, orders, Slack, plain engine, lifecycle, measured cuts, acceptance | ⬜ parked, one line each |
 
@@ -180,7 +180,7 @@
   - engine: craft
   - Delivers: on `BLOCKED integrate: not merged <pr>`, when `<pr>` is a PR of the project on the VCS host, craftory stops the session, marks the item `awaiting-merge` and watches the PR: merged makes the item done, closed makes it blocked.
   - Evidence: tests with a stub `gh`: the two outcomes; a `<pr>` that is not a PR of the project takes the blocked path of F-014.
-  - Not here: the message to the owner (F-038); the cleanup once the PR is merged (F-020).
+  - Not here: the status view (F-040); the cleanup once the PR is merged (F-020).
 - [x] **F-043** Several projects build in parallel, one item at a time each — [design](docs/design/several-projects-in-parallel.md)
   - covers: PRJ-3
   - size: M
@@ -195,7 +195,7 @@
   - engine: craft
   - Delivers: any other `BLOCKED <phase>: <reason>` stops the session and marks the item blocked. An unknown verb stops the item and halts the project. A project that is not building is `done`, `stalled`, `waiting`, `paused` or `halted`; each change is told once, with its reason and what would end it. `pause` takes effect after the current session's hand-off, or at once with `--now`. `skip` skips an item. Every order is journaled with its origin.
   - Evidence: tests: each cause of the SCH-4 table gives its state; a change of state is told once; `pause` waits for the hand-off and `pause --now` does not; an unknown verb leaves the project `halted`.
-  - Not here: `on-blocked` and the message to the owner (F-038). Until then a change of state is journaled and printed on the CLI.
+  - Not here: `on-blocked` (F-038) and the status view (F-040). Until then a change of state is journaled and printed on the CLI.
 - [x] **F-015** Liveness and the silent rows: a sub-agent at work, a stop of craftory's own, a listing gap — [design](docs/design/liveness-silent-rows.md)
   - covers: SES-3, SES-4, H9, H12, H13
   - size: M
@@ -298,7 +298,7 @@
   - engine: craft
   - Delivers: an order that widens what is approved or built takes effect only once the owner confirms it at a terminal: `accept`, `policy`, `retry --fresh`. This item settles how the owner's confirmation is told from a session's, which the PRD leaves to design.
   - Evidence: tests: each of those orders, given with no confirmation, changes nothing and says why; given by a session, it changes nothing.
-  - Not here: a raised cap (F-028); `done` (M10); the confirmation by an answer to craftory's own question (F-038).
+  - Not here: a raised cap (F-028); `done` (M10).
 - [ ] **F-027** Meter: spend from the transcripts, sub-agents included
   - covers: BUD-2
   - size: M
@@ -313,7 +313,6 @@
   - engine: craft
   - Delivers: every item has a cap and every system session has a cap. Spend is checked on every poll; at a cap craftory stops the session at once and marks the item `capped`. A raised cap, once confirmed, continues the same run. craftory starts no session its caps do not see. A system session has nothing outward approved but what BUD-5 lists.
   - Evidence: tests against the stub: spend that passes the cap stops the session within one poll; a raised cap resumes the same session; a launch with no cap is refused.
-  - Not here: the question to the owner, raise, skip or pause (F-038).
 - [ ] **F-029** Estimates: recorded before an item starts
   - covers: BUD-4
   - size: S
@@ -321,7 +320,6 @@
   - engine: craft
   - Delivers: before an item starts craftory records an estimate and a cap. The estimate is the median spend of the project's finished items of the same size; with none, a default per size from the settings. It is shown with the past error of estimates. A policy says when the owner must approve it first: always, above a threshold, never.
   - Evidence: tests: with three finished items of a size the estimate is their median; with none it is the default; the past error is shown; under `always` no item starts before the approval.
-  - Not here: the approval asked by message (F-038).
 - [ ] **F-030** `preflight`: each failure names its fix; an untrusted directory is refused
   - covers: PRJ-4, PRJ-5
   - size: M
@@ -348,19 +346,20 @@
 
 **Surface gate:** an unapproved push is denied live; a cap stops a session; a session cannot accept an item.
 
-### M4 — Asks and messages over Remote Control
+### M4 — Asks over Remote Control, and the status view
 
-- [ ] **PB1** Probe: `--bg` with Remote Control on the current CLI
-  - covers: ASK-3, ASK-5
+- [x] **PB1** Probe: `--bg` with Remote Control on the current CLI
+  - covers: ASK-3
   - size: S
   - deps: PB2
   - engine: plain
-  - Delivers: a record of what Remote Control carries for a `--bg` session on the installed CLI.
-  - Evidence: a question, a permission prompt and a sandbox request each reach the phone or are shown to be missing; the answer returns and is in a recorded event. The record lands by PR.
+  - Delivers: a record of what Remote Control carries for a `--bg` session.
+  - Evidence: a question reaches the phone and the answer returns.
+  - Record: `../craft-autonomy-ask-relay-spike/spike/autonomy/evidence/Q1.5-remote-control.md`, on CLI 2.1.337: pass, run before this backlog (PRD E10). Not tried there: a permission prompt; F-041 shows it.
 - [ ] **PB9** Probe: a long wait on a question under Remote Control
   - covers: ASK-3
   - size: S
-  - deps: PB1
+  - deps: none
   - engine: plain
   - Delivers: a record of a question left unanswered for 20 h under Remote Control. It takes 20 h of wall clock: start it first.
   - Evidence: an answer after 20 h resumes the run. The record lands by PR.
@@ -371,78 +370,42 @@
   - engine: plain
   - Delivers: a record of the login a `--bg` session uses when an API key is exported.
   - Evidence: which login the session uses, and how to keep it on the subscription. The record lands by PR.
-- [ ] **PB13** Probe: a system session started with the owner's settings only
-  - covers: ASK-6, ORD-5
-  - size: S
-  - deps: PB1
-  - engine: plain
-  - Delivers: a record of a session started with the owner's settings only (D9), in a repository whose settings hold a planted hook.
-  - Evidence: its question reaches the phone and the answer is in a recorded event; the planted hook does not run in it. The record lands by PR.
 - [ ] **F-033** Asks: five kinds, detected in time
   - covers: ASK-1, ASK-2, ASK-9, H7, H10
   - size: M
-  - deps: PB1, F-015
+  - deps: F-015
   - engine: craft
-  - Delivers: an ask is a question, a permission prompt, a sandbox request, an open dialog or a question in prose. The first four are detected within 10 s. A turn that ended with nothing running and no boundary pending is raised as an ask once that state has held for the prose delay (60 s by default). Each ask is journaled with its kind. craftory never answers one.
-  - Evidence: tests replay the events PB1 and PB2 recorded: each kind is detected and journaled; a prose state shorter than the delay raises nothing; an ask stays pending until an event records the owner's answer.
+  - Delivers: an ask is a question, a permission prompt, a sandbox request, an open dialog or a question in prose. The first four are detected within 10 s. A turn that ended with nothing running and no boundary pending is raised as an ask once that state has held for the prose delay (60 s by default). Each ask is journaled with its kind and printed by `start`. The session carries it to the owner; craftory routes nothing and never answers one.
+  - Evidence: tests replay the events PB2 recorded: each kind is detected and journaled; a prose state shorter than the delay raises nothing; an ask stays pending until an event records the owner's answer.
   - Not here: the reminder a plain session gets first (M9).
 - [ ] **F-034** Channel `remote-control`: on at launch, refused on an API key
   - covers: ASK-3, PRJ-4, SES-7
   - size: S
-  - deps: PB1, PB11, F-030, F-031
+  - deps: PB11, F-030, F-031
   - engine: craft
   - Delivers: sessions start with Remote Control on. Preflight checks the Remote Control flag, and the channel as the settings a session will load set it up. It refuses this channel when a session would run on an API key. A channel with no route is a failure; its fix is the file and the lines to change.
   - Evidence: tests against the stub: a launch carries the Remote Control flag; a fixture with an exported API key fails preflight with the fix PB11 recorded.
-- [ ] **F-035** craftory's own messages: a system session that asks
-  - covers: ASK-6
-  - size: M
-  - deps: PB13, F-020, F-028, F-034
-  - engine: craft
-  - Delivers: a message of craftory is a system session that asks through the project's channel and loads the owner's settings only (D3, D9). A message that needs a decision offers at most four options. craftory reads the owner's choice from the recorded event of the question, never from what a session reports. It stores no Slack token and no push credential.
-  - Evidence: tests against the stub: a message with five options is refused; the choice is read from the recorded event, and a different claim in the session's text is ignored; the message session loads no setting of the repository.
-- [ ] **F-036** Routes, and the ask that has none
-  - covers: ASK-5, ASK-10, H7
-  - size: M
-  - deps: F-033, F-035
-  - engine: craft
-  - Delivers: the route of each kind of ask on the `remote-control` channel, from the ASK-5 table. An ask is unrouted when its kind goes to the desk, when the channel is down, or when the settings the session loaded do not set the channel up. craftory then tells the owner: the item, the session, the kind of ask and its text, why no route carried it, the command that answers it at the desk, and the file and the lines that would route it or avoid it next time. It makes no such change itself. When its own messages do not pass, it tells by a notification on the machine (D10).
-  - Evidence: tests: one case per cause of the ASK-10 table, each message holding the change to make; with the channel down the notification fires; the ask stays pending.
-  - Not here: the `slack` column (M8); the status view half of the last resort (F-040).
-- [ ] **F-037** Waits: the work timer, the owner's wait, the reminders
-  - covers: ASK-7, ASK-8, H7
+- [ ] **F-038** `on-blocked`: wait for an order, or go on with the next item
+  - covers: SCH-5
   - size: S
-  - deps: PB9, F-033, F-035
+  - deps: F-014
   - engine: craft
-  - Delivers: while an ask is pending the work timer is paused, and the owner's wait is recorded on its own. An ask unanswered after a delay is told again, once per window. The delay and the window are settings.
-  - Evidence: tests with a fake clock: work time leaves the wait out; one reminder per window and none after the answer; a 20 h wait is handled as PB9 recorded it.
-- [ ] **F-038** The owner's decisions by message: blocked, capped, estimate, widening orders
-  - covers: SCH-5, SCH-4, BUD-3, BUD-4, ORD-5
-  - size: M
-  - deps: F-014, F-026, F-028, F-029, F-035
-  - engine: craft
-  - Delivers: `on-blocked` is `ask` or `next`: `ask` asks the owner retry, skip or pause; `next` goes on with the next item that does not depend on the blocked one; the default is `ask`. The clauses that waited for messages land: each change of project state is told through the channel, a capped item asks raise, skip or pause, an estimate is approved by message, and a widening order is confirmed by an answer to craftory's own question.
-  - Evidence: tests against the stub: under `next` a blocked item does not stop an independent one; each decision is read from its recorded event and applied once; a change of state is told once.
-- [ ] **F-039** Proposals: recorded after each item, put to the owner as one batch
-  - covers: BKL-5
-  - size: S
-  - deps: F-010, F-035
-  - engine: craft
-  - Delivers: after each item craftory records the ids that appeared and the ids ticked. Proposed items are put to the owner as one batch, when no open item is left. The build of open items does not wait for it.
-  - Evidence: tests: an id that appears during an item is proposed and is not built; while an open item is left no batch is sent; the batch is sent once and the owner's choice fills the ledger.
+  - Delivers: `on-blocked` is `ask` or `next`: `ask` waits for the owner's `retry`, `skip` or `pause`; `next` goes on with the next item that does not depend on the blocked one. The default is `ask`.
+  - Evidence: tests against the stub: under `next` a blocked item does not stop an independent one, and its dependents are not started; under `ask` nothing starts before the order.
 - [ ] **F-040** `status`: the status view
-  - covers: OBS-1, ASK-10
+  - covers: OBS-1, ASK-6, BKL-5, H7
   - size: M
-  - deps: F-028, F-036, F-037
+  - deps: F-010, F-028, F-029, F-033
   - engine: craft
-  - Delivers: `craftory status` shows the project state, the item, the session, the engine phase when the engine has a run record, the session state and the time in that state, spend against cap, the pending asks with their age and their route or the lack of one, the blocked, capped and awaiting-merge items with their reason, and the counts of done, open, skipped and proposed items.
-  - Evidence: tests: the view built from a journal matches that journal; an unrouted ask shows as unrouted, with its reason.
+  - Delivers: after each item craftory records the ids that appeared and the ids ticked. `craftory status` shows the project state with its reason, the item, the session, the engine phase when the engine has a run record, the session state and the time in that state, spend against cap, the pending asks with their kind and age, the blocked, capped and awaiting-merge items with their reason, an estimate to approve, the proposed items, and the counts of done, open, skipped and proposed items. It names the command that answers each one.
+  - Evidence: tests: the view built from a journal matches that journal; an id that appears during an item is listed as proposed and is not built; a blocked item shows its reason and its commands.
 - [ ] **F-041** M4 exit: answered from the phone
-  - covers: SC4, ASK-3, ASK-6, ASK-10
+  - covers: SC4, ASK-3, ASK-6
   - size: M
-  - deps: F-038, F-039, F-040
+  - deps: F-034, F-038, F-040
   - engine: plain
   - Delivers: the live runs that end M4, on the toy repository, with the phone.
-  - Evidence: a question and a craftory message are answered from the phone and the build goes on; the question reached the phone in 60 s or less; an ask with no route is told with the change that routes it. The record lands by PR.
+  - Evidence: a question and a permission prompt of a session are answered from the phone and the build goes on; the question reached the phone in 60 s or less; `status` shows a blocked item with its reason. The record lands by PR.
 - [ ] **F-042** Gate: I1 to I8 shown on the toy repository
   - covers: I1, I2, I3, I4, I5, I6, I7, I8
   - size: M
@@ -451,7 +414,7 @@
   - Delivers: the gate record: for each invariant, the test or the live run that shows it holds on the toy repository. I4 is shown on the approvals of SAF-1 (owner's ruling, 2026-12-20); the limit SAF-7 states is cited, not tested away.
   - Evidence: the record lands by PR and leaves no invariant without its proof. The first real project starts after it: craftory itself (D6). M5 is sliced then.
 
-**Surface gate:** a question and a craftory message are answered from the phone and the build goes on; an ask with no route is told with the change that routes it. Then the gate: I1 to I8 are shown to hold on the toy repository.
+**Surface gate:** a question and a permission prompt of a session are answered from the phone and the build goes on; `status` shows a blocked item with its reason. Then the gate: I1 to I8 are shown to hold on the toy repository.
 
 ## Parked
 
@@ -461,8 +424,8 @@ Each line is one milestone, not an item. It is sliced into items when it is reac
 before: its slicing depends on probes that have not run.
 
 - [ ] **M5** Cuts: CUT-2 to CUT-7, H3, H8, H14; probes PB8 and PB10, and PB5 as its exit (unblocked when: F-042 is done; slice it first)
-- [ ] **M6** Resilience: SUP-2 to SUP-6; probes PB4 and PB6 (unblocked when: M5 is done; slice it first)
-- [ ] **M7** Orders and digest: ORD-1 to ORD-3, OBS-3, OBS-4 (unblocked when: M6 is done; slice it first)
+- [ ] **M6** Resilience: SUP-2 to SUP-6, ASK-7; probes PB4 and PB6 (unblocked when: M5 is done; slice it first)
+- [ ] **M7** Orders and digest: ORD-1 to ORD-3, OBS-3, OBS-4; probe PB13 (unblocked when: M6 is done; slice it first)
 - [ ] **M8** Slack channel: ASK-4 (unblocked when: M7 is done; slice it first)
 - [ ] **M9** Plain engine: HND-3 (unblocked when: M8 is done; slice it first)
 - [ ] **M10** Lifecycle: LIF-1 to LIF-4 (unblocked when: M9 is done; slice it first)
@@ -471,7 +434,7 @@ before: its slicing depends on probes that have not run.
 
 ### Closed
 
-- None.
+- F-035, F-036, F-037 and F-039 are dropped: only the launched sessions reach the owner, through Remote Control (PRD D11, owner, 2026-12-26). The list of proposed items went to F-040. PB13 waits for M7.
 
 ## Trace — M1 to M4, id to items
 
@@ -510,7 +473,7 @@ before: its slicing depends on probes that have not run.
 | SCH-1 | M2 | F-011, F-021 |
 | SCH-2 | M2 | F-011 |
 | SCH-3 | M2 | F-011 |
-| SCH-4 | M2 | F-014, F-038 |
+| SCH-4 | M2 | F-014 |
 | SES-3 | M2 | PB2, F-015 |
 | SES-4 | M2 | F-015 |
 | SES-5 | M2 | PB3, F-016 |
@@ -518,10 +481,10 @@ before: its slicing depends on probes that have not run.
 | SUP-1 | M2 | F-018 |
 | BUD-1 | M3 | F-028 |
 | BUD-2 | M3 | F-027 |
-| BUD-3 | M3 | F-028, F-032, F-038 |
-| BUD-4 | M3 | F-029, F-038 |
+| BUD-3 | M3 | F-028, F-032 |
+| BUD-4 | M3 | F-029 |
 | BUD-5 | M3 | F-028 |
-| ORD-5 | M3 | F-023, F-026, F-032, PB13, F-038 |
+| ORD-5 | M3 | F-023, F-026, F-032 |
 | PRJ-4 | M3 | F-030, F-034 |
 | PRJ-5 | M3 | F-030 |
 | SAF-1 | M3 | F-022 |
@@ -534,14 +497,10 @@ before: its slicing depends on probes that have not run.
 | ASK-1 | M4 | F-033 |
 | ASK-2 | M4 | F-033 |
 | ASK-3 | M4 | PB1, PB9, PB11, F-034, F-041 |
-| ASK-5 | M4 | PB1, F-036 |
-| ASK-6 | M4 | PB2, PB13, F-035, F-041 |
-| ASK-7 | M4 | F-037 |
-| ASK-8 | M4 | F-037 |
+| ASK-6 | M4 | PB2, F-040, F-041 |
 | ASK-9 | M4 | F-033 |
-| ASK-10 | M4 | F-036, F-040, F-041 |
-| BKL-5 | M4 | F-039 |
-| H7 | M4 | F-033, F-036, F-037 |
+| BKL-5 | M4 | F-040 |
+| H7 | M4 | F-033, F-040 |
 | H10 | M4 | F-033 |
 | OBS-1 | M4 | F-040 |
 | SCH-5 | M4 | F-038 |

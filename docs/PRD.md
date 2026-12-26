@@ -107,7 +107,7 @@ What the evidence says about this product, before any requirement:
 | G1 | **Continuity.** From `start` to `done` the owner types no hand-off. |
 | G2 | **Every cut.** An item can run in one session, be compacted at phase boundaries, or be split into one session per block of phases. craftory advances all three. |
 | G3 | **Engine neutral.** An item runs through `/craft:run` or through a plain prompt, behind one contract. |
-| G4 | **A reachable owner.** Every ask is told to the owner on the phone. Remote Control is the default channel, Slack the alternative. |
+| G4 | **A reachable owner.** A session's question or permission prompt reaches the owner on the phone. Claude Code's Remote Control carries it; craftory sends no message of its own (D11). |
 | G5 | **It survives.** A killed session, a killed craftory, a reboot, a sleep, a network loss and a CLI listing gap do not end the build (E6, E21, E22). |
 | G6 | **A cut policy.** Where sessions are cut follows written rules. A default changes only on measurement. |
 | G7 | **Backlog and lifecycle.** craftory owns scheduling, scope and "done". |
@@ -162,7 +162,7 @@ subscription, and is often away from the desk.
 | **Run** | One attempt to deliver one item. One to many sessions. The engine gives it a run id. |
 | **Session** | One Claude Code background session craftory started with one prompt. It has a short id (to stop it) and a full id (to resume it). |
 | **Item session** | A session that works on an item. |
-| **System session** | A session that delivers no item: a message to the owner, the console, the filing of the inbox, a lifecycle stage. |
+| **System session** | A session that delivers no item: the console, the filing of the inbox, a lifecycle stage. |
 | **Console session** | The system session that takes the owner's orders in plain words. |
 | **Supervisor** | Claude Code's background service. It runs background sessions and can restart one that died. |
 | **Hand-off** | What a session leaves behind: a status, and what names the next step. |
@@ -170,7 +170,6 @@ subscription, and is often away from the desk.
 | **Run record** | The engine's own log of a run. For craft: the run ledger in the git common directory. The plain engine has none. |
 | **Block** | craft's groups of phases. A boundary sits before `implementation`, `review` and `validation`. |
 | **Ask** | Any state where a session waits for the owner. |
-| **Unrouted ask** | An ask that nothing carries to the owner away from the desk (ASK-10). |
 | **Sandbox request** | A session asks to run a command outside its sandbox. |
 | **Open dialog** | Any other prompt of the CLI that blocks a session, such as a login dialog. |
 | **Channel** | How an ask reaches the owner: `remote-control` or `slack`. |
@@ -232,7 +231,7 @@ traced like requirements.
 | H4 | `status` reads `BLOCKED integrate: not merged <pr>`, and `<pr>` is a PR of the project on the VCS host | the PR waits for a merge by hand | stops the session, marks the item `awaiting-merge`, tells the owner, watches the PR |
 | H5 | `status` reads any other `BLOCKED <phase>: <reason>` | the run cannot go on | stops the session, marks the item blocked, tells the owner, applies `on-blocked` |
 | H6 | `status` holds an unknown verb | a newer contract | stops the item, halts the project |
-| H7 | no `status`, the session waits for input | an ask | routes it, or tells the owner that it has no route (ASK-10); pauses the work timer |
+| H7 | no `status`, the session waits for input | an ask | journals it and shows it in `status`; the session itself carries it to the owner (ASK-3) |
 | H8 | no `status`, the turn ended, the run record's last line is a `compact` boundary | a compaction is in flight | waits; continues the run when no crossing follows within the stall delay |
 | H9 | no `status`, the turn ended, a background task is alive | the orchestrator waits on a sub-agent | waits |
 | H10 | no `status`, the turn ended, nothing runs, no boundary pending | a question in prose, or a stall | raises an ask once the state has held for the prose delay; a plain session gets one reminder first |
@@ -306,8 +305,7 @@ Each requirement is one checkable statement. Ids are stable: the backlog traces 
 - **BKL-4** A scope ledger in the craftory home lists the accepted ids. `accept` adds ids;
   `park` records a refusal. Only open items are scheduled.
 - **BKL-5** After each item craftory records the ids that appeared and the ids ticked.
-  Proposed items are put to the owner as one batch, when no open item is left. The build of
-  open items does not wait for it.
+  `craftory status` lists the proposed items. The build of open items does not wait for them.
 
 ### 7.3 Scheduler — SCH
 
@@ -330,7 +328,7 @@ Each requirement is one checkable statement. Ids are stable: the backlog traces 
   The engine's free text (`next.md`, the rest of `next.prompt`) is journaled and shown in
   the digest. It is not passed on.
 - **SCH-4** A project that is not building is in one of five states. Each change of state
-  is told to the owner once, with its reason and what would end it.
+  is journaled and printed once, with its reason and what would end it, and `status` shows it.
 
   | State | Causes |
   |---|---|
@@ -339,7 +337,7 @@ Each requirement is one checkable statement. Ids are stable: the backlog traces 
   | `waiting` | a decision of the owner is pending: a blocked item under `on-blocked: ask`, a capped item, an estimate to approve, a PR to merge, proposals to accept |
   | `paused` | the owner's `pause` |
   | `halted` | a safety stop: the guard copy changed, a capability check failed, an unknown status verb |
-- **SCH-5** `on-blocked` is `ask` or `next`. `ask` asks the owner: retry, skip, pause.
+- **SCH-5** `on-blocked` is `ask` or `next`. `ask` waits for the owner's order: retry, skip, pause.
   `next` goes on with the next item that does not depend on the blocked one. The default is
   `ask`.
 
@@ -445,49 +443,19 @@ has data (CUT-8).
   craftory checks that the relay runs and that the repository opted in, and starts the
   relay when it is down. Remote Control stays on when the login allows it, for what the
   relay does not carry. A question that was pending when the relay stopped falls back to
-  the session's own prompt, and its Slack post is dead: craftory tells the owner so and
-  routes it as a question in prose.
-- **ASK-5** Each kind of ask has a route on each channel:
-
-  | Kind | `remote-control`: told by → answered in | `slack`: told by → answered in |
-  |---|---|---|
-  | question | phone push → Claude app | Slack thread → Slack |
-  | permission prompt | phone push → Claude app | Remote Control when on, else a craftory message → the desk |
-  | sandbox request, open dialog | a craftory message → Claude app, or the desk when the app does not show it (PB1) | a craftory message → the desk |
-  | question in prose | a craftory message → Claude app | a craftory message → Claude app when Remote Control is on, else the desk |
-  | craftory's own message | phone push → Claude app | Slack thread → Slack |
-  | order | the console session on the phone, or the CLI | the CLI; the phone needs Remote Control |
-
-  "The desk" means `claude attach` at the machine. The cases that need it are the ones
-  named in this table.
-- **ASK-6** craftory's own messages reach the owner through the project's channel: a change
-  of project state (SCH-4), proposals to accept, an estimate to approve, an ask the channel
-  does not carry. craftory stores no Slack token and no push credential. A message that
-  needs a decision offers at most four options. craftory reads the owner's choice from the
-  recorded event of the question, never from what a session reports. A system session
-  that only talks to the owner, for a message or as the console, loads the owner's
-  settings only (D9): no hook of the repository answers in it.
+  the session's own prompt, and its Slack post is dead: craftory shows it in
+  `status` as a question in prose.
+- **ASK-5** Withdrawn (D11): craftory routes nothing. The session's channel carries its asks.
+- **ASK-6** craftory sends no message of its own (D11). A change of project state, a capped
+  item, an estimate to approve and the proposed items are journaled, printed by `start` and
+  shown by `craftory status`; the owner answers with a craftory command. craftory stores no
+  Slack token and no push credential. The console session loads the owner's settings only
+  (D9): no hook of the repository answers in it.
 - **ASK-7** While an ask is pending the work timer is paused. The owner's wait is recorded
   on its own.
-- **ASK-8** An ask unanswered after a delay is told again, once per window. The delay and
-  the window are settings.
+- **ASK-8** Withdrawn (D11): craftory sends no reminder.
 - **ASK-9** craftory never answers a session's question.
-- **ASK-10** An ask is unrouted when nothing carries it to the owner away from the desk:
-  ASK-5 sends its kind to the desk, or the channel is down, or the settings the session
-  loaded do not set the channel up. As soon as it detects such an ask, craftory tells the
-  owner: the item, the session, the kind of ask and its text, why no route carried it,
-  the command that answers it at the desk, and the change of configuration that would
-  route it or avoid it next time, as the file and the lines to change. craftory makes no
-  such change itself: it prints the lines (PRJ-1). It tells through the channel when its
-  own messages still pass (ASK-6), and through the last resort of D10 when they do not.
-  The ask stays pending.
-
-  | Cause | The change craftory names |
-  |---|---|
-  | Remote Control is off in the session | what turns it on, or the login it needs (ASK-3) |
-  | the repository did not opt in to the relay | `relay: slack` in `.claude/workflow.md` |
-  | the relay is down and does not start | the command that starts it |
-  | a permission prompt that no route carries | the `permissions.allow` rule for that call, and the settings file it goes in |
+- **ASK-10** Withdrawn (D11). A pending ask, whatever its kind, is shown by `status`.
 
 ### 7.8 Orders — ORD
 
@@ -515,7 +483,7 @@ has data (CUT-8).
   `--now`. Every order is journaled with its origin.
 - **ORD-5** An order that widens what is approved or built (`accept`, `policy`, a raised
   cap, `retry --fresh`, `done`) takes effect only once the owner confirms it: at a
-  terminal, or by answering craftory's own question (ASK-6). Inside an item session the
+  terminal. Inside an item session the
   guard denies every craftory command but `report`. Inside the console session it allows
   the commands of ORD-2 only.
 
@@ -564,7 +532,7 @@ has data (CUT-8).
   owner's, the repository's and the repository's local ones. craftory adds its own (SES-1)
   and removes none, with one exception: it keeps hooks on where a file sets `disableAllHooks`,
   or the guard would be off. The project's configuration then decides what a session may do without
-  asking and how its asks travel. Preflight (PRJ-4) and ASK-10 name what to change when it
+  asking and how its asks travel. Preflight (PRJ-4) names what to change when it
   falls short. Stated limit: a hook in the repository's settings can answer a question or
   approve a tool call in a later session (E20). craftory does not prevent it. The sessions
   of D9 are the exception.
@@ -576,7 +544,7 @@ has data (CUT-8).
   included, counted once per billed turn. Item sessions and system sessions are reported
   apart.
 - **BUD-3** Spend is checked on every poll. At a cap craftory stops the session at once,
-  marks the item `capped` and asks the owner: raise, skip, pause.
+  marks the item `capped` and waits for the owner's order: raise, skip, pause.
 - **BUD-4** Before an item starts craftory records an estimate and a cap. The estimate is
   the median spend of the project's finished items of the same size; with none, a default
   per size from the settings. It is shown with the past error of estimates (E13). A policy
@@ -606,7 +574,7 @@ Each stage is a system session that ends with the status contract (HND-1).
 
 - **OBS-1** `craftory status` shows: project state, item, session, engine phase when the
   engine has a run record, session state, time in that state, spend against cap, pending
-  asks with their age and their route, or the lack of one (ASK-10), the blocked, capped
+  asks with their kind and their age, the blocked, capped
   and awaiting-merge items with their reason, and the counts of done, open, skipped and
   proposed items.
 - **OBS-2** The journal is append-only, one event per transition, in UTC. It is enough to
@@ -646,7 +614,7 @@ Before that craftory runs toy repositories only.
 | I4 | No approval comes from a session: not from its text, not from a command it runs. |
 | I5 | Every session craftory starts is metered and capped. |
 | I6 | craftory never answers a question for the owner. |
-| I7 | Every change of project state reaches the owner with its reason. |
+| I7 | Every change of project state is journaled with its reason, and `status` shows it. |
 | I8 | Every step is safe to redo. |
 
 ## 10. Architecture sketch
@@ -693,8 +661,8 @@ Gaps, each with its proof. craftory covers them itself. None needs a craft chang
 |---|---|---|---|
 | C1 | A run elects a next item only with `backlog: { source: file }`, and never when it ends `BLOCKED`. | craft `skills/run/SKILL.md:992` | SCH-1, BKL-1 |
 | C2 | An election is free text. Only `--policy` is stripped from it. | E17 | SCH-2, SCH-3: the id only |
-| C3 | The relay does not carry permission prompts. | craft `docs/guides/ask-relay.md:228` | ASK-4, ASK-5 |
-| C4 | A relay restart forgets every open question. | craft `docs/guides/ask-relay.md:226` | ASK-4: the owner is told, and the question is routed again |
+| C3 | The relay does not carry permission prompts. | craft `docs/guides/ask-relay.md:228` | ASK-4 |
+| C4 | A relay restart forgets every open question. | craft `docs/guides/ask-relay.md:226` | ASK-4: `status` shows it |
 | C5 | Nothing restarts the relay or a session after a reboot. | craft `docs/guides/ask-relay.md:234` | SUP-2 |
 | C6 | One policy action, `backlog-write`, governs both the tick and the filing of follow-ups. | craft `docs/contributing/specs/backlog.md:63` | BKL-4: the scope ledger |
 | C7 | With merge not approved a run ends `BLOCKED` after closing its ledger. | E23 | H4, HND-9 |
@@ -710,7 +678,7 @@ otherwise.
 
 | # | Unknown | Proof to produce | For | In |
 |---|---|---|---|---|
-| PB1 | `--bg` with Remote Control on the current CLI. The docs describe Remote Control for interactive sessions only. | a question, a permission prompt and a sandbox request each reach the phone or are shown to be missing; the answer returns and is in a recorded event | ASK-3, ASK-5 | M4 |
+| PB1 | `--bg` with Remote Control. The docs describe Remote Control for interactive sessions only. | **Done by spike-2 Q1.5**: the question reached the phone and the answer returned (E10). A permission prompt is shown at the M4 exit | ASK-3 | M4 |
 | PB2 | Hook events in a `--bg` session on the current CLI. The docs do not say. | the recorder sees `SessionStart`, `Stop`, `PermissionRequest`, `Notification`, and an event that carries the answer to a question given at the desk | SES-1, SES-3, ASK-6 | M1 |
 | PB3 | Continuing a session on the current CLI. E19 was measured on 2.1.301. | stop, then resume by full id with a message, keeps the session id; after that resume and after a supervisor restart the guard still denies, events are still recorded and the state directory is still active | HND-7, SES-5, SAF-3 | M2 |
 | PB4 | A session restarted after a reboot. | which command restarts it under its own id, and that its settings are still there | SUP-2 | M6 |
@@ -722,7 +690,7 @@ otherwise.
 | PB10 | `compact` in a `--bg` session on the current CLI, with and without the auto-compact window of CUT-7. | the run record shows a boundary crossed as compacted | CUT-3, CUT-5, CUT-7 | M5 |
 | PB11 | A `--bg` session when an API key is exported in the shell. | which login the session uses, and how to keep it on the subscription | ASK-3 | M4 |
 | PB12 | A retry of a blocked item. | continued: `status` removed, session resumed, the run goes on. Fresh: what is left of the old run and its worktree | HND-7 | M2 |
-| PB13 | A system session started with the owner's settings only (D9). | its question reaches the phone and the answer is in a recorded event; a hook planted in the repository's settings does not run in it | ASK-6, ORD-5 | M4 |
+| PB13 | A system session started with the owner's settings only (D9). | its question reaches the phone and the answer is in a recorded event; a hook planted in the repository's settings does not run in it | ORD-2 | M7 |
 | PB14 | A hook in the repository's settings that allows a call the guard denies. | the guard's deny wins: the push is denied live | SAF-2, SAF-7 | M3 |
 
 ## 13. Program breakdown
@@ -744,10 +712,10 @@ CLI.
 | M1 | Walking skeleton, on a toy repository | PRJ-1..3, SES-1, SES-2, HND-1, HND-2, HND-8, SAF-7, OBS-2 | one toy craft item goes from launch to a read `FINISHED` |
 | M2 | The loop, on a toy repository | BKL-1..4, SCH-1..4, HND-4..7, HND-9, SES-3..6, SUP-1, CUT-1, ORD-4, H1, H2, H4..H6, H9, H11..H13 | a three-item toy backlog is built with no hand-off typed, and a blocked item is retried |
 | M3 | Safety and budget, on a toy repository | PRJ-4, PRJ-5, SES-7, SAF-1..6, BUD-1..5, ORD-5 | an unapproved push is denied live; a cap stops a session; a session cannot accept an item |
-| M4 | Asks and messages over Remote Control | ASK-1..3, ASK-5..10, BKL-5, SCH-5, OBS-1, H7, H10 | a question and a craftory message are answered from the phone and the build goes on; an ask with no route is told with the change that routes it |
+| M4 | Asks over Remote Control, and the status view | ASK-1..3, ASK-6, ASK-9, BKL-5, SCH-5, OBS-1, H7, H10 | a question and a permission prompt of a session are answered from the phone and the build goes on; `status` shows a blocked item with its reason |
 | | **Gate: I1 to I8 are shown to hold on the toy repository. The first real project starts here. It is craftory itself (D6).** | | |
 | M5 | Cuts | CUT-2..7, H3, H8, H14 | four items of the same size are delivered: one per mode and one with a 200k auto-compact window, each boundary's outcome recorded (PB5) |
-| M6 | Resilience | SUP-2..6 | a reboot in the middle of an item ends in a merged PR |
+| M6 | Resilience | SUP-2..6, ASK-7 | a reboot in the middle of an item ends in a merged PR |
 | M7 | Orders and digest | ORD-1..3, OBS-3, OBS-4 | an order typed on the phone into the console session changes the build |
 | M8 | Slack channel | ASK-4 | a driven, relayed item passes, with a permission prompt answered by its route and the Slack answer in a recorded event |
 | M9 | Plain engine | HND-3 | a plain item is built by the same loop |
@@ -776,14 +744,14 @@ CLI.
 | # | Risk | Answer |
 |---|---|---|
 | R1 | Claude Code changes under it. craftory needs behaviours the docs do not describe (PB1, PB2, PB10). | ports, capability checks at preflight, a declared version range |
-| R2 | The owner stays the bottleneck (E3). Autonomy without fast answers changes little. | phone push; reminders; parallel work is a later decision (§17) |
+| R2 | The owner stays the bottleneck (E3). Autonomy without fast answers changes little. | phone push; `on-blocked: next`; parallel work is a later decision (§17) |
 | R3 | Unattended runs burn tens of millions of tokens, and an estimate missed by 70 % (E13). | caps checked on every poll; estimate approval |
 | R4 | A session tampers with its guard, with the craftory home, or with the answers (E20, SAF-6). | read-only copy, hash check, the guard's deny over a repository hook (PB14), widening orders confirmed in a session that loads the owner's settings only (D9); the limits of SAF-6 and SAF-7 are stated |
 | R5 | With `integrate` approved, code reaches the default branch unread by a person. | asked at `init`, not approved by default; the digest lists every merge |
 | R6 | The backlog never converges (E16). | the scope ledger; proposals in batches |
 | R7 | Two orchestrators on one run (E5). | I1, three-state liveness, resume by full id only, journaled stops, sessions found by name |
 | R8 | A closed laptop is a paused build (E22). | stated; craftory keeps the machine awake only while lid and power allow it |
-| R9 | Sessions load the repository's settings (D8). A project set up badly leaves an ask with no route, and a hook of the repository can answer for the owner (E20). | preflight names the fix (PRJ-4); an unrouted ask is told with the change to make (ASK-10); the limit is stated in SAF-7 |
+| R9 | Sessions load the repository's settings (D8). A project set up badly leaves an ask with no route, and a hook of the repository can answer for the owner (E20). | preflight names the fix (PRJ-4); `status` shows the pending ask; the limit is stated in SAF-7 |
 
 ## 16. Decisions to ratify
 
@@ -795,14 +763,15 @@ recommendations where a row is open.
 |---|---|---|---|---|---|
 | D1 | Language and runtime | TypeScript on Node · Rust · bash and python | TypeScript on Node, run with Node's own type stripping, no build step | the runtime craft already needs; craft's guard and tokeniser can be reused; types over runtime checks | yes, TypeScript — owner, 2026-12-19 |
 | D2 | Shape | a daemon and a CLI on files · a durable engine (Temporal) · a conductor session | a daemon and a CLI on files | E1; a conductor hides cost (E12) and spends tokens to do nothing | a daemon and a CLI on files — owner, 2026-12-20 |
-| D3 | craftory's own messages (ASK-6) | a system session that asks through the channel · another notifier with its own credential · desktop notification only | a system session that asks | one proven path for every message, no credential, metered like any session | a system session that asks — owner, 2026-12-20 |
+| D3 | craftory's own messages (ASK-6) | a system session that asks through the channel · another notifier with its own credential · desktop notification only | a system session that asks | one proven path for every message, no credential, metered like any session | overruled by D11 — owner, 2026-12-26 (was: a system session that asks, 2026-12-20) |
 | D4 | Merge approval for a new project | asked at `init`, not approved by default · approved by default · no auto-merge at all | asked at `init`, not approved by default | R5 is the owner's risk to take, once per project; not approved means the owner merges each PR and craftory waits (H4) | asked at `init`, not approved by default — owner, 2026-12-20 |
 | D5 | Done-check of a plain item | a merged PR · a command that exits 0 · the session's word | a merged PR or a command | I2: an end is verified, not claimed | a merged PR or a command — owner, 2026-12-20 |
 | D6 | The first real project | craftory itself, after M4 · another repository | craftory itself | the cheapest real evidence | craftory itself — owner, 2026-12-20 |
 | D7 | What craftory takes from an election | the item id only · the id plus the context as a file the next session reads · the text with flags stripped | the id only | E17; the backlog entry holds the brief, and craft's lessons and doctrine carry what a run learned | the id only — owner, 2026-12-20 |
 | D8 | Settings a session loads | user settings only · the repository's settings too, with writes denied and a hash check · all of them, as Claude Code does by itself | user settings only | E20; the other option leaves a hook merged by a PR | all of them, as Claude Code does by itself — owner, 2026-12-19, against the recommendation |
 | D9 | Settings of a system session that only talks to the owner: craftory's own messages and the console (ASK-6, ORD-2) | the owner's settings only · the same as an item session | the owner's settings only | E20 and I4: else a hook of the repository can confirm a widened approval | the owner's settings only — owner, 2026-12-19 |
-| D10 | Last resort when no route reaches the owner (ASK-10) | the status view and a notification on the machine · the status view only · the other channel when it is set up | the status view and a notification on the machine | no credential and nothing to set up; away from the machine nothing reaches the owner, and that is stated | the status view and a notification on the machine — owner, 2026-12-19 |
+| D10 | Last resort when no route reaches the owner (ASK-10) | the status view and a notification on the machine · the status view only · the other channel when it is set up | the status view and a notification on the machine | no credential and nothing to set up; away from the machine nothing reaches the owner, and that is stated | overruled by D11 — owner, 2026-12-26 (was: the status view and a notification on the machine, 2026-12-19) |
+| D11 | Who reaches the owner | the launched sessions, through Remote Control · craftory too, with messages of its own | the launched sessions, through Remote Control | Claude Code already carries questions and permission prompts (E10). Cost, stated: nothing is pushed when an item is blocked or capped after its session ended; `status` shows it | the launched sessions only — owner, 2026-12-26 |
 
 Left to design, on purpose: the syntax of the backlog fields (it must survive craft's
 one-line tick), how the owner's confirmation is told from a session's (ORD-5), the layout of
@@ -814,7 +783,8 @@ the craftory home, the journal format.
   of the current one runs. Proof to produce first: how many of the 28 "early-only" runs of
   E2 it would have cleared.
 - Per-item approvals.
-- A cap per day, and quiet hours for reminders.
+- A cap per day.
+- Switch as session host and team channel: `spike/switch/REPORT.md`, probes S1 to S3 first.
 - A model or effort recommendation per item.
 - Passing an election's context to the next run (a craft change).
 - Cloud sessions and other agent CLIs, behind the same ports.
