@@ -7,6 +7,7 @@ import { nextItem, type Scope, unmetDependencies } from './scheduler.ts';
 import {
   awaitedMerge,
   haltedItem,
+  isDoneAndHalted,
   openItems,
   standingEvent,
   standingOf,
@@ -33,10 +34,13 @@ const haltedState = (
 ): ProjectState | undefined => {
   const halted = haltedItem(events, path);
   if (halted === undefined) return undefined;
+  const { item, reason } = halted;
   return {
     state: 'halted',
-    reason: `${halted.item}: ${halted.reason}`,
-    endedBy: ITEM_ORDER,
+    reason: `${item}: ${reason}`,
+    endedBy: isDoneAndHalted(events, path, item)
+      ? `craftory skip ${item}`
+      : ITEM_ORDER,
   };
 };
 

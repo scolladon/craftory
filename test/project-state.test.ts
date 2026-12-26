@@ -119,6 +119,11 @@ describe('heldState', () => {
   it.each([
     { given: 'a halted item', events: [halted('T-001')], expected: HALTED },
     {
+      given: 'an item halted after it was done',
+      events: [done('T-001'), halted('T-001')],
+      expected: { ...HALTED, endedBy: 'craftory skip T-001' },
+    },
+    {
       given: 'a halted item and an open pull request',
       events: [awaitingMerge('T-002'), halted('T-001')],
       expected: HALTED,

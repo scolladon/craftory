@@ -340,4 +340,155 @@ describe('a hook copy that changed', () => {
       'state',
     ]);
   });
+
+  type Order = 'continue' | 'fresh' | 'accept' | 'park' | 'skip';
+
+  // What the owner types, then the start that follows.
+  const obey = async (given: Order): Promise<string> => {
+    if (given === 'continue' || given === 'fresh') order(given);
+    else
+      scene.append({
+        kind: given,
+        path: scene.path,
+        item: 'T-001',
+        origin: 'cli',
+      });
+    return toEnd(start(scene.run));
+  };
+
+  const steps = (): readonly string[] =>
+    openings().map(({ kind, item }) => `${kind} ${item}`);
+
+  const haltItem = async (): Promise<void> => {
+    const { end } = await openWorking();
+    changeCopy();
+    await end;
+  };
+
+  const haltCleaning = async (cause: 'merge' | 'discard'): Promise<void> => {
+    const { end } = await openCleaning(cause);
+    changeCopy();
+    await end;
+    scene.answerAs('faithful');
+  };
+
+  // The run of T-001 elects T-003.
+  const AGAIN = [
+    'cleanup T-001',
+    'launch T-001',
+    'launch T-003',
+    'launch T-002',
+  ];
+  const REST = ['launch T-002', 'launch T-003'];
+  const OPEN =
+    'the run of T-001 is still open: craftory retry T-001 continues it';
+  const NOT_REMOVED =
+    'what the run of T-001 left is not removed: craftory retry T-001 discards it again';
+
+  it.each<{ given: Order; end: string; next: readonly string[] }>([
+    {
+      given: 'fresh',
+      end: 'ended',
+      next: AGAIN,
+    },
+    { given: 'accept', end: OPEN, next: [] },
+    { given: 'skip', end: 'ended', next: REST },
+    { given: 'park', end: 'ended', next: REST },
+  ])(
+    'Given an item halted while it was built, When the owner orders $given, Then start ends with "$end" after $next',
+    async ({ given, end, next }) => {
+      // Arrange
+      const sut = obey;
+      await haltItem();
+
+      // Act
+      const ended = await sut(given);
+
+      // Assert
+      expect(ended).toBe(end);
+      expect(steps()).toEqual(['launch T-001', ...next]);
+    },
+  );
+
+  it.each<{ given: Order; end: string; next: readonly string[] }>([
+    { given: 'accept', end: 'ended', next: AGAIN },
+    { given: 'skip', end: 'ended', next: ['cleanup T-001', ...REST] },
+    { given: 'park', end: 'ended', next: ['cleanup T-001', ...REST] },
+  ])(
+    'Given an item halted in the cleanup after its merge, When the owner orders $given, Then start ends with "$end" after $next',
+    async ({ given, end, next }) => {
+      // Arrange
+      const sut = obey;
+      await haltCleaning('merge');
+
+      // Act
+      const ended = await sut(given);
+
+      // Assert
+      expect(ended).toBe(end);
+      expect(steps()).toEqual(['launch T-001', 'cleanup T-001', ...next]);
+    },
+  );
+
+  it.each<{ given: Order; end: string; next: readonly string[] }>([
+    { given: 'continue', end: 'ended', next: AGAIN },
+    { given: 'fresh', end: 'ended', next: AGAIN },
+    { given: 'accept', end: NOT_REMOVED, next: [] },
+    { given: 'skip', end: 'ended', next: REST },
+    { given: 'park', end: 'ended', next: REST },
+  ])(
+    'Given an item halted in the cleanup of its discard, When the owner orders $given, Then start ends with "$end" after $next',
+    async ({ given, end, next }) => {
+      // Arrange
+      const sut = obey;
+      await haltCleaning('discard');
+
+      // Act
+      const ended = await sut(given);
+
+      // Assert
+      expect(ended).toBe(end);
+      expect(steps()).toEqual(['launch T-001', 'cleanup T-001', ...next]);
+    },
+  );
+
+  const DONE = 'T-001 is done: craftory skip T-001 ends its halt';
+
+  it.each<{
+    halted: string;
+    halt: () => Promise<void>;
+    mode: 'continue' | 'fresh';
+    message: string;
+  }>([
+    {
+      halted: 'while it was built',
+      halt: haltItem,
+      mode: 'continue',
+      message: `${ITEM_CHANGED}: craftory retry --fresh T-001 discards its run`,
+    },
+    {
+      halted: 'in the cleanup after its merge',
+      halt: () => haltCleaning('merge'),
+      mode: 'continue',
+      message: DONE,
+    },
+    {
+      halted: 'in the cleanup after its merge',
+      halt: () => haltCleaning('merge'),
+      mode: 'fresh',
+      message: DONE,
+    },
+  ])(
+    'Given an item halted $halted, When a $mode retry is ordered, Then it is refused before its line',
+    async ({ halt, mode, message }) => {
+      // Arrange
+      const sut = order;
+      await halt();
+      const journaled = scene.journal();
+
+      // Act / Assert
+      expect(() => sut(mode)).toThrow(new Error(message));
+      expect(scene.journal()).toEqual(journaled);
+    },
+  );
 });
