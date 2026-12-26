@@ -6,7 +6,8 @@
 
 ## Context
 
-- **What exists.** The journal has a `session` line for each session. The first recorded event of a session holds the path of its transcript.
+- **What exists.** The journal has a `session` line for each session. Each recorded event of a session holds the path of its transcript.
+  The last one counts: after `EnterWorktree` the file is at a new path only (docs/probes/PB2.md, finding 6).
   `transcriptOf` in `src/craft.ts` reads it for the run id, and throws when there is none.
 - **What is missing.** Nothing reads what a session spent.
 - **Who comes next.** F-028 reads the spend of an item and of a system session on each poll. F-029 takes a median of past items.
@@ -46,7 +47,7 @@ Read on the 21 transcripts of the toy repository, CLI 2.1.358 for the last ones.
 | Fact | Measured |
 |---|---|
 | A turn spans several lines, each with the usage of the whole turn | 1,338 lines with a usage above zero. All the lines of one `requestId` hold the same usage |
-| `requestId` names one turn | One `message.id` for each `requestId`, and the reverse. None is in two files |
+| `requestId` names one turn | One `message.id` for each `requestId`, and the reverse. None is in two files of one session. 45 are in the transcripts of 2 or 3 sessions, the copies of PB3: a sum over the 21 sessions counts them more than once |
 | A line with no `requestId` | 3, of model `<synthetic>`, all zeros |
 | A compaction call has no `message` | `attachment.came` holds its `requestId` and `usage`, in `calls.jsonl.record`. 5 sessions, 669,221 tokens. None of them is in another file |
 | `cost-state` holds the true total, sub-agents included | Written only when the process stops. A running session has none, or an old one after a resume |
@@ -104,7 +105,7 @@ A comment on `spendOf` says it, because the author of a cap reads that. F-028 pr
 
 ```ts
 // src/recorder.ts
-transcriptOf(home: string, fullId: string): string | undefined      // eventsOf(home, fullId)[0]?.payload.transcript_path
+transcriptOf(home: string, fullId: string): string | undefined      // eventsOf(home, fullId).at(-1)?.payload.transcript_path
 
 // src/meter.ts
 export type SessionSpend = {
@@ -204,7 +205,7 @@ The `cost-state` of the cleanup says the same: 6 + 915 + 123,592 + 35,329 = 159,
 | | R4: T-005 and T-006 have no event: `undefined`. The same with no events file, and with an event whose file is gone |
 | | R5: the cleanup cut inside the first line of its turn 2 gives 46,346. The same broken line followed by a line end throws |
 | | R1: the lines of another project give no row. Two launches with one name and one `session` line give one row. A `session` line with no launch throws |
-| `test/recorder.test.ts` | `transcriptOf`: the path of the first event of the session, `undefined` for another session |
+| `test/recorder.test.ts` | `transcriptOf`: the path of the last event of the session, on the events of PB2 where it moves, `undefined` for another session |
 
 **What moves.** `test/start.test.ts`, "Given its events are gone, When another item is started twice": the first start still throws, with
 `no recorded transcript for the session` in place of `ENOENT`.
@@ -221,6 +222,7 @@ Then the reader is broken on purpose, with each line counted: the two counts mus
 - A command or a status line that shows the spend: no evidence asks for it.
 - The tokens of the main thread and of sub-agents apart (CUT-6): M5 reads them.
 - A faster read, by item or from the last byte read: 210 ms today. F-028 polls each second and can measure it there.
-- A copy that a resume starts (R-140): it is stopped at once and only its short id is journaled, so the meter does not see it. None was seen.
+- A copy that a resume starts (R-140): it is stopped at once and only its short id is journaled, so the meter does not see it. A copy holds the turns of its source. Seen in PB3 only: no journaled session shares a turn with another.
 - Two `session` lines for one session, if a second start finds a session while the first still launches it: it would count twice. Never seen.
+- The sub-agents of a session that enters a worktree: PB2 started none, so whether their directory moves too is not known.
 - The calls that no file holds: only `cost-state` has them, after the stop.
