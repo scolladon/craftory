@@ -66,7 +66,8 @@ export type Transition =
       readonly path: string;
       readonly item: string;
       readonly stateDir: string;
-      readonly runId: string;
+      // None when the session named no run: nothing can be told to remove what it left.
+      readonly runId?: string;
       readonly origin: Origin;
     }
   | {

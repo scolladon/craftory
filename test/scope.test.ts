@@ -248,7 +248,22 @@ describe('isDoneAndHalted', () => {
     {
       given: 'a done, an accept, then a halted',
       events: [done, accept, halted],
+      expected: true,
+    },
+    {
+      given: 'a done, a halted, a skip, then a halted',
+      events: [done, halted, skip, halted],
+      expected: true,
+    },
+    {
+      given: 'a done, a launch, then a halted',
+      events: [done, launch, halted],
       expected: false,
+    },
+    {
+      given: 'a launch, a done, a launch of another item, then a halted',
+      events: [launch, done, { ...launch, item: 'T-002' }, halted],
+      expected: true,
     },
     {
       given: 'a done, a halted, then a skip',
@@ -266,7 +281,7 @@ describe('isDoneAndHalted', () => {
       expected: false,
     },
   ])(
-    'Given $given, When it is asked if the item was done before its halt, Then the answer is $expected',
+    'Given $given, When it is asked if the item was merged since its launch, then halted, Then the answer is $expected',
     ({ events, expected }) => {
       // Arrange
       const sut = isDoneAndHalted;

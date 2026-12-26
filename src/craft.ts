@@ -4,7 +4,7 @@ import type { Run } from './hand-off.ts';
 import { journalPath } from './home.ts';
 import { copyHooks, hookHash } from './hook-copy.ts';
 import { appendEvent, type Transition } from './journal.ts';
-import { readEvents } from './recorder.ts';
+import { eventsOf, readEvents } from './recorder.ts';
 import type { Project } from './registry.ts';
 import { launchSession, nextName } from './session-host.ts';
 import { sessionSettings } from './session-settings.ts';
@@ -113,14 +113,14 @@ export const findRunId = (
   { fullId, at }: LaunchedSession,
 ): string | undefined => runIdIn(transcriptOf(home, fullId), at);
 
-export const runIdOf = (home: string, session: LaunchedSession): string => {
-  const runId = findRunId(home, session);
-  if (runId === undefined)
-    throw new Error(
-      `no run id in the transcript of the session ${session.fullId}`,
-    );
-  return runId;
-};
+// A session that recorded no event has no transcript to look in.
+export const runIdIfAny = (
+  home: string,
+  session: LaunchedSession,
+): string | undefined =>
+  eventsOf(home, session.fullId).length === 0
+    ? undefined
+    : findRunId(home, session);
 
 export const recordRunId = (home: string, session: LaunchedSession): void => {
   const runId = findRunId(home, session);

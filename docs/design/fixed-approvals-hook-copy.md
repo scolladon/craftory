@@ -106,12 +106,13 @@ The reason of a `halted` line now says the whole cause, and `haltedState` adds o
 | Order | The session built the item | It cleaned after a merge | It cleaned for a discard |
 |---|---|---|---|
 | `retry` | Refused before its line: `the hook copy of toy-T-001-1 changed: craftory retry --fresh T-001 discards its run` | Refused: `T-001 is done: craftory skip T-001 ends its halt` | Discards again, on a new copy, then builds |
-| `retry --fresh` | Discards the run, then builds it, each on a new copy | Refused, the same | The same |
+| `retry --fresh` | Discards the run, then builds it, each on a new copy. With no run id in the transcript, or no event of the session: no cleanup, `start` tells what is left, then builds | Refused, the same | The same |
 | `accept` | The halt ends. `start` refuses: the run is still open, and names `retry` | Cleans on a new copy. Builds the item again when its line is not ticked | The halt ends. `start` refuses, and names `retry` |
 | `skip`, `park` | Goes on with the next item | Cleans again on a new copy, then goes on | Goes on. What the run left stays |
 
 - After a merge, the halt puts `halted` over `done`. With no change, a `retry` would then discard a merged run and build it again (seen on the draft). So `retry` is
-  refused, and the state tells only `craftory skip T-001`. The sign: the standing right before the `halted` line is `done`.
+  refused, and the state tells only `craftory skip T-001`. The sign: the item is
+  halted, and a `done` line came after its last `launch` line, whatever orders and halts came between.
 - `accept` after a merge does what it does today on a done item.
 
 ### Edge behaviour
@@ -121,6 +122,7 @@ The reason of a `halted` line now says the whole cause, and `haltedState` adds o
 | The copy changes and the status comes in the same second | Halted. The status is not journaled. On `FINISHED`, the PR is left to the owner: `skip` keeps it. `retry` closes it and builds again, as for any closed run |
 | The copy of a blocked run changes later, with no session | Nothing until a `retry`: refused |
 | It changes between the retry line and the resume | No resume: halted |
+| `pause --now` cuts a session whose copy changed, for an item or a cleanup | The session is stopped, then the same `halted` line is written, in place of `blocked` or of nothing. Killed between the two: the next start halts |
 | It changes while craftory is dead | The next start halts, whether the session lives or ended |
 | The mode of a file changes, not its content | Not a change |
 | It is changed and put back between two polls | Not seen: the limit of SAF-6 |
@@ -142,9 +144,10 @@ draft, a whole build with a token in the environment left it in no file of the h
 
 | File | Change |
 |---|---|
-| `src/hook-copy.ts`, new | The copy, its hash and the check. Four functions, below |
+| `src/hook-copy.ts`, new | The copy, its hash, the check and the halt that `start` and `pause` share. Five functions, below |
 | `src/session-settings.ts` | `hookOf` gets the entries of the copy. The two checkout paths go. `guardGroup(entry, args)` |
-| `src/journal.ts` | `hooks?: string` on `launch` and `cleanup`; `'halt'` in `StopCause` |
+| `src/journal.ts` | `hooks?: string` on `launch` and `cleanup`; `'halt'` in `StopCause`; `runId` optional on `discard` |
+| `src/pause.ts` | `cutRun` halts on a changed copy |
 | `src/craft.ts`, `src/cleanup.ts` | `launchCraft` and `launchCleanup` call `copyHooks` before their line, and put `hookHash` on it |
 | `src/hand-off.ts` | `hooks` in the `Pick` of `HandOff`; `openRun` counts `halted` as closed |
 | `src/start.ts`, +18 | `silentRun`, `endOf`, `End.status` optional, `journalEnd`, and `stopCauseOf(run)` for `settleRun`. `endOf` is split to stay under 20 lines |
@@ -157,6 +160,7 @@ hookCopyPath(home, stateDir): string                       // <home>/hooks/<base
 copyHooks(home, stateDir): void
 hookHash(home, stateDir): string                           // throws when a file cannot be read
 isHookCopyChanged(home, { stateDir, hooks }): boolean      // false with no `hooks`
+changedCopyHalt(home, run): Transition | undefined         // the `halted` line of a changed copy
 ```
 
 `guard.ts`, `ai-trace.ts`, `shell-text.ts`, `recorder.ts` and the two entries do not change. So lesson 004 does not apply.

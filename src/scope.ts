@@ -52,16 +52,17 @@ export const haltedItem = (
     .filter((event) => event.kind === 'halted')
     .findLast((event) => standingEvent(events, path, event.item) === event);
 
-// The halt of a cleanup after a merge: its item was done before it.
+// The halt of a cleanup after a merge: no launch came since its item was done.
 export const isDoneAndHalted = (
   events: readonly JournalEvent[],
   path: string,
   id: string,
 ): boolean => {
-  const last = standingEvent(events, path, id);
-  if (last?.kind !== 'halted') return false;
-  const before = events.slice(0, events.indexOf(last));
-  return standingOf(before, path, id) === 'done';
+  if (standingOf(events, path, id) !== 'halted') return false;
+  const last = events
+    .filter((event) => event.kind === 'launch' || event.kind === 'done')
+    .findLast((event) => event.path === path && event.item === id);
+  return last?.kind === 'done';
 };
 
 export const awaitedMerge = (

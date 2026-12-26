@@ -83,16 +83,22 @@ const cleanupStatus = (
   return end?.kind === 'status' ? end.status : undefined;
 };
 
-export const isCleaned = (home: string, run: Run): boolean =>
-  cleanupStatus(home, run)?.kind === 'cleaned';
-
 export const discardOf = (
   home: string,
   { path, stateDir }: Run,
 ): Discard | undefined =>
   linesOf(home, path)
     .filter((event) => event.kind === 'discard')
-    .find((event) => event.stateDir === stateDir);
+    .findLast((event) => event.stateDir === stateDir);
+
+// No session can be told what a run with no id left: its discard needs no cleanup.
+const needsNoCleanup = (home: string, run: Run): boolean => {
+  const discard = discardOf(home, run);
+  return discard !== undefined && discard.runId === undefined;
+};
+
+export const isCleaned = (home: string, run: Run): boolean =>
+  needsNoCleanup(home, run) || cleanupStatus(home, run)?.kind === 'cleaned';
 
 // A later launch or retry, or a later order on the item, ends the order.
 export const pendingDiscard = (

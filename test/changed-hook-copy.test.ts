@@ -9,6 +9,7 @@ import {
 import { basename, join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type * as Journal from '../src/journal.ts';
+import { cutRun } from '../src/pause.ts';
 import { orderRetry } from '../src/retry.ts';
 import { start } from '../src/start.ts';
 import { calls } from './claude.ts';
@@ -111,6 +112,12 @@ describe('a hook copy that changed', () => {
       await nextPolls(1);
     await nextPolls(1);
     return { end };
+  };
+
+  // What `craftory pause --now` does.
+  const pauseNow = (): Promise<void> => {
+    scene.append({ kind: 'pause', path: scene.path, origin: 'cli' });
+    return cutRun(scene.run.claude, scene.home, scene.run.project);
   };
 
   it('Given an item that builds, When its copy changes, Then at the next poll the project is halted and the session is stopped', async () => {
@@ -491,4 +498,114 @@ describe('a hook copy that changed', () => {
       expect(scene.journal()).toEqual(journaled);
     },
   );
+
+  it.each(['skip', 'park', 'accept'] as const)(
+    'Given an item halted in the cleanup after its merge, When the owner orders %s and the next cleanup is halted too, Then a retry is still refused and the state names skip alone',
+    async (given) => {
+      // Arrange
+      const sut = order;
+      await haltCleaning('merge');
+      scene.answerAs('lost');
+      const end = obey(given);
+      for (let poll = 0; poll < MAX_POLLS && openings().length < 3; poll += 1)
+        await nextPolls(1);
+      changeCopy();
+      await end;
+      const journaled = scene.journal();
+
+      // Act / Assert
+      expect(() => sut('continue')).toThrow(new Error(DONE));
+      expect(() => sut('fresh')).toThrow(new Error(DONE));
+      expect(scene.journal()).toEqual(journaled);
+      expect(scene.printed()).toContain(
+        'toy is halted: T-001: the hook copy of toy-cleanup-T-001-3 changed\n  ends with: craftory skip T-001',
+      );
+    },
+  );
+
+  it('Given an item halted before its session recorded an event, When a fresh retry is ordered, Then what is left is told and the item is launched again with no cleanup', async () => {
+    // Arrange
+    const sut = obey;
+    scene = openScene('working');
+    const end = toEnd(start(scene.run));
+    await nextPolls(1);
+    changeCopy();
+    await end;
+
+    // Act
+    const ended = await sut('fresh');
+
+    // Assert
+    expect(ended).toBe('ended');
+    expect(scene.printed()).toContain(
+      'what toy-T-001-1 left is not removed: no run id in its transcript',
+    );
+    expect(steps()).toEqual([
+      'launch T-001',
+      'launch T-001',
+      'launch T-003',
+      'launch T-002',
+    ]);
+  });
+
+  it('Given an item whose copy changed while craftory was dead, When the project is paused now, Then it is halted, not blocked', async () => {
+    // Arrange
+    const sut = pauseNow;
+    await openKilled();
+    changeCopy();
+    const before = scene.kinds().length;
+
+    // Act
+    await sut();
+
+    // Assert
+    expect(kindsAfter(before)).toEqual(['pause', 'stop', 'halted', 'settled']);
+    expect(scene.journal()).toContainEqual({
+      kind: 'halted',
+      path: scene.path,
+      item: 'T-001',
+      reason: ITEM_CHANGED,
+      at: expect.any(String),
+    });
+  });
+
+  it('Given a cleanup whose copy changed, When the project is paused now, Then it is halted', async () => {
+    // Arrange
+    const sut = pauseNow;
+    const { end } = await openCleaning('merge');
+    changeCopy();
+
+    // Act
+    await sut();
+    await end;
+
+    // Assert
+    expect(scene.journal()).toContainEqual(
+      expect.objectContaining({ kind: 'halted', reason: CLEANUP_CHANGED }),
+    );
+  });
+
+  it('Given a pause killed after it stopped a cleanup whose copy changed, When start comes again, Then the project is halted and no cleanup is launched', async () => {
+    // Arrange
+    const sut = start;
+    const { end } = await openCleaning('merge');
+    changeCopy();
+    cutAt({ when: 'after', line: 1, kind: 'stop' });
+    await expect(pauseNow()).rejects.toThrow('killed after stop');
+    cutAt(undefined);
+    await end;
+
+    // Act
+    await toEnd(sut(scene.run));
+
+    // Assert
+    expect(scene.kinds().filter((kind) => kind === 'halted')).toHaveLength(1);
+    expect(scene.kinds().slice(-4)).toEqual([
+      'halted',
+      'stop',
+      'settled',
+      'state',
+    ]);
+    expect(openings()).toHaveLength(2);
+  });
 });

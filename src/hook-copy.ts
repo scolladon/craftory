@@ -9,8 +9,14 @@ import {
   readFileSync,
 } from 'node:fs';
 import { basename, dirname, join, relative } from 'node:path';
+import type { Transition } from './journal.ts';
 
 type HookedRun = { readonly stateDir: string; readonly hooks?: string };
+type NamedRun = HookedRun & {
+  readonly path: string;
+  readonly item: string;
+  readonly name: string;
+};
 
 export const RECORDER_ENTRY = 'record-event.ts';
 export const GUARD_ENTRY = 'guard-call.ts';
@@ -86,3 +92,13 @@ export const isHookCopyChanged = (
   home: string,
   { stateDir, hooks }: HookedRun,
 ): boolean => hooks !== undefined && !holdsHash(home, stateDir, hooks);
+
+export const changedCopyHalt = (
+  home: string,
+  run: NamedRun,
+): Transition | undefined => {
+  if (!isHookCopyChanged(home, run)) return undefined;
+  const { path, item, name } = run;
+  const reason = `the hook copy of ${name} changed`;
+  return { kind: 'halted', path, item, reason };
+};

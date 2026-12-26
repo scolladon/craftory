@@ -29,7 +29,7 @@ import {
   unsettledRun,
 } from './hand-off.ts';
 import { journalPath, runsPath } from './home.ts';
-import { isHookCopyChanged } from './hook-copy.ts';
+import { changedCopyHalt, isHookCopyChanged } from './hook-copy.ts';
 import {
   appendEvent,
   readJournalSoFar,
@@ -78,7 +78,7 @@ type Delivery = {
   readonly url: string;
 };
 
-// A run whose hook copy changed has no status, even when the session wrote one.
+// A run whose hook copy changed has no status, even when the session wrote one. A cut cleanup has none either.
 type End = {
   readonly status?: Status;
   readonly outcome: Transition | undefined;
@@ -135,10 +135,9 @@ const reportedEnd = ({ gh, home }: Start, run: Run): End => {
 };
 
 const endOf = (start: Start, run: Run): End => {
-  if (!isHookCopyChanged(start.home, run)) return reportedEnd(start, run);
-  const { name, path, item } = run;
-  const reason = `the hook copy of ${name} changed`;
-  return { outcome: { kind: 'halted', path, item, reason } };
+  const halt = changedCopyHalt(start.home, run);
+  if (halt !== undefined) return { outcome: halt };
+  return isCutCleanup(run) ? { outcome: undefined } : reportedEnd(start, run);
 };
 
 const hasOutcome = ({ item, since }: Run): boolean =>
@@ -149,7 +148,7 @@ const hasOutcome = ({ item, since }: Run): boolean =>
 
 const journalEnd = (start: Start, run: Run): void => {
   const { home } = start;
-  if (hasOutcome(run) || isCutCleanup(run)) return;
+  if (hasOutcome(run)) return;
   const { path } = run;
   const { status, outcome } = endOf(start, run);
   const last = stillUnsettled(home, run);

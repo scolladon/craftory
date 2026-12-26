@@ -1,5 +1,5 @@
 import { discardOf, pendingDiscard } from './cleanup.ts';
-import { runIdOf } from './craft.ts';
+import { runIdIfAny } from './craft.ts';
 import { isOver, lastRunOf, type Run, unsettledHandOff } from './hand-off.ts';
 import { journalPath } from './home.ts';
 import { isHookCopyChanged } from './hook-copy.ts';
@@ -61,14 +61,14 @@ const orderFresh = (
     throw new Error(`a new run of ${item} takes no message`);
   refuseSecondDiscard(home, run);
   // The transcript may be gone since the first discard.
-  const runId = discardOf(home, run)?.runId ?? runIdOf(home, run);
+  const runId = discardOf(home, run)?.runId ?? runIdIfAny(home, run);
   appendEvent(journalPath(home), {
     kind: 'discard',
     path,
     item,
     stateDir,
-    runId,
     origin: 'cli',
+    ...(runId === undefined ? {} : { runId }),
   });
 };
 
