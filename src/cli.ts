@@ -3,7 +3,6 @@ import { createInterface } from 'node:readline/promises';
 import type { Readable, Writable } from 'node:stream';
 import { parseArgs } from 'node:util';
 import {
-  type Approvals,
   type Ask,
   approvalsFrom,
   approvalsOf,
@@ -15,6 +14,13 @@ import {
   widenedBy,
 } from './approvals.ts';
 import { findFaults } from './backlog.ts';
+import {
+  type Caps,
+  capEntriesOf,
+  capsFrom,
+  isCapEntry,
+  widenedCaps,
+} from './caps.ts';
 import { fetchDefaultBranch, readFromDefaultBranch } from './default-branch.ts';
 import { journalPath } from './home.ts';
 import { init, linesToCommit } from './init.ts';
@@ -42,14 +48,14 @@ const LINE_END = '\n';
 const USAGE = [
   'usage: craftory init [--name <name>] [--path <dir>] [--backlog <file>] [--prd <file>]',
   '                     [--engine <engine>] [--config <name>] [--channel <channel>]',
-  '                     [--policy <action>=<verdict>]...',
+  '                     [--policy <action>=<verdict>|item-cap=<tokens>|system-cap=<tokens>]...',
   '       craftory start [<item>]',
   '       craftory accept <item>',
   '       craftory park <item>',
   '       craftory skip <item>',
   '       craftory retry [--fresh] <item> [<message>]',
   '       craftory pause [--now]',
-  '       craftory policy [<action>=<verdict>]...',
+  '       craftory policy [<action>=<verdict>|item-cap=<tokens>|system-cap=<tokens>]...',
   '       craftory backlog lint',
 ].join(LINE_END);
 const PROJECT_OPTIONS = {
@@ -65,9 +71,19 @@ const PROJECT_OPTIONS = {
 const RETRY_OPTIONS = { fresh: { type: 'boolean' } } as const;
 const LIMIT =
   'limit: a session runs as your user. It can change the hooks of craftory between two looks, write in its home, or answer its questions. Only a sandbox of the system prevents it.';
+const CAP_LIMIT =
+  'limit: a cap is compared with what the transcripts hold: 1.8 % under the bill on 21 sessions, 20.8 % on the worst one. The turn in flight is not seen, nor a session with no transcript.';
 const NEXT_START = 'applies from the next craftory start';
 // The item and the config name are parts of the launched prompt: a space in one would add a flag.
 const PROMPT_WORD = /^\w[\w-]*$/;
+
+type Settings = Pick<Project, 'policy' | 'caps'>;
+type CappedProject = Project & { readonly caps: Partial<Caps> };
+
+const settingsFrom = (entries: readonly string[]): Settings => ({
+  policy: approvalsFrom(entries.filter((entry) => !isCapEntry(entry))),
+  caps: capsFrom(entries.filter(isCapEntry)),
+});
 
 const projectFrom = (args: readonly string[], directory: string): Project => {
   const { values } = parseArgs({ args: [...args], options: PROJECT_OPTIONS });
@@ -80,7 +96,7 @@ const projectFrom = (args: readonly string[], directory: string): Project => {
     name: name ?? basename(checkout),
     path: checkout,
     ...settled,
-    policy: approvalsFrom(policy),
+    ...settingsFrom(policy),
   };
 };
 
@@ -142,10 +158,13 @@ const confirmChanges = async (
 };
 
 const wideningOf = (
-  { name, policy }: Project,
-  after: Approvals,
+  { name, policy, caps }: Project,
+  after: Settings,
 ): readonly string[] => {
-  const widened = widenedBy(policy, after);
+  const widened = [
+    ...widenedBy(policy, after.policy),
+    ...widenedCaps(caps, after.caps),
+  ];
   if (widened.length === 0) return [];
   return [`approve ${widened.join(LIST_SEPARATOR)} in ${name}`];
 };
@@ -160,7 +179,7 @@ const changesOf = (home: string, project: Project): readonly string[] => {
   const replaced = replacedBy(home, project);
   const before = registeredAt(home, project.path);
   if (before === undefined) return replaced;
-  return [...replaced, ...wideningOf(before, project.policy)];
+  return [...replaced, ...wideningOf(before, project)];
 };
 
 const runInit = async (
@@ -178,6 +197,7 @@ const runInit = async (
   await confirmChanges(invocation, () => changesOf(home, project));
   init(home, project);
   console.log(LIMIT);
+  console.log(CAP_LIMIT);
   for (const line of linesToCommit(project)) console.log(line);
 };
 
@@ -262,34 +282,36 @@ const orderPause = async (
   if (now) await cutRun(invocation.claude, home, project);
 };
 
-const writePolicy = (
-  home: string,
-  project: Project,
-  approvals: Approvals,
-): void => {
-  const { path } = project;
-  registerProject(home, { ...project, policy: approvals });
+const writePolicy = (home: string, project: CappedProject): void => {
+  const { path, policy, caps } = project;
+  registerProject(home, project);
   appendEvent(journalPath(home), {
     kind: 'policy',
     path,
-    approvals,
+    approvals: policy,
+    caps,
     origin: 'cli',
   });
 };
+
+const settledBy = (project: Project, given: Settings): CappedProject => ({
+  ...project,
+  policy: approvalsOf({ ...project.policy, ...given.policy }),
+  caps: { ...project.caps, ...given.caps },
+});
 
 const setPolicy = async (
   invocation: Invocation,
   entries: readonly string[],
 ): Promise<void> => {
   const home = homeOf(invocation);
-  const given = approvalsFrom(entries);
+  const given = settingsFrom(entries);
   await confirmChanges(invocation, () => {
     const before = projectAt(home, invocation.directory);
-    return wideningOf(before, { ...before.policy, ...given });
+    return wideningOf(before, settledBy(before, given));
   });
-  // An approval that the entries do not name may have changed during the answer.
-  const project = projectAt(home, invocation.directory);
-  writePolicy(home, project, approvalsOf({ ...project.policy, ...given }));
+  // An entry that the order does not name may have changed during the answer.
+  writePolicy(home, settledBy(projectAt(home, invocation.directory), given));
 };
 
 const runPolicy = async (
@@ -298,8 +320,11 @@ const runPolicy = async (
 ): Promise<void> => {
   if (entries.length > 0) await setPolicy(invocation, entries);
   const project = projectAt(homeOf(invocation), invocation.directory);
-  for (const entry of entriesOf(project.policy)) console.log(entry);
+  const { policy, caps } = project;
+  for (const entry of [...entriesOf(policy), ...capEntriesOf(caps)])
+    console.log(entry);
   console.log(LIMIT);
+  console.log(CAP_LIMIT);
   if (entries.length > 0) console.log(NEXT_START);
 };
 

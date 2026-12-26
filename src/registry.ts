@@ -1,5 +1,6 @@
 import { lstatSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import type { Caps } from './caps.ts';
 
 export type Project = {
   readonly name: string;
@@ -10,6 +11,8 @@ export type Project = {
   readonly config?: string;
   readonly channel: string;
   readonly policy: Readonly<Record<string, string>>;
+  // The records written before there were caps have none.
+  readonly caps?: Partial<Caps>;
 };
 
 type Registry = Readonly<Record<string, Project>>;
