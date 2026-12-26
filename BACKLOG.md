@@ -355,7 +355,7 @@
   - engine: plain
   - Delivers: a record of what Remote Control carries for a `--bg` session.
   - Evidence: a question reaches the phone and the answer returns.
-  - Record: `../craft-autonomy-ask-relay-spike/spike/autonomy/evidence/Q1.5-remote-control.md`, on CLI 2.1.337: pass, run before this backlog (PRD E10). A permission prompt works too (owner, 2026-12-26).
+  - Record: `../craft-autonomy-ask-relay-spike/spike/autonomy/evidence/Q1.5-remote-control.md`, on CLI 2.1.337: pass, run before this backlog (PRD E10). A permission prompt works too (owner, 2026-12-26). Run again on 2.1.358 with `remoteControlAtStartup` set and no flag: the question was answered from the phone, and a message typed in the desktop app reached the session.
 - [ ] **PB9** Probe: a long wait on a question under Remote Control
   - covers: ASK-3
   - size: S
