@@ -64,24 +64,35 @@ const promptFor = ({ run, runId, cause }: NamedLeftovers): string =>
     reportWith('BLOCKED cleanup: <reason>'),
   ].join(LINE_END);
 
-// The status of the last cleanup of a run. A cleanup that was cut, or never started, has none.
+// The lines of the last cleanup of a run, up to its end. A cleanup that never started has none.
 // A new discard asks for a new cleanup.
-const cleanupStatus = (
+const cleanupLines = (
   home: string,
   { path, stateDir }: Run,
-): Status | undefined => {
+): readonly JournalEvent[] => {
   const events = linesOf(home, path);
   const last = events.findLastIndex(
     (event) =>
       (event.kind === 'cleanup' && event.cleans === stateDir) ||
       (event.kind === 'discard' && event.stateDir === stateDir),
   );
-  if (events[last]?.kind !== 'cleanup') return undefined;
-  const end = events
-    .slice(last)
-    .find(({ kind }) => kind === 'status' || kind === 'settled');
-  return end?.kind === 'status' ? end.status : undefined;
+  if (events[last]?.kind !== 'cleanup') return [];
+  const lines = events.slice(last);
+  const end = lines.findIndex(
+    ({ kind }) => kind === 'status' || kind === 'settled',
+  );
+  return lines.slice(0, end + 1);
 };
+
+const cleanupStatus = (home: string, run: Run): Status | undefined =>
+  cleanupLines(home, run).find((line) => line.kind === 'status')?.status;
+
+// One that was stopped at its cap would spend as much again.
+const isCleanupOver = (home: string, run: Run): boolean =>
+  cleanupLines(home, run).some(
+    (line) =>
+      line.kind === 'status' || (line.kind === 'stop' && line.cause === 'cap'),
+  );
 
 export const discardOf = (
   home: string,
@@ -132,8 +143,7 @@ export const leftoversOf = (
     discard === undefined
       ? mergedByOwner(home, path)
       : lastRunOf(home, path, discard.item);
-  if (run === undefined || cleanupStatus(home, run) !== undefined)
-    return undefined;
+  if (run === undefined || isCleanupOver(home, run)) return undefined;
   if (discard !== undefined)
     return { run, runId: discard.runId, cause: 'discard' };
   return { run, runId: findRunId(home, run), cause: 'merge' };

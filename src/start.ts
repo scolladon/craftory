@@ -1,5 +1,6 @@
 import { mkdirSync } from 'node:fs';
 import { readItems } from './backlog.ts';
+import { cappedOutcome, excessOf } from './budget.ts';
 import { capsOf } from './caps.ts';
 import {
   cleanupOutcome,
@@ -39,6 +40,7 @@ import {
   type Transition,
 } from './journal.ts';
 import { settleAfterExit } from './leftovers.ts';
+import { cutOpenRun } from './pause.ts';
 import { printable } from './printable.ts';
 import { exited } from './processes.ts';
 import {
@@ -90,6 +92,7 @@ const OUTCOMES: readonly string[] = [
   'done',
   'awaiting-merge',
   'blocked',
+  'capped',
   'halted',
 ];
 const POLL_INTERVAL_MS = 1000;
@@ -164,6 +167,7 @@ const journalEnd = (start: Start, run: Run): void => {
 
 const stopCauseOf = ({ since }: Run): StopCause => {
   if (since.some(({ kind }) => kind === 'status')) return 'status';
+  if (since.some(({ kind }) => kind === 'capped')) return 'cap';
   return since.some(({ kind }) => kind === 'halted') ? 'halt' : 'pause';
 };
 
@@ -247,6 +251,18 @@ const silentRun = (run: Ordered, stateDir: string): Run | undefined => {
   return open;
 };
 
+const stopAtCap = async (
+  { claude, home, project }: Ordered,
+  open: Run | undefined,
+): Promise<void> => {
+  const excess = open && excessOf(home, project, open);
+  if (open === undefined || excess === undefined) return;
+  console.log(`${open.name} stops: ${excess.reason}`);
+  await cutOpenRun({ claude, home }, open, 'cap', (run) =>
+    cappedOutcome(home, run, excess),
+  );
+};
+
 const silentRunAtNextLook = async (
   run: Ordered,
   stateDir: string,
@@ -254,6 +270,7 @@ const silentRunAtNextLook = async (
   let open = silentRun(run, stateDir);
   for (let poll = 0; poll < POLLS_PER_LOOK && open !== undefined; poll += 1) {
     await delay(POLL_INTERVAL_MS);
+    await stopAtCap(run, silentRun(run, stateDir));
     open = silentRun(run, stateDir);
   }
   return open;
@@ -327,7 +344,7 @@ const freshScope = ({ home, project }: Start): Scope => {
 
 const refuseStopped = ({ events, path }: Scope, item: string): void => {
   const last = standingEvent(events, path, item);
-  if (last?.kind === 'blocked' || last?.kind === 'halted')
+  if (last !== undefined && 'reason' in last)
     throw new Error(`${item} is ${last.kind}: ${last.reason}`);
 };
 

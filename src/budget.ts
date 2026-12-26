@@ -1,0 +1,122 @@
+import { capsOf } from './caps.ts';
+import { pendingDiscard } from './cleanup.ts';
+import { linesOf, type Run } from './hand-off.ts';
+import type { JournalEvent, Transition } from './journal.ts';
+import { type SessionSpend, spendOf } from './meter.ts';
+import { printable } from './printable.ts';
+import type { Project } from './registry.ts';
+
+export type Budget = { readonly spent: number; readonly cap: number };
+
+export type Excess = {
+  // None when the spend cannot be read.
+  readonly tokens?: number;
+  readonly reason: string;
+};
+
+const isReached = ({ spent, cap }: Budget): boolean => spent >= cap;
+
+const raiseHint = (item: string): string =>
+  `craftory retry --cap <tokens> ${item} raises its cap`;
+
+// A session with no transcript is unknown, not zero: only what is known is compared.
+const sumOf = (rows: readonly SessionSpend[]): number =>
+  rows.reduce((sum, { tokens = 0 }) => sum + tokens, 0);
+
+// A retry line has no item: its state directory names the launch it opens again.
+const raisesOf = (
+  lines: readonly JournalEvent[],
+  item: string,
+): readonly number[] => {
+  const stateDirs = lines
+    .filter((line) => line.kind === 'launch')
+    .filter((line) => line.item === item)
+    .map(({ stateDir }) => stateDir);
+  return lines
+    .filter((line) => line.kind === 'retry' || line.kind === 'discard')
+    .filter(({ stateDir }) => stateDirs.includes(stateDir))
+    .flatMap(({ cap }) => cap ?? []);
+};
+
+// Claude Code removes old transcripts: the line of a stop at the cap keeps its figure.
+const cappedTokensOf = (
+  lines: readonly JournalEvent[],
+  item: string,
+): readonly number[] =>
+  lines
+    .filter((line) => line.kind === 'capped')
+    .filter((line) => line.item === item)
+    .map(({ tokens }) => tokens);
+
+// The runs before a fresh retry count too, or each fresh retry would have a whole new cap.
+export const itemBudget = (
+  home: string,
+  project: Project,
+  item: string,
+): Budget => {
+  const { path } = project;
+  const lines = linesOf(home, path);
+  const rows = spendOf(
+    home,
+    path,
+    (session) => session.kind === 'launch' && session.item === item,
+  );
+  return {
+    spent: Math.max(sumOf(rows), ...cappedTokensOf(lines, item)),
+    cap: Math.max(capsOf(project).item, ...raisesOf(lines, item)),
+  };
+};
+
+const itemExcess = (
+  home: string,
+  project: Project,
+  { item }: Run,
+): Excess | undefined => {
+  const budget = itemBudget(home, project, item);
+  if (!isReached(budget)) return undefined;
+  const { spent, cap } = budget;
+  const reason = `${spent} of ${cap} tokens spent: ${raiseHint(item)}`;
+  return { tokens: spent, reason };
+};
+
+const cleanupExcess = (
+  home: string,
+  project: Project,
+  { path, name }: Run,
+): Excess | undefined => {
+  const cap = capsOf(project).system;
+  const rows = spendOf(home, path, (session) => session.name === name);
+  const spent = sumOf(rows);
+  if (!isReached({ spent, cap })) return undefined;
+  const reason = `${name} spent ${spent} of ${cap} tokens: craftory policy system-cap=<tokens> raises the cap of the next one`;
+  return { tokens: spent, reason };
+};
+
+// Undefined under the cap. A session whose spend cannot be read would go on with no cap.
+export const excessOf = (
+  home: string,
+  project: Project,
+  run: Run,
+): Excess | undefined => {
+  const read = run.cleans === undefined ? itemExcess : cleanupExcess;
+  try {
+    return read(home, project, run);
+  } catch (error) {
+    const { message } = error as Error;
+    const reason = `the spend of ${run.name} cannot be read: ${message}`;
+    return { reason: printable(reason) };
+  }
+};
+
+// After a merge the item is done: a cleanup that is stopped changes nothing for it.
+export const cappedOutcome = (
+  home: string,
+  { path, item, cleans }: Run,
+  { tokens, reason }: Excess,
+): Transition | undefined => {
+  if (cleans !== undefined && pendingDiscard(home, path) === undefined)
+    return undefined;
+  if (cleans !== undefined || tokens === undefined)
+    return { kind: 'blocked', path, item, reason };
+  return { kind: 'capped', path, item, tokens, reason };
+};

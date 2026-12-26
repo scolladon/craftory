@@ -53,6 +53,10 @@ export const CAPS = { item: 20_000_000, system: 1_000_000 };
 export const promptOf = (item: string): string =>
   `${CRAFT_COMMAND} ${POLICY_FLAGS} ${item}`;
 
+// The stub gives this id to the session of the launch of this number.
+export const sessionIdOf = (session: number): string =>
+  `aaaaaaa${session}${FULL_ID.slice(8)}`;
+
 // The kill comes at this line of the journal, counted from `cutAt`.
 const cutting: { cut: Cut | undefined; lines: number } = {
   cut: undefined,
@@ -135,8 +139,8 @@ export const openScene = (mode: string, state = 'MERGED') => {
   const attach = (session: number) => {
     const attached = startProcess();
     const stopped = join(root, 'stopped');
-    const id = `aaaaaaa${session}`;
-    const sessionId = `${id}${FULL_ID.slice(id.length)}`;
+    const sessionId = sessionIdOf(session);
+    const id = sessionId.slice(0, 8);
     const listing = JSON.stringify([{ id, sessionId, pid: attached.pid }]);
     const stub = readFileSync(run.claude, 'utf8');
     writeFileSync(
@@ -153,9 +157,29 @@ export const openScene = (mode: string, state = 'MERGED') => {
     };
   };
 
+  // The lines of another process come once, while `claude` answers this command.
+  const meanwhile = (command: string, ...events: readonly Transition[]) => {
+    const lines = join(root, 'meanwhile');
+    const at = new Date().toISOString();
+    writeFileSync(
+      lines,
+      events.map((event) => `${JSON.stringify({ ...event, at })}\n`).join(''),
+    );
+    const write = `cat '${lines}' >> '${journalFile}'; : > '${lines}'`;
+    const stub = readFileSync(run.claude, 'utf8');
+    writeFileSync(
+      run.claude,
+      stub.replace(
+        'exec',
+        () => `[ "$1" = ${command} ] && { ${write}; }\nexec`,
+      ),
+    );
+  };
+
   return {
     root,
     home,
+    meanwhile,
     path,
     run,
     append,

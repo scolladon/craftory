@@ -76,6 +76,12 @@ const STATUS = { kind: 'unknown', line: 'cut' } as const;
 const REFUSED = { item: 'T-001', reason: 'cut' } as const;
 const OUTCOMES = [
   (path: string): Transition => ({ kind: 'blocked', path, ...REFUSED }),
+  (path: string): Transition => ({
+    kind: 'capped',
+    path,
+    tokens: 20,
+    ...REFUSED,
+  }),
   (path: string): Transition => ({ kind: 'halted', path, ...REFUSED }),
   (path: string): Transition => ({
     kind: 'awaiting-merge',

@@ -6,7 +6,7 @@ import type { Status } from './status.ts';
 export type Origin = 'cli';
 
 export type StopCause =
-  'status' | 'pause' | 'copy' | 'retry' | 'discard' | 'halt';
+  'status' | 'pause' | 'cap' | 'copy' | 'retry' | 'discard' | 'halt';
 
 export type ResumeCause = 'crash' | 'retry';
 
@@ -60,6 +60,8 @@ export type Transition =
       readonly stateDir: string;
       readonly origin: Origin;
       readonly message?: string;
+      // The cap of the item from this order on.
+      readonly cap?: number;
     }
   | {
       // The order to remove what the run in this state directory left, then to build its item again.
@@ -70,6 +72,7 @@ export type Transition =
       // None when the session named no run: nothing can be told to remove what it left.
       readonly runId?: string;
       readonly origin: Origin;
+      readonly cap?: number;
     }
   | {
       // The launch of a system session. `cleans` is the state directory of the run it cleans.
@@ -103,6 +106,13 @@ export type Transition =
       readonly kind: 'blocked';
       readonly path: string;
       readonly item: string;
+      readonly reason: string;
+    }
+  | {
+      readonly kind: 'capped';
+      readonly path: string;
+      readonly item: string;
+      readonly tokens: number;
       readonly reason: string;
     }
   | {

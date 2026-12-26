@@ -85,8 +85,9 @@ export const heldState = (
 const blockedReasons = ({ events, path, items }: Scope): readonly string[] =>
   items.flatMap(({ done, id }) => {
     const last = standingEvent(events, path, id);
-    if (done || last?.kind !== 'blocked') return [];
-    return [`${id} is blocked: ${last.reason}`];
+    if (done || (last?.kind !== 'blocked' && last?.kind !== 'capped'))
+      return [];
+    return [`${id} is ${last.kind}: ${last.reason}`];
   });
 
 const unmetReason = ({ events, path, items }: Scope, item: Item): string => {

@@ -47,6 +47,14 @@ const skip = (item: string) =>
   at({ kind: 'skip', path: TOY, item, origin: 'cli' });
 const blocked = (item: string) =>
   at({ kind: 'blocked', path: TOY, item, reason: 'tests are red' });
+const capped = (item: string) =>
+  at({
+    kind: 'capped',
+    path: TOY,
+    item,
+    tokens: 20,
+    reason: '20 of 10 tokens spent',
+  });
 const halted = (item: string, path = TOY) =>
   at({ kind: 'halted', path, item, reason: 'its cause' });
 const awaitingMerge = (item: string) =>
@@ -207,6 +215,20 @@ describe('restingState', () => {
       events: [...allParked, blocked('T-002'), blocked('T-001')],
       expected: blockedOn(
         'T-001 is blocked: tests are red; T-002 is blocked: tests are red',
+      ),
+    },
+    {
+      given: 'all parked, T-001 capped and T-002 blocked',
+      events: [...allParked, capped('T-001'), blocked('T-002')],
+      expected: blockedOn(
+        'T-001 is capped: 20 of 10 tokens spent; T-002 is blocked: tests are red',
+      ),
+    },
+    {
+      given: 'T-001 capped and its dependent accepted',
+      events: [...allParked, capped('T-001'), accept('T-003')],
+      expected: stalledOn(
+        'T-001 is capped: 20 of 10 tokens spent; T-003 depends on T-001 (capped)',
       ),
     },
     {
