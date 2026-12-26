@@ -56,6 +56,8 @@ const NOT_YES = [
   { given: 'an empty answer', answer: '' },
 ];
 const CTRL_C = '\u0003';
+const RAW = 't\u009fo\u001b[2Jy';
+const SHOWN = 't o [2Jy';
 
 describe('craftory', () => {
   let root: string;
@@ -1517,6 +1519,54 @@ describe('craftory', () => {
       expect(print).not.toHaveBeenCalled();
     });
   });
+
+  it.each([
+    {
+      order: 'an accept in a project',
+      setUp: () => invoke(...INIT, '--name', RAW),
+      args: ['accept', 'T-001'],
+      change: `accept T-001 in ${SHOWN}`,
+    },
+    {
+      order: 'a wider policy of a project',
+      setUp: () => invoke(...INIT, '--name', RAW),
+      args: ['policy', 'external-send=always'],
+      change: `approve external-send=always in ${SHOWN}`,
+    },
+    {
+      order: 'an init that replaces a path',
+      setUp: () => invoke(...INIT, '--name', 'toy', '--path', `/${RAW}`),
+      args: [...INIT, ...AS_BEFORE],
+      change: `replace toy at /${SHOWN}`,
+    },
+    {
+      order: 'a fresh retry of a run',
+      setUp: async () => {
+        await invoke(...INIT, '--name', RAW);
+        await expect(invokeOn('blocked')('start', 'T-001')).rejects.toThrow(
+          'T-001 is blocked',
+        );
+      },
+      args: ['retry', '--fresh', 'T-001'],
+      change: `discard ${SHOWN}-T-001-1 and build T-001 again`,
+    },
+  ])(
+    'Given $order whose name holds control characters, When the owner says no, Then the question and the refusal hold none',
+    async ({ setUp, args, change }) => {
+      // Arrange
+      const sut = craftory;
+      await setUp();
+      const { input, output, questions } = terminal('n');
+
+      // Act / Assert
+      await expect(
+        sut({ ...invocation(...args), input, output }),
+      ).rejects.toThrow(
+        new Error(`nothing changed: ${change} needs your yes at a terminal`),
+      );
+      expect(questions).toEqual([`${change}? [y/N] `]);
+    },
+  );
 
   it.each([
     [[]],

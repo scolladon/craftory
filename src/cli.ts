@@ -119,11 +119,12 @@ const confirm = async (
   invocation: Invocation,
   change: string,
 ): Promise<void> => {
+  const shown = printable(change);
   const answer = invocation.input.isTTY
-    ? await askAtTerminal(invocation, (ask) => ask(`${change}? [y/N] `))
+    ? await askAtTerminal(invocation, (ask) => ask(`${shown}? [y/N] `))
     : '';
   if (!isYes(answer))
-    throw new Error(`nothing changed: ${change} needs your yes at a terminal`);
+    throw new Error(`nothing changed: ${shown} needs your yes at a terminal`);
 };
 
 const confirmChanges = async (
@@ -147,7 +148,7 @@ const wideningOf = (
 const replacedBy = (home: string, project: Project): readonly string[] =>
   readProjects(home)
     .filter(({ name, path }) => name === project.name && path !== project.path)
-    .map(({ name, path }) => `replace ${name} at ${printable(path)}`);
+    .map(({ name, path }) => `replace ${name} at ${path}`);
 
 const changesOf = (home: string, project: Project): readonly string[] => {
   const replaced = replacedBy(home, project);
