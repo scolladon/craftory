@@ -250,6 +250,22 @@ describe('the hook copy', () => {
     expect(isChanged).toBe(false);
   });
 
+  it('Given a link to a directory where the copy goes, When the hooks are copied and hashed, Then the refusal names the copy', () => {
+    // Arrange
+    const sut = hookHash;
+    const elsewhere = join(root, 'elsewhere');
+    mkdirSync(elsewhere);
+    mkdirSync(join(home, 'hooks'));
+    symlinkSync(elsewhere, copy);
+    copyHooks(home, stateDir);
+
+    // Act
+    const hashing = () => sut(home, stateDir);
+
+    // Assert
+    expect(hashing).toThrow(`not a directory: ${copy}`);
+  });
+
   it('Given a run launched with no hash and no copy, When it is checked, Then it is not changed', () => {
     // Arrange
     const sut = isHookCopyChanged;
