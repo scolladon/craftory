@@ -5,7 +5,7 @@ const REFUSED = 'never';
 const ENTRY =
   /^(push|propose|integrate|external-send|backlog-write)=(always|never)$/;
 const REQUIRED = ['push', 'propose'];
-const LIST_SEPARATOR = ' and ';
+export const LIST_SEPARATOR = ' and ';
 const YES = /^y(es)?$/i;
 
 // What holds for an action the owner said nothing about, in the order the flags are passed.
@@ -48,6 +48,19 @@ export const approvalsOf = (policy: Approvals): Approvals => {
 export const entriesOf = (policy: Approvals): readonly string[] =>
   Object.entries(approvalsOf(policy)).map((approval) => approval.join('='));
 
+// Compared once complete, so that a default and `teardown` are seen.
+export const widenedBy = (
+  before: Approvals,
+  after: Approvals,
+): readonly string[] => {
+  const held = entriesOf(before);
+  return entriesOf(after).filter(
+    (entry) => entry.endsWith(`=${APPROVED}`) && !held.includes(entry),
+  );
+};
+
+export const isYes = (answer: string): boolean => YES.test(answer);
+
 export const refuseUnpublishable = (policy: Approvals): void => {
   const missing = REQUIRED.filter((action) => policy[action] !== APPROVED);
   if (missing.length > 0)
@@ -65,7 +78,7 @@ export const askMissing = async (
     if (action in given) continue;
     const answer = await ask(question);
     if (answer === '') continue;
-    policy = { ...policy, [action]: YES.test(answer) ? APPROVED : REFUSED };
+    policy = { ...policy, [action]: isYes(answer) ? APPROVED : REFUSED };
   }
   return policy;
 };

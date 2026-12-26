@@ -1,6 +1,12 @@
 import { discardOf, pendingDiscard } from './cleanup.ts';
 import { runIdIfAny } from './craft.ts';
-import { isOver, lastRunOf, type Run, unsettledHandOff } from './hand-off.ts';
+import {
+  isOver,
+  lastRunOf,
+  linesOf,
+  type Run,
+  unsettledHandOff,
+} from './hand-off.ts';
 import { journalPath } from './home.ts';
 import { isHookCopyChanged } from './hook-copy.ts';
 import { appendEvent, readJournalSoFar } from './journal.ts';
@@ -14,7 +20,12 @@ export type RetryOrder = {
   readonly mode: 'continue' | 'fresh';
 };
 
-type Host = { readonly claude: string; readonly home: string };
+export type Host = {
+  readonly claude: string;
+  readonly home: string;
+  // Throws when the owner does not say yes to the change.
+  readonly confirm: (change: string) => Promise<void>;
+};
 
 const RETRY_MESSAGE =
   'The owner has removed what blocked this run. Continue the same run to its end.';
@@ -51,17 +62,24 @@ const refuseSecondDiscard = (home: string, { path, item }: Run): void => {
     );
 };
 
-const orderFresh = (
-  { home }: Host,
-  run: Run,
-  message: string | undefined,
-): void => {
-  const { path, item, stateDir } = run;
-  if (message !== undefined)
-    throw new Error(`a new run of ${item} takes no message`);
-  refuseSecondDiscard(home, run);
-  // The transcript may be gone since the first discard.
-  const runId = discardOf(home, run)?.runId ?? runIdIfAny(home, run);
+const confirmDiscard = async (
+  { home, confirm }: Host,
+  { name, path, item }: Run,
+): Promise<void> => {
+  const seen = linesOf(home, path).length;
+  await confirm(`discard ${name} and build ${item} again`);
+  // An answer can take hours: a start may have gone on, or ended this run.
+  if (linesOf(home, path).length > seen)
+    throw new Error(
+      'nothing changed: the project went on before your yes, give the order again',
+    );
+};
+
+const appendDiscard = (
+  home: string,
+  { path, item, stateDir }: Run,
+  runId: string | undefined,
+): void =>
   appendEvent(journalPath(home), {
     kind: 'discard',
     path,
@@ -70,6 +88,20 @@ const orderFresh = (
     origin: 'cli',
     ...(runId === undefined ? {} : { runId }),
   });
+
+const orderFresh = async (
+  host: Host,
+  run: Run,
+  message: string | undefined,
+): Promise<void> => {
+  const { home } = host;
+  if (message !== undefined)
+    throw new Error(`a new run of ${run.item} takes no message`);
+  refuseSecondDiscard(home, run);
+  // The transcript may be gone since the first discard.
+  const runId = discardOf(home, run)?.runId ?? runIdIfAny(home, run);
+  await confirmDiscard(host, run);
+  appendDiscard(home, run, runId);
 };
 
 const refuseLost = ({ claude, home }: Host, run: Run): void => {
@@ -101,11 +133,11 @@ const orderContinued = (
   });
 };
 
-export const orderRetry = (
+export const orderRetry = async (
   host: Host,
   { path }: Project,
   { item, message, mode }: RetryOrder,
-): void => {
+): Promise<void> => {
   const { home } = host;
   refuseBusy(home, path);
   const run = runToRetry(home, path, item);
@@ -114,7 +146,7 @@ export const orderRetry = (
     isOver(run.stateDir) ||
     discardOf(home, run) !== undefined;
   const order = isFresh ? orderFresh : orderContinued;
-  order(host, run, message);
+  await order(host, run, message);
 };
 
 export const isRetryPending = ({ retry, since }: Run): boolean =>
