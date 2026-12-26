@@ -214,6 +214,8 @@ const RUN_TEXTS = [
   { command: 'echo $(( $(git push) + 1 ))', reason: PUSH_REFUSED },
   { command: 'echo "$(( $(git push) + 1 ))"', reason: PUSH_REFUSED },
   { command: '(( $(git push) + 1 ))', reason: PUSH_REFUSED },
+  { command: 'echo $(( $(git <f push) ))', reason: PUSH_REFUSED },
+  { command: 'echo $(( (1+$(git <f push)) ))', reason: PUSH_REFUSED },
   { command: '((1<<E))\ngit push\nE', reason: PUSH_REFUSED },
   { command: '(( (1<<E) + 1 ))\ngit push\nE', reason: PUSH_REFUSED },
   { command: 'echo "$(sudo case x)"; git push', reason: PUSH_REFUSED },
@@ -289,6 +291,10 @@ const RUN_TEXTS = [
     reason: PUSH_REFUSED,
   },
   { command: '(( ((1+(2))) <<E ))\ngit push\nE', reason: PUSH_REFUSED },
+  {
+    command: `echo $(( ${'('.repeat(10)}1${')'.repeat(10)} <<E ))\ngit push\nE`,
+    reason: PUSH_REFUSED,
+  },
   { command: "echo it\\'s; git push; echo it\\'s", reason: PUSH_REFUSED },
   { command: 'echo \\"; git push; echo \\"', reason: PUSH_REFUSED },
   {
@@ -367,6 +373,8 @@ const LIMITS = [
   'gh api -X PUT repos/o/r/pulls/1/merge',
   'env -S "git push"',
   'sudo -p x git push',
+  `echo $(( ${'('.repeat(11)}1${')'.repeat(11)} <<E ))\ngit push\nE`,
+  "x=$(cat <<E\nE) '\nE\n)\ngit push\necho ''",
 ];
 const ORDERS = [
   'craftory',

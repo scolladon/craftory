@@ -163,7 +163,7 @@ const endCommand = (reading: Reading): void => {
 };
 
 const commandsOfArithmetic = ({ inner }: Found): string[] =>
-  commandsIn(inner.replaceAll('<', ' '));
+  commandsIn(inner.replaceAll('<<', ' '));
 
 // The body of a heredoc opened before a substitution starts after it.
 const readSubstitution = (cursor: Cursor): string[] => {
