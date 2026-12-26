@@ -262,6 +262,21 @@ const orderPause = async (
   if (now) await cutRun(invocation.claude, home, project);
 };
 
+const writePolicy = (
+  home: string,
+  project: Project,
+  approvals: Approvals,
+): void => {
+  const { path } = project;
+  registerProject(home, { ...project, policy: approvals });
+  appendEvent(journalPath(home), {
+    kind: 'policy',
+    path,
+    approvals,
+    origin: 'cli',
+  });
+};
+
 const setPolicy = async (
   invocation: Invocation,
   entries: readonly string[],
@@ -274,15 +289,7 @@ const setPolicy = async (
   });
   // An approval that the entries do not name may have changed during the answer.
   const project = projectAt(home, invocation.directory);
-  const approvals = approvalsOf({ ...project.policy, ...given });
-  const { path } = project;
-  registerProject(home, { ...project, policy: approvals });
-  appendEvent(journalPath(home), {
-    kind: 'policy',
-    path,
-    approvals,
-    origin: 'cli',
-  });
+  writePolicy(home, project, approvalsOf({ ...project.policy, ...given }));
 };
 
 const runPolicy = async (

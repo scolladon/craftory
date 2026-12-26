@@ -75,19 +75,11 @@ const confirmDiscard = async (
     );
 };
 
-const orderFresh = async (
-  host: Host,
-  run: Run,
-  message: string | undefined,
-): Promise<void> => {
-  const { home } = host;
-  const { path, item, stateDir } = run;
-  if (message !== undefined)
-    throw new Error(`a new run of ${item} takes no message`);
-  refuseSecondDiscard(home, run);
-  // The transcript may be gone since the first discard.
-  const runId = discardOf(home, run)?.runId ?? runIdIfAny(home, run);
-  await confirmDiscard(host, run);
+const appendDiscard = (
+  home: string,
+  { path, item, stateDir }: Run,
+  runId: string | undefined,
+): void =>
   appendEvent(journalPath(home), {
     kind: 'discard',
     path,
@@ -96,6 +88,20 @@ const orderFresh = async (
     origin: 'cli',
     ...(runId === undefined ? {} : { runId }),
   });
+
+const orderFresh = async (
+  host: Host,
+  run: Run,
+  message: string | undefined,
+): Promise<void> => {
+  const { home } = host;
+  if (message !== undefined)
+    throw new Error(`a new run of ${run.item} takes no message`);
+  refuseSecondDiscard(home, run);
+  // The transcript may be gone since the first discard.
+  const runId = discardOf(home, run)?.runId ?? runIdIfAny(home, run);
+  await confirmDiscard(host, run);
+  appendDiscard(home, run, runId);
 };
 
 const refuseLost = ({ claude, home }: Host, run: Run): void => {
