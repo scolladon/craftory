@@ -50,3 +50,9 @@ Principles distilled from the owner's rulings. The decisions phase cites an entr
 - **Rule:** The end of a run goes from its status to the merge of its pull request. If a part of it was left to do at the start, that start finishes it and does not build the item again.
 - **Evidence:** R-156, R-157
 - **Counter-cases:** none
+
+## D-9 — A failed cleanup stops only the item that waits for it
+- **Trigger:** A design, a plan or a review proposes what follows a cleanup session that did not finish, whatever stopped it.
+- **Rule:** Tell it, and never launch it again without an order. After a merge the item stays done and the loop goes on. After a discard the item is blocked, since its new run needs the names.
+- **Evidence:** R-168, R-239
+- **Counter-cases:** none
