@@ -73,7 +73,8 @@ package.json  record-event.ts  guard-call.ts  src/recorder.ts  src/guard.ts  src
 
 - The hash is a SHA-256 over the relative path and the content of **each file that is there**, sorted. It does not read craftory's list of files:
   after an upgrade that adds one, an older copy would look changed.
-- A file that was added counts as a change. So does a file replaced by a link.
+- A file that was added counts as a change. So does a link, added or in place of a file or of `src`: Node imports from the real path of a link, so its
+  target can sit beside another guard. A link is hashed by its name alone, and is never read.
 - A copy that is gone or cannot be read is a changed copy.
 - The expected hash is on the launch line and on the cleanup line, under the key `hooks`.
 - A line written before this change has no `hooks`. Its run is not checked, and its hooks still run from the checkout: the two entries stay where they are.
@@ -141,7 +142,7 @@ draft, a whole build with a token in the environment left it in no file of the h
 
 | File | Change |
 |---|---|
-| `src/hook-copy.ts`, new, 66 lines | The copy, its hash and the check. Four functions, below |
+| `src/hook-copy.ts`, new, 80 lines | The copy, its hash and the check. Four functions, below |
 | `src/session-settings.ts` | `hookOf` gets the entries of the copy. The two checkout paths go. `guardGroup(entry, args)` |
 | `src/journal.ts` | `hooks?: string` on `launch` and `cleanup`; `'halt'` in `StopCause` |
 | `src/craft.ts`, `src/cleanup.ts` | `launchCraft` and `launchCleanup` call `copyHooks` before their line, and put `hookHash` on it |
