@@ -4,7 +4,7 @@ import type { Run } from './hand-off.ts';
 import { journalPath } from './home.ts';
 import { copyHooks, hookHash } from './hook-copy.ts';
 import { appendEvent, type Transition } from './journal.ts';
-import { eventsOf, readEvents } from './recorder.ts';
+import { transcriptOf } from './recorder.ts';
 import type { Project } from './registry.ts';
 import { launchSession, nextName } from './session-host.ts';
 import { sessionSettings } from './session-settings.ts';
@@ -74,15 +74,6 @@ export const launchCraft = (launch: CraftLaunch): void => {
   });
 };
 
-const transcriptOf = (home: string, fullId: string): string => {
-  const path = readEvents(home).find(
-    ({ payload }) => payload.session_id === fullId,
-  )?.payload.transcript_path;
-  if (typeof path !== 'string')
-    throw new Error(`no recorded transcript for the session ${fullId}`);
-  return path;
-};
-
 const stdoutOf = (line: string): string => {
   const entry: TranscriptEntry = JSON.parse(line);
   return entry.toolUseResult?.stdout ?? '';
@@ -111,14 +102,19 @@ const runIdIn = (
 export const findRunId = (
   home: string,
   { fullId, at }: LaunchedSession,
-): string | undefined => runIdIn(transcriptOf(home, fullId), at);
+): string | undefined => {
+  const transcript = transcriptOf(home, fullId);
+  if (transcript === undefined)
+    throw new Error(`no recorded transcript for the session ${fullId}`);
+  return runIdIn(transcript, at);
+};
 
 // A session that recorded no event has no transcript to look in.
 export const runIdIfAny = (
   home: string,
   session: LaunchedSession,
 ): string | undefined =>
-  eventsOf(home, session.fullId).length === 0
+  transcriptOf(home, session.fullId) === undefined
     ? undefined
     : findRunId(home, session);
 

@@ -9,7 +9,12 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { eventsOf, readEvents, recordEvent } from '../src/recorder.ts';
+import {
+  eventsOf,
+  readEvents,
+  recordEvent,
+  transcriptOf,
+} from '../src/recorder.ts';
 
 const INSTANT = '2026-12-21T09:30:00.000Z';
 const EARLIER_BYTES = 'earlier bytes\n';
@@ -207,6 +212,41 @@ describe('recorder', () => {
 
       // Assert
       expect(result).toEqual([]);
+    });
+  });
+
+  describe('transcriptOf', () => {
+    beforeEach(() => {
+      for (const session of ['s-1', 's-2'])
+        recordEvent(
+          home,
+          JSON.stringify({
+            session_id: session,
+            transcript_path: `/transcripts/${session}.jsonl`,
+          }),
+        );
+    });
+
+    it('Given the events of two sessions, When the transcript of the second is asked, Then its own path is given', () => {
+      // Arrange
+      const sut = transcriptOf;
+
+      // Act
+      const result = sut(home, 's-2');
+
+      // Assert
+      expect(result).toBe('/transcripts/s-2.jsonl');
+    });
+
+    it('Given the events of other sessions, When the transcript of a session with none is asked, Then there is none', () => {
+      // Arrange
+      const sut = transcriptOf;
+
+      // Act
+      const result = sut(home, 's-3');
+
+      // Assert
+      expect(result).toBeUndefined();
     });
   });
 });

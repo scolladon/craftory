@@ -4,6 +4,7 @@ import { join } from 'node:path';
 export type BackgroundTask = { readonly description: string };
 export type HookPayload = Readonly<Record<string, unknown>> & {
   readonly background_tasks?: readonly BackgroundTask[];
+  readonly transcript_path?: string;
 };
 export type RecordedEvent = {
   readonly at: string;
@@ -45,3 +46,8 @@ export const eventsOf = (
     ({ payload }) => payload.session_id === fullId,
   );
 };
+
+export const transcriptOf = (
+  home: string,
+  fullId: string,
+): string | undefined => eventsOf(home, fullId)[0]?.payload.transcript_path;
