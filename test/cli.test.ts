@@ -630,7 +630,7 @@ describe('craftory', () => {
     const FIRST_ID = `aaaaaaa1${FULL_ID.slice(8)}`;
     const SECOND_ID = `aaaaaaa2${FULL_ID.slice(8)}`;
     const PULL_REQUEST = MERGED.url;
-    const retried = invokeOn('blocked');
+    const retried = confirmedOn('blocked');
     const journalFile = () => join(home, 'journal');
     const journal = () => readJournal(journalFile());
     const launches = () =>
@@ -914,9 +914,114 @@ describe('craftory', () => {
       },
     );
 
+    const DISCARD = 'discard toy-T-001-1 and build T-001 again';
+    const DISCARDS = [
+      {
+        order: 'a fresh retry of a blocked item',
+        setUp: blockFirstItem,
+        args: ['retry', '--fresh', 'T-001'],
+      },
+      {
+        order: 'a plain retry of a run that is over',
+        setUp: () => endWith(`FINISHED ${PULL_REQUEST}`),
+        args: ['retry', 'T-001'],
+      },
+    ];
+
+    it.each(
+      DISCARDS.flatMap((discard) =>
+        NOT_YES.map((refusal) => ({ ...discard, ...refusal })),
+      ),
+    )(
+      'Given $given, When $order is ordered, Then it throws, journals nothing and calls no claude',
+      async ({ setUp, args, answer }) => {
+        // Arrange
+        const sut = answered;
+        await setUp();
+        const journaled = journal();
+        const called = calls(root);
+
+        // Act / Assert
+        await expect(sut(answer, ...args)).rejects.toThrow(
+          new Error(`nothing changed: ${DISCARD} needs your yes at a terminal`),
+        );
+        expect(journal()).toEqual(journaled);
+        expect(calls(root)).toEqual(called);
+      },
+    );
+
+    it.each(DISCARDS)(
+      'Given a terminal, When $order is ordered, Then one question names the run that goes',
+      async ({ setUp, args }) => {
+        // Arrange
+        const sut = craftory;
+        await setUp();
+        const { input, output, questions } = terminal('y');
+
+        // Act
+        await sut({ ...invocation(...args), input, output });
+
+        // Assert
+        expect(questions).toEqual([`${DISCARD}? [y/N] `]);
+      },
+    );
+
+    it('Given no terminal, When a blocked item is retried, Then its session is resumed', async () => {
+      // Arrange
+      const sut = invokeOn('blocked');
+      await blockFirstItem();
+
+      // Act
+      await sut('retry', 'T-001');
+
+      // Assert
+      expect(resumes()).toHaveLength(1);
+    });
+
+    it.each([
+      {
+        where: 'the project',
+        path: () => checkout,
+        end: 'nothing changed: the project went on before your yes, give the order again',
+        discards: 0,
+      },
+      {
+        where: 'another project',
+        path: () => root,
+        end: 'ended',
+        discards: 1,
+      },
+    ])(
+      'Given a line of $where journaled during the answer, When the owner says yes to a fresh retry, Then it ends with "$end" and $discards discard',
+      async ({ path, end, discards }) => {
+        // Arrange
+        const sut = craftory;
+        await blockFirstItem();
+        const { input, output } = terminal('y');
+        output.prependOnceListener('data', () =>
+          appendEvent(journalFile(), {
+            kind: 'start',
+            path: path(),
+            origin: 'cli',
+          }),
+        );
+        const order = invocation('retry', '--fresh', 'T-001');
+
+        // Act
+        const ended = await sut({ ...order, input, output }).then(
+          () => 'ended',
+          (error: Error) => error.message,
+        );
+
+        // Assert
+        expect(ended).toBe(end);
+        expect(kindsOf('discard')).toHaveLength(discards);
+      },
+    );
+
     it('Given a blocked item whose session is no longer listed, When it is retried, Then only a fresh retry is accepted', async () => {
       // Arrange
-      const sut = invokeOn('forgotten');
+      const sut = confirmedOn('forgotten');
       await blockFirstItem();
 
       // Act
@@ -967,7 +1072,7 @@ describe('craftory', () => {
       // Arrange
       const sut = retried;
       await blockFirstItem();
-      await invokeOn('dirty')('retry', '--fresh', 'T-001');
+      await confirmedOn('dirty')('retry', '--fresh', 'T-001');
 
       // Act
       await sut('retry', 'T-001');
@@ -999,7 +1104,7 @@ describe('craftory', () => {
       // Arrange
       const sut = retried;
       await blockFirstItem();
-      await invokeOn('dirty')('retry', '--fresh', 'T-001');
+      await confirmedOn('dirty')('retry', '--fresh', 'T-001');
       loseTranscript();
 
       // Act
@@ -1199,18 +1304,21 @@ describe('craftory', () => {
         message: 'a new run of T-001 takes no message',
       },
     ])(
-      'Given $refused, When T-001 is retried afresh, Then it throws, journals nothing and calls no claude',
+      'Given a terminal and $refused, When T-001 is retried afresh, Then it throws, asks nothing, journals nothing and calls no claude',
       async ({ setUp, words, message }) => {
         // Arrange
-        const sut = retried;
+        const sut = craftory;
         await setUp();
         const journaled = journal();
         const called = calls(root);
+        const { input, output, questions } = terminal('y');
+        const order = invocation('retry', '--fresh', 'T-001', ...words);
 
         // Act / Assert
-        await expect(
-          sut('retry', '--fresh', 'T-001', ...words),
-        ).rejects.toThrow(new Error(message));
+        await expect(sut({ ...order, input, output })).rejects.toThrow(
+          new Error(message),
+        );
+        expect(questions).toEqual([]);
         expect(journaled).not.toHaveLength(0);
         expect(journal()).toEqual(journaled);
         expect(calls(root)).toEqual(called);

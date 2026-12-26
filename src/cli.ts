@@ -22,7 +22,7 @@ import { appendEvent } from './journal.ts';
 import { cutRun } from './pause.ts';
 import { printable } from './printable.ts';
 import { type Project, readProjects, registerProject } from './registry.ts';
-import { orderRetry } from './retry.ts';
+import { type Host, orderRetry } from './retry.ts';
 import { start } from './start.ts';
 
 export type Invocation = {
@@ -195,7 +195,13 @@ const runStart = (
   return start({ claude, gh, home, project: projectAt(home, directory), item });
 };
 
-const runRetry = (
+const hostOf = (invocation: Invocation): Host => ({
+  claude: invocation.claude,
+  home: homeOf(invocation),
+  confirm: (change) => confirm(invocation, change),
+});
+
+const runRetry = async (
   invocation: Invocation,
   args: readonly string[],
 ): Promise<void> => {
@@ -206,9 +212,9 @@ const runRetry = (
   });
   const [item, message, ...others] = positionals;
   if (!item || others.length > 0) throw new Error(USAGE);
-  const home = homeOf(invocation);
-  const project = projectAt(home, invocation.directory);
-  orderRetry({ claude: invocation.claude, home }, project, {
+  const host = hostOf(invocation);
+  const project = projectAt(host.home, invocation.directory);
+  await orderRetry(host, project, {
     item,
     message,
     mode: values.fresh ? 'fresh' : 'continue',

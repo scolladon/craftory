@@ -70,9 +70,13 @@ describe('a hook copy that changed', () => {
   const resumes = () =>
     calls(scene.root).filter(({ args }) => args[1] === '--resume');
 
-  const order = (mode: 'continue' | 'fresh', item = 'T-001'): void =>
+  const order = (mode: 'continue' | 'fresh', item = 'T-001'): Promise<void> =>
     orderRetry(
-      { claude: scene.run.claude, home: scene.home },
+      {
+        claude: scene.run.claude,
+        home: scene.home,
+        confirm: async () => undefined,
+      },
       scene.run.project,
       { item, message: undefined, mode },
     );
@@ -106,7 +110,7 @@ describe('a hook copy that changed', () => {
     if (cause === 'discard') {
       await toEnd(start(scene.run));
       scene.answerAs('lost');
-      order('fresh');
+      await order('fresh');
     }
     const end = toEnd(start(scene.run));
     for (let poll = 0; poll < MAX_POLLS && openings().length < 2; poll += 1)
@@ -347,7 +351,7 @@ describe('a hook copy that changed', () => {
     const sut = start;
     scene = openScene('blocked');
     await toEnd(sut(scene.run));
-    order('continue');
+    await order('continue');
     changeCopy();
 
     // Act
@@ -368,7 +372,7 @@ describe('a hook copy that changed', () => {
 
   // What the owner types, then the start that follows.
   const obey = async (given: Order): Promise<string> => {
-    if (given === 'continue' || given === 'fresh') order(given);
+    if (given === 'continue' || given === 'fresh') await order(given);
     else
       scene.append({
         kind: given,
@@ -510,7 +514,7 @@ describe('a hook copy that changed', () => {
       const journaled = scene.journal();
 
       // Act / Assert
-      expect(() => sut(mode)).toThrow(new Error(message));
+      await expect(sut(mode)).rejects.toThrow(new Error(message));
       expect(scene.journal()).toEqual(journaled);
     },
   );
@@ -530,8 +534,8 @@ describe('a hook copy that changed', () => {
       const journaled = scene.journal();
 
       // Act / Assert
-      expect(() => sut('continue')).toThrow(new Error(DONE));
-      expect(() => sut('fresh')).toThrow(new Error(DONE));
+      await expect(sut('continue')).rejects.toThrow(new Error(DONE));
+      await expect(sut('fresh')).rejects.toThrow(new Error(DONE));
       expect(scene.journal()).toEqual(journaled);
       expect(scene.printed()).toContain(
         'toy is halted: T-001: the hook copy of toy-cleanup-T-001-3 changed\n  ends with: craftory skip T-001',
@@ -571,7 +575,7 @@ describe('a hook copy that changed', () => {
       // Arrange
       const sut = start;
       await haltBeforeAnyEvent();
-      order('fresh');
+      await order('fresh');
       for (const kind of orders)
         scene.append(itemOrder(kind, scene.path, 'T-001'));
       const tellings = watchTellings();
@@ -595,7 +599,7 @@ describe('a hook copy that changed', () => {
     // Arrange
     const sut = start;
     await haltBeforeAnyEvent();
-    order('fresh');
+    await order('fresh');
     const tellings = watchTellings();
 
     // Act
@@ -628,8 +632,8 @@ describe('a hook copy that changed', () => {
     // Arrange
     const sut = start;
     await blockBoth();
-    order('fresh');
-    order('continue', 'T-002');
+    await order('fresh');
+    await order('continue', 'T-002');
     const tellings = watchTellings('toy-T-001-2');
 
     // Act
