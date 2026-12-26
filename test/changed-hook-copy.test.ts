@@ -13,6 +13,7 @@ import { cutRun } from '../src/pause.ts';
 import { orderRetry } from '../src/retry.ts';
 import { start } from '../src/start.ts';
 import { calls } from './claude.ts';
+import { itemOrder } from './orders.ts';
 import {
   type Cut,
   cutAt,
@@ -69,11 +70,11 @@ describe('a hook copy that changed', () => {
   const resumes = () =>
     calls(scene.root).filter(({ args }) => args[1] === '--resume');
 
-  const order = (mode: 'continue' | 'fresh'): void =>
+  const order = (mode: 'continue' | 'fresh', item = 'T-001'): void =>
     orderRetry(
       { claude: scene.run.claude, home: scene.home },
       scene.run.project,
-      { item: 'T-001', message: undefined, mode },
+      { item, message: undefined, mode },
     );
 
   const firstLaunch = () => calls(scene.root)[0]?.args ?? [];
@@ -538,28 +539,110 @@ describe('a hook copy that changed', () => {
     },
   );
 
-  it('Given an item halted before its session recorded an event, When a fresh retry is ordered, Then what is left is told and the item is launched again with no cleanup', async () => {
-    // Arrange
-    const sut = obey;
+  // The openings that came before each telling of what a run left.
+  const watchTellings = (
+    name = 'toy-T-001-1',
+  ): readonly (readonly string[])[] => {
+    const tellings: (readonly string[])[] = [];
+    vi.mocked(console.log).mockImplementation((line) => {
+      if (
+        line === `what ${name} left is not removed: no run id in its transcript`
+      )
+        tellings.push(steps());
+    });
+    return tellings;
+  };
+
+  const haltBeforeAnyEvent = async (): Promise<void> => {
     scene = openScene('working');
     const end = toEnd(start(scene.run));
     await nextPolls(1);
     changeCopy();
     await end;
+  };
+
+  it.each<{ given: string; orders: readonly ('accept' | 'park')[] }>([
+    { given: 'nothing more', orders: [] },
+    { given: 'an accept', orders: ['accept'] },
+    { given: 'a park, then an accept', orders: ['park', 'accept'] },
+  ])(
+    'Given an item halted before its session recorded an event, When a fresh retry and $given are ordered, Then what is left is told once before the item is launched again with no cleanup',
+    async ({ orders }) => {
+      // Arrange
+      const sut = start;
+      await haltBeforeAnyEvent();
+      order('fresh');
+      for (const kind of orders)
+        scene.append(itemOrder(kind, scene.path, 'T-001'));
+      const tellings = watchTellings();
+
+      // Act
+      const ended = await toEnd(sut(scene.run));
+
+      // Assert
+      expect(ended).toBe('ended');
+      expect(tellings).toEqual([['launch T-001']]);
+      expect(steps()).toEqual([
+        'launch T-001',
+        'launch T-001',
+        'launch T-003',
+        'launch T-002',
+      ]);
+    },
+  );
+
+  it('Given a discard with no run id, When another item is launched first, Then what is left is told once, right before the discarded item is launched again', async () => {
+    // Arrange
+    const sut = start;
+    await haltBeforeAnyEvent();
+    order('fresh');
+    const tellings = watchTellings();
 
     // Act
-    const ended = await sut('fresh');
+    const ended = await toEnd(sut({ ...scene.run, item: 'T-002' }));
 
     // Assert
     expect(ended).toBe('ended');
-    expect(scene.printed()).toContain(
-      'what toy-T-001-1 left is not removed: no run id in its transcript',
-    );
-    expect(steps()).toEqual([
+    expect(tellings).toEqual([['launch T-001', 'launch T-002']]);
+    expect(steps().slice(0, 3)).toEqual([
       'launch T-001',
-      'launch T-001',
-      'launch T-003',
       'launch T-002',
+      'launch T-001',
+    ]);
+  });
+
+  // T-002 is blocked, then T-001 is, and nothing of the session of T-001 is recorded.
+  const blockBoth = async (): Promise<void> => {
+    scene = openScene('blocked', 'CLOSED');
+    await toEnd(start({ ...scene.run, item: 'T-002' }));
+    const events = join(scene.home, 'events');
+    const recorded = readFileSync(events, 'utf8');
+    scene.answerAs('refused');
+    await toEnd(start({ ...scene.run, item: 'T-001' }));
+    writeFileSync(events, recorded);
+    scene.answerAs('faithful');
+    scene.decide('MERGED');
+  };
+
+  it('Given a discard with no run id, When another item is retried after it, Then what is left is told once before the discarded item is launched again', async () => {
+    // Arrange
+    const sut = start;
+    await blockBoth();
+    order('fresh');
+    order('continue', 'T-002');
+    const tellings = watchTellings('toy-T-001-2');
+
+    // Act
+    const ended = await toEnd(sut(scene.run));
+
+    // Assert
+    expect(ended).toBe('ended');
+    expect(resumes()).toHaveLength(1);
+    expect(tellings).toEqual([['launch T-002', 'launch T-001']]);
+    expect(steps().slice(0, 3)).toEqual([
+      'launch T-002',
+      'launch T-001',
+      'launch T-001',
     ]);
   });
 

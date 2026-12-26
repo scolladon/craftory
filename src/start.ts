@@ -10,6 +10,7 @@ import {
   leftoversOf,
   tellCleanup,
   tellKept,
+  tellKeptByDiscard,
 } from './cleanup.ts';
 import { launchCraft, recordRunId } from './craft.ts';
 import { GRACE_PERIOD_MS, resumeCrashed } from './crash.ts';
@@ -375,7 +376,11 @@ const cleanUp = async (run: Ordered): Promise<void> => {
   const leftovers = leftoversIn(run);
   if (leftovers === undefined) return;
   const { run: old, runId, cause } = leftovers;
-  if (runId === undefined) return tellKept(old);
+  if (runId === undefined) {
+    // What a discard left is told when its item is built again.
+    if (cause === 'merge') tellKept(old);
+    return;
+  }
   refuseBuilding(run);
   const stateDir = newStateDir(run.home);
   launchCleanup({ ...run, stateDir }, { run: old, runId, cause });
@@ -400,6 +405,7 @@ const buildFrom = async (run: Ordered, first?: string): Promise<void> => {
   while (item !== undefined) {
     refuseBuilding(run);
     refuseOpen(run, item);
+    tellKeptByDiscard(run.home, run.project.path, item);
     const stateDir = newStateDir(run.home);
     await build(run, item, stateDir);
     const scope = freshScope(run);

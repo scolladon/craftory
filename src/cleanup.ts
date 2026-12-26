@@ -162,6 +162,15 @@ export const cleanupOutcome = (
 export const tellKept = ({ name }: Run): void =>
   console.log(`what ${name} left is not removed: no run id in its transcript`);
 
+export const tellKeptByDiscard = (
+  home: string,
+  path: string,
+  item: string,
+): void => {
+  const last = lastRunOf(home, path, item);
+  if (last !== undefined && needsNoCleanup(home, last)) tellKept(last);
+};
+
 export const tellCleanup = ({ name, stateDir }: Run): void => {
   const content = readStatus(stateDir);
   if (parseStatus(content).kind === 'cleaned') return;
