@@ -29,7 +29,13 @@ import {
   unsettledRun,
 } from './hand-off.ts';
 import { journalPath, runsPath } from './home.ts';
-import { appendEvent, readJournalSoFar, type Transition } from './journal.ts';
+import { isHookCopyChanged } from './hook-copy.ts';
+import {
+  appendEvent,
+  readJournalSoFar,
+  type StopCause,
+  type Transition,
+} from './journal.ts';
 import { settleAfterExit } from './leftovers.ts';
 import { printable } from './printable.ts';
 import { exited } from './processes.ts';
@@ -72,8 +78,9 @@ type Delivery = {
   readonly url: string;
 };
 
+// A run whose hook copy changed has no status, even when the session wrote one.
 type End = {
-  readonly status: Status;
+  readonly status?: Status;
   readonly outcome: Transition | undefined;
 };
 
@@ -113,7 +120,7 @@ const undelivered = (
   return { kind: 'halted', path, item, reason };
 };
 
-const endOf = ({ gh, home }: Start, run: Run): End => {
+const reportedEnd = ({ gh, home }: Start, run: Run): End => {
   const { name, path, item, stateDir, cleans } = run;
   if (!holdsStatus(stateDir))
     throw new Error(`an item is building: ${name}, no status in ${stateDir}`);
@@ -125,6 +132,13 @@ const endOf = ({ gh, home }: Start, run: Run): End => {
   if (url !== undefined)
     return { status, outcome: deliveryOutcome(gh, { path, item, url }) };
   return { status, outcome: undelivered(run, status, content) };
+};
+
+const endOf = (start: Start, run: Run): End => {
+  if (!isHookCopyChanged(start.home, run)) return reportedEnd(start, run);
+  const { name, path, item } = run;
+  const reason = `the hook copy of ${name} changed`;
+  return { outcome: { kind: 'halted', path, item, reason } };
 };
 
 const hasOutcome = ({ item, since }: Run): boolean =>
@@ -141,10 +155,15 @@ const journalEnd = (start: Start, run: Run): void => {
   const last = stillUnsettled(home, run);
   if (last === undefined || hasOutcome(last)) return;
   const journal = journalPath(home);
-  if (openRun(home, path) !== undefined)
+  if (status !== undefined && openRun(home, path) !== undefined)
     appendEvent(journal, { kind: 'status', path, status });
   if (outcome !== undefined) appendEvent(journal, outcome);
-  if (run.cleans !== undefined) tellCleanup(run);
+  if (status !== undefined && run.cleans !== undefined) tellCleanup(run);
+};
+
+const stopCauseOf = ({ since }: Run): StopCause => {
+  if (since.some(({ kind }) => kind === 'status')) return 'status';
+  return since.some(({ kind }) => kind === 'halted') ? 'halt' : 'pause';
 };
 
 const settleRun = async (
@@ -153,13 +172,13 @@ const settleRun = async (
 ): Promise<void> => {
   const run = stillUnsettled(home, ended);
   if (run === undefined) return;
-  const hasStatus = run.since.some(({ kind }) => kind === 'status');
+  const cause = stopCauseOf(run);
   const pid = pidOf(claude, run.fullId);
   // A retry may have resumed the session while `claude` answered.
   if (stillUnsettled(home, run) === undefined) return;
-  stopSession(claude, home, run, hasStatus ? 'status' : 'pause');
+  stopSession(claude, home, run, cause);
   await settleAfterExit(home, run, pid);
-  if (hasStatus && run.cleans === undefined) recordRunId(home, run);
+  if (cause === 'status' && run.cleans === undefined) recordRunId(home, run);
 };
 
 const endRun = async (start: Start, run: Run | undefined): Promise<void> => {
@@ -221,9 +240,10 @@ const refuseReplaced = (run: Ordered): void => {
 
 const silentRun = (run: Ordered, stateDir: string): Run | undefined => {
   refuseReplaced(run);
-  return holdsStatus(stateDir)
-    ? undefined
-    : openRun(run.home, run.project.path);
+  if (holdsStatus(stateDir)) return undefined;
+  const open = openRun(run.home, run.project.path);
+  if (open === undefined || isHookCopyChanged(run.home, open)) return undefined;
+  return open;
 };
 
 const silentRunAtNextLook = async (

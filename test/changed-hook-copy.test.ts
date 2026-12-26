@@ -1,0 +1,343 @@
+import {
+  appendFileSync,
+  chmodSync,
+  copyFileSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
+import { basename, join } from 'node:path';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type * as Journal from '../src/journal.ts';
+import { orderRetry } from '../src/retry.ts';
+import { start } from '../src/start.ts';
+import { calls } from './claude.ts';
+import {
+  type Cut,
+  cutAt,
+  nextPolls,
+  openScene,
+  PULL_REQUEST,
+  type Scene,
+  toEnd,
+} from './scene.ts';
+import { endTurn, writeStatus } from './session.ts';
+
+vi.mock('../src/journal.ts', async (original) => {
+  const { withCuts } = await import('./scene.ts');
+  return withCuts(await original<typeof Journal>());
+});
+
+const FIRST_ID = 'aaaaaaa1-5d0c-4b7e-9f43-0c7a3f1f5b11';
+const GUARD = 'src/guard.ts';
+const GUARD_SOURCE = join(import.meta.dirname, '..', GUARD);
+const WRITABLE = 0o644;
+const UNREADABLE = 0o000;
+const MAX_POLLS = 20;
+const ITEM_CHANGED = 'the hook copy of toy-T-001-1 changed';
+const CLEANUP_CHANGED = 'the hook copy of toy-cleanup-T-001-2 changed';
+const HALTED = `T-001 is halted: ${ITEM_CHANGED}`;
+
+describe('a hook copy that changed', () => {
+  let scene: Scene;
+
+  afterEach(() => {
+    scene.close();
+  });
+
+  const openings = () =>
+    scene
+      .journal()
+      .filter((line) => line.kind === 'launch' || line.kind === 'cleanup');
+
+  const guardFile = (): string =>
+    join(
+      scene.home,
+      'hooks',
+      basename(openings().at(-1)?.stateDir ?? ''),
+      GUARD,
+    );
+
+  const changeCopy = (): void => {
+    chmodSync(guardFile(), WRITABLE);
+    appendFileSync(guardFile(), ' ');
+  };
+
+  const kindsAfter = (count: number) => scene.kinds().slice(count);
+
+  const resumes = () =>
+    calls(scene.root).filter(({ args }) => args[1] === '--resume');
+
+  const order = (mode: 'continue' | 'fresh'): void =>
+    orderRetry(
+      { claude: scene.run.claude, home: scene.home },
+      scene.run.project,
+      { item: 'T-001', message: undefined, mode },
+    );
+
+  const firstLaunch = () => calls(scene.root)[0]?.args ?? [];
+
+  // A promise returned as it is would be awaited with the set-up.
+  type Working = { readonly end: Promise<string> };
+
+  // The session of T-001 works, and one turn of it has ended.
+  const openWorking = async (): Promise<Working> => {
+    scene = openScene('working');
+    const end = toEnd(start(scene.run));
+    await nextPolls(1);
+    endTurn(firstLaunch(), FIRST_ID);
+    return { end };
+  };
+
+  // craftory is dead while the session of T-001 works.
+  const openKilled = async (): Promise<void> => {
+    scene = openScene('working');
+    cutAt({ when: 'after', line: 3, kind: 'session' });
+    await toEnd(start(scene.run));
+    cutAt(undefined);
+    endTurn(firstLaunch(), FIRST_ID);
+  };
+
+  // The cleanup of T-001 works, after a merge or for a discard.
+  const openCleaning = async (cause: 'merge' | 'discard'): Promise<Working> => {
+    scene = openScene(cause === 'merge' ? 'lost' : 'blocked');
+    if (cause === 'discard') {
+      await toEnd(start(scene.run));
+      scene.answerAs('lost');
+      order('fresh');
+    }
+    const end = toEnd(start(scene.run));
+    for (let poll = 0; poll < MAX_POLLS && openings().length < 2; poll += 1)
+      await nextPolls(1);
+    await nextPolls(1);
+    return { end };
+  };
+
+  it('Given an item that builds, When its copy changes, Then at the next poll the project is halted and the session is stopped', async () => {
+    // Arrange
+    const { end } = await openWorking();
+    const before = scene.kinds().length;
+
+    // Act
+    changeCopy();
+    await nextPolls(1);
+
+    // Assert
+    const { path } = scene;
+    const at = expect.any(String);
+    expect(scene.journal().slice(before, before + 3)).toEqual([
+      { kind: 'halted', path, item: 'T-001', reason: ITEM_CHANGED, at },
+      { kind: 'stop', path, shortId: 'aaaaaaa1', cause: 'halt', at },
+      { kind: 'settled', path, stateDir: openings()[0]?.stateDir, at },
+    ]);
+    expect(await end).toBe(HALTED);
+    expect(scene.printed()).toContain(
+      `toy is halted: T-001: ${ITEM_CHANGED}\n  ends with: craftory retry, accept, skip or park <item>`,
+    );
+    expect(openings()).toHaveLength(1);
+  });
+
+  it.each([
+    { how: 'is gone', change: () => rmSync(guardFile()) },
+    {
+      how: 'can no longer be read',
+      change: () => chmodSync(guardFile(), UNREADABLE),
+    },
+    {
+      how: 'holds one more file',
+      change: () => writeFileSync(`${guardFile()}.js`, ''),
+    },
+  ])(
+    'Given an item that builds, When its copy $how, Then the project is halted',
+    async ({ change }) => {
+      // Arrange
+      const { end } = await openWorking();
+
+      // Act
+      change();
+
+      // Assert
+      expect(await end).toBe(HALTED);
+    },
+  );
+
+  it.each([
+    {
+      given: 'a launch line with no hash and a copy that changed',
+      change: () => {
+        const journal = join(scene.home, 'journal');
+        const lines = readFileSync(journal, 'utf8');
+        writeFileSync(journal, lines.replaceAll(/,"hooks":"[0-9a-f]+"/g, ''));
+        changeCopy();
+      },
+    },
+    {
+      given: 'a copy whose mode only changed',
+      change: () => chmodSync(guardFile(), WRITABLE),
+    },
+  ])(
+    'Given $given, When start polls, Then the session goes on to its end',
+    async ({ change }) => {
+      // Arrange
+      const { end } = await openWorking();
+
+      // Act
+      change();
+      await nextPolls(2);
+      const whileItWorks = scene.kinds().at(-1);
+      writeStatus(firstLaunch(), `FINISHED ${PULL_REQUEST}\n`);
+
+      // Assert
+      expect(whileItWorks).toBe('session');
+      expect(await end).toBe('ended');
+      expect(scene.kinds()).not.toContain('halted');
+    },
+  );
+
+  it('Given a copy that changed, When a status comes in the same second, Then the project is halted and the status is not used', async () => {
+    // Arrange
+    const { end } = await openWorking();
+
+    // Act
+    changeCopy();
+    writeStatus(firstLaunch(), `FINISHED ${PULL_REQUEST}\n`);
+
+    // Assert
+    expect(await end).toBe(HALTED);
+    expect(scene.kinds()).not.toContain('status');
+    expect(scene.kinds()).not.toContain('done');
+  });
+
+  it.each([
+    { cause: 'merge', told: `T-001 is halted: ${CLEANUP_CHANGED}` },
+    // This start did not build the item: it tells the state, then ends.
+    { cause: 'discard', told: 'ended' },
+  ] as const)(
+    'Given a cleanup that works for a $cause, When its copy changes, Then the project is halted, the cleanup is stopped and nothing else is launched',
+    async ({ cause, told }) => {
+      // Arrange
+      const { end } = await openCleaning(cause);
+      const before = scene.kinds().length;
+
+      // Act
+      changeCopy();
+      const ended = await end;
+
+      // Assert
+      expect(ended).toBe(told);
+      expect(kindsAfter(before)).toEqual([
+        'halted',
+        'stop',
+        'settled',
+        'state',
+      ]);
+      expect(scene.printed()).toContainEqual(
+        expect.stringContaining(`toy is halted: T-001: ${CLEANUP_CHANGED}`),
+      );
+    },
+  );
+
+  it.each([
+    { given: 'the session works', leave: () => undefined },
+    {
+      given: 'the session ended with a status',
+      leave: () => writeStatus(firstLaunch(), `FINISHED ${PULL_REQUEST}\n`),
+    },
+  ])(
+    'Given a copy that changed while craftory was dead and $given, When it is started again, Then the project is halted and no session is resumed',
+    async ({ leave }) => {
+      // Arrange
+      const sut = start;
+      await openKilled();
+      leave();
+      changeCopy();
+
+      // Act
+      const end = await toEnd(sut(scene.run));
+
+      // Assert
+      expect(end).toBe('ended');
+      expect(kindsAfter(6)).toEqual([
+        'start',
+        'halted',
+        'stop',
+        'settled',
+        'state',
+      ]);
+      expect(resumes()).toEqual([]);
+    },
+  );
+
+  it.each<Cut>([
+    { when: 'before', line: 1, kind: 'halted' },
+    { when: 'after', line: 1, kind: 'halted' },
+    { when: 'before', line: 2, kind: 'stop' },
+    { when: 'after', line: 2, kind: 'stop' },
+    { when: 'before', line: 3, kind: 'settled' },
+    { when: 'after', line: 3, kind: 'settled' },
+  ])(
+    'Given craftory killed $when the line $kind of a halt, When it is started again, Then the run is halted once and settled once',
+    async (cut) => {
+      // Arrange
+      const sut = start;
+      const { end } = await openWorking();
+      cutAt(cut);
+      changeCopy();
+      const killed = await end;
+      cutAt(undefined);
+
+      // Act
+      const again = await toEnd(sut(scene.run));
+
+      // Assert
+      const kinds = scene.kinds();
+      expect(killed).toBe(`killed ${cut.when} ${cut.kind}`);
+      expect(again).toBe('ended');
+      expect(kinds.filter((kind) => kind === 'halted')).toHaveLength(1);
+      expect(kinds.filter((kind) => kind === 'settled')).toHaveLength(1);
+      expect(kinds.at(-1)).toBe('state');
+      expect(openings()).toHaveLength(1);
+    },
+  );
+
+  it('Given craftory killed after the line of a halt, When the copy is put back and it is started again, Then the session is stopped, not adopted', async () => {
+    // Arrange
+    const sut = start;
+    const { end } = await openWorking();
+    cutAt({ when: 'after', line: 1, kind: 'halted' });
+    changeCopy();
+    await end;
+    cutAt(undefined);
+    copyFileSync(GUARD_SOURCE, guardFile());
+    const before = scene.kinds().length;
+
+    // Act
+    const again = await toEnd(sut(scene.run));
+
+    // Assert
+    expect(again).toBe('ended');
+    expect(kindsAfter(before)).toEqual(['start', 'stop', 'settled', 'state']);
+  });
+
+  it('Given a retry of a blocked item, When its copy changes before the resume, Then no session is resumed and the project is halted', async () => {
+    // Arrange
+    const sut = start;
+    scene = openScene('blocked');
+    await toEnd(sut(scene.run));
+    order('continue');
+    changeCopy();
+
+    // Act
+    const end = await toEnd(sut(scene.run));
+
+    // Assert
+    expect(end).toBe('ended');
+    expect(resumes()).toEqual([]);
+    expect(scene.kinds().slice(-4)).toEqual([
+      'halted',
+      'stop',
+      'settled',
+      'state',
+    ]);
+  });
+});

@@ -4,7 +4,8 @@ import type { Status } from './status.ts';
 
 export type Origin = 'cli';
 
-export type StopCause = 'status' | 'pause' | 'copy' | 'retry' | 'discard';
+export type StopCause =
+  'status' | 'pause' | 'copy' | 'retry' | 'discard' | 'halt';
 
 export type ResumeCause = 'crash' | 'retry';
 

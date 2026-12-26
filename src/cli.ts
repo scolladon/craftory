@@ -58,6 +58,8 @@ const PROJECT_OPTIONS = {
   policy: { type: 'string', multiple: true },
 } as const;
 const RETRY_OPTIONS = { fresh: { type: 'boolean' } } as const;
+const LIMIT =
+  'limit: a session runs as your user. It can change the hooks of craftory between two looks, or write in its home. Only a sandbox of the system prevents it.';
 const NEXT_START = 'applies from the next craftory start';
 // The item and the config name are parts of the launched prompt: a space in one would add a flag.
 const PROMPT_WORD = /^\w[\w-]*$/;
@@ -114,6 +116,7 @@ const runInit = async (
   const policy = await askAtTerminal(invocation, asked.policy);
   const project = { ...asked, policy: approvalsOf(policy) };
   init(homeOf(invocation), project);
+  console.log(LIMIT);
   for (const line of linesToCommit(project)) console.log(line);
 };
 
@@ -208,6 +211,7 @@ const runPolicy = (
   if (entries.length > 0) setPolicy(home, projectAt(home, directory), entries);
   for (const entry of entriesOf(projectAt(home, directory).policy))
     console.log(entry);
+  console.log(LIMIT);
   if (entries.length > 0) console.log(NEXT_START);
 };
 

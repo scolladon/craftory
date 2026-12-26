@@ -37,6 +37,8 @@ const DECLARATION = [
   '  ref: BACKLOG.md',
   '---',
 ];
+const LIMIT =
+  'limit: a session runs as your user. It can change the hooks of craftory between two looks, or write in its home. Only a sandbox of the system prevents it.';
 const REQUIRED = ['--policy', 'push=always', '--policy', 'propose=always'];
 const INIT = ['init', ...REQUIRED];
 const CTRL_C = '\u0003';
@@ -131,7 +133,9 @@ describe('craftory', () => {
           policy: APPROVALS,
         },
       ]);
-      expect(print.mock.calls).toEqual(DECLARATION.map((line) => [line]));
+      expect(print.mock.calls).toEqual(
+        [LIMIT, ...DECLARATION].map((line) => [line]),
+      );
     });
 
     it('Given every flag, When a project is initialised, Then the record holds them and its path is absolute', async () => {
@@ -993,7 +997,7 @@ describe('craftory', () => {
       await sut('policy');
 
       // Assert
-      expect(print.mock.calls).toEqual(SIX_LINES);
+      expect(print.mock.calls).toEqual([...SIX_LINES, [LIMIT]]);
       expect(readdirSync(home)).not.toContain('journal');
     });
 
@@ -1034,6 +1038,7 @@ describe('craftory', () => {
         ['teardown=always'],
         ['external-send=always'],
         ['backlog-write=always'],
+        [LIMIT],
         ['applies from the next craftory start'],
       ]);
     });
@@ -1151,7 +1156,7 @@ describe('craftory', () => {
     sut('start', 'T-001');
 
     // Assert
-    expect(printed).toBe(`${DECLARATION.join('\n')}\n`);
+    expect(printed).toBe(`${[LIMIT, ...DECLARATION].join('\n')}\n`);
     expect(readJournal(join(home, 'journal')).map(({ kind }) => kind)).toEqual([
       'start',
       'launch',
