@@ -66,19 +66,31 @@ Measured in the shell of a Claude Code session: `process.stdin.isTTY` is `undefi
 - The approvals are compared once complete (`entriesOf`), so `teardown` and a default are seen.
 - One order gets one question: an `init` that takes a name and widens its path names both changes in it.
 - A `policy` that widens one action and narrows another applies whole, or not at all.
-- The item of `accept` is one word already. The item of a `retry` is the one of a launched run. So neither needs `printable`.
+- The item of `accept` is one word already. The item of a `retry` is the one of a launched run. The name
+  of a project and a path are free text: `confirm` shows the whole change through `printable`, in the question and in the refusal.
 
 ### Before and after the question (C3)
 
 | Order | Refused before the question | Looked at again after the yes |
 |---|---|---|
 | `accept` | Not registered | Nothing: any id is taken (R-083) |
-| `policy` | Not registered, a bad entry | The record: the entries go on the record as it is then |
+| `policy` | Not registered, a bad entry | The change of the question: another one refuses the order. The entries go on the record as it is then |
+| `init` | `push` or `propose` not approved | The change of the question: another one refuses the order |
 | fresh `retry` | All of today: busy, done, a message, a second discard, an unreadable transcript | The number of lines of the project in the journal |
 
 An answer can take hours. The journal only grows, so one more line of the project means that something happened: another start, a done item, a second discard.
 The order is then refused, and the owner gives it again. This one check covers each case of lesson 001. It also refuses for a line that would do no
 harm, as the park of another item.
+
+`policy` and `init` compute their change again after the yes. When it is not the one of the question, they are refused before any write:
+
+```
+nothing changed: the project changed before your yes, give the order again
+```
+
+Example: `integrate` is `always`, and `policy integrate=always external-send=always` asks for `external-send` only. During the answer, another order sets
+`integrate=never`. The yes did not name `integrate`, so the order is refused. An approval that the entries of `policy` do not name is kept as it is then.
+An order that asks nothing is not looked at again.
 
 ### Tried
 
@@ -110,8 +122,8 @@ limit: a session runs as your user. It can change the hooks of craftory between 
 | File | Change |
 |---|---|
 | `src/approvals.ts` | `widenedBy` and `isYes`, new. `askMissing` uses `isYes` |
-| `src/cli.ts` | `askAtTerminal` takes the questions to ask. `confirm`, `confirmWidening`, `acceptItem` and `registeredAt`, new. `runInit`, `runRetry`, `setPolicy` and `runPolicy` changed. `LIMIT` |
-| `src/retry.ts` | `Host` gets `confirm`. `orderRetry` and `orderFresh` become async. `confirmDiscard`, new |
+| `src/cli.ts` | `askAtTerminal` takes the questions to ask. `confirm`, `confirmChanges`, `wideningOf`, `replacedBy`, `changesOf`, `hostOf`, `acceptItem`, `writePolicy` and `registeredAt`, new. `runInit`, `runRetry`, `setPolicy` and `runPolicy` changed. `LIMIT` |
+| `src/retry.ts` | `Host` gets `confirm`. `orderRetry` and `orderFresh` become async. `confirmDiscard` and `appendDiscard`, new |
 
 `guard.ts`, `init.ts`, `journal.ts` and `craftory.ts` do not change.
 
@@ -124,20 +136,25 @@ isYes(answer: string): boolean
 // today: askAtTerminal(invocation, given: Approvals): Promise<Approvals>, which looks at isTTY itself
 askAtTerminal<Answer>(invocation, questions: (ask: Ask) => Promise<Answer>): Promise<Answer>
 confirm(invocation, change: string): Promise<void>                    // throws when the answer is not yes
-confirmWidening(invocation, before: Project, after: Approvals): Promise<void>
+confirmChanges(invocation, changesNow: () => readonly string[]): Promise<void>   // asks nothing on an empty list, looks again after the yes
+wideningOf(before: Project, after: Approvals): readonly string[]      // ['approve integrate=always and teardown=always in toy']
+replacedBy(home, project): readonly string[]                          // ['replace toy at <its path>']
+changesOf(home, project): readonly string[]                           // both, for init
 acceptItem(invocation, item: string): Promise<void>
 registeredAt(home, directory): Project | undefined                    // projectAt throws on undefined
 setPolicy(invocation, entries): Promise<void>                         // today: (home, project, entries): void
+writePolicy(home, project, approvals: Approvals): void                // the record, then its line
 
 // src/retry.ts
 type Host = { claude: string; home: string; confirm: (change: string) => Promise<void> }
 orderRetry(host, project, order): Promise<void>                       // today: void
 confirmDiscard(host, run): Promise<void>                              // the question, then the count of lines
+appendDiscard(home, run, runId): void                                 // the line
 ```
 
-- `orderFresh` calls `confirmDiscard` right before `appendEvent`. `orderContinued` does not change.
+- `orderFresh` calls `confirmDiscard` right before `appendDiscard`. `orderContinued` does not change.
 - `runInit` looks at `isTTY` before it calls `askMissing`, then asks for its yes before `init`: the record of its path that widens, the
-  record of its name at another path, or both. The path is shown through `printable`.
+  record of its name at another path, or both.
 - `runRetry` awaits `orderRetry` before `runStart`. A small `hostOf(invocation)` keeps it short.
 - `accept` leaves `orderItem`'s branch in `craftory()`. `park` and `skip` stay there.
 
@@ -161,7 +178,9 @@ The first red test: `accept T-001` with no terminal throws, and the journal is a
 | File | What it proves |
 |---|---|
 | `test/cli.test.ts` | R1, R2: for `accept`, a wider `policy`, `retry --fresh`, a plain `retry` of a run that is over: no terminal, `n`, an empty answer. Each throws its message, and the journal and the record are as before. With `y`: one question, its text, then the order |
-| | R4: with a terminal and an order that is refused today, no question is asked. A line added to the journal during the answer: no discard. An approval set during the answer: it is kept |
+| | R4: with a terminal and an order that is refused today, no question is asked. A line added to the journal during the answer: no discard. An approval set during the answer, that the entries do not name: it is kept |
+| | R4: `init` and `policy`: an approval set to `never` during the answer, that the question does not name, refuses the order. So does an `init` whose name goes to another path during the answer. The record stays as the other order left it |
+| | R1, R2: control characters in a name or in a path: the question and the refusal hold none |
 | | R5: with no terminal, a narrower `policy` and a `retry` that resumes work |
 | | R6: a second `init` that widens, with no terminal then with `y`; one that narrows asks nothing. The two steps of R-226: the first is refused with no terminal and the record stays |
 | | R3: the entry, run by a shell with no terminal, exits 1 on `accept` |
