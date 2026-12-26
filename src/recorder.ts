@@ -47,7 +47,8 @@ export const eventsOf = (
   );
 };
 
+// A session that enters a worktree takes its transcript along: only its last event has the path.
 export const transcriptOf = (
   home: string,
   fullId: string,
-): string | undefined => eventsOf(home, fullId)[0]?.payload.transcript_path;
+): string | undefined => eventsOf(home, fullId).at(-1)?.payload.transcript_path;

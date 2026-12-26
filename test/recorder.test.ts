@@ -28,6 +28,7 @@ const WRITE_ONLY = 0o200;
 const OWNER_READ_WRITE = 0o600;
 const MISSING_HOME = 'the craftory home argument is missing';
 const FIXTURES_DIR = join(import.meta.dirname, '..', 'docs', 'probes');
+const MOVED_SESSION = '544e751c-0357-4aa0-aa41-db1a822f8ee5';
 const DENIED_CALL = 'toolu_015BAQtSTLEMqFSC58LTL6et';
 const DENIED_SESSION = '2a82b9d4-6349-41f1-a3dd-dd52d8273d70';
 
@@ -236,6 +237,21 @@ describe('recorder', () => {
 
       // Assert
       expect(result).toBe('/transcripts/s-2.jsonl');
+    });
+
+    it('Given a session that entered a worktree, When its transcript is asked, Then the path it moved to is given', () => {
+      // Arrange
+      const sut = transcriptOf;
+      for (const payload of fixturePayloads('PB2/events-auto.jsonl'))
+        recordEvent(home, JSON.stringify(payload));
+
+      // Act
+      const result = sut(home, MOVED_SESSION);
+
+      // Assert
+      expect(result).toContain(
+        `--claude-worktrees-colour-probe/${MOVED_SESSION}.jsonl`,
+      );
     });
 
     it('Given the events of other sessions, When the transcript of a session with none is asked, Then there is none', () => {
