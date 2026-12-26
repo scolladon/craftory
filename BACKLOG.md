@@ -344,7 +344,7 @@
   - deps: F-024, F-025, F-028, F-029, F-031
   - engine: plain
   - Delivers: the live runs that end M3, on the toy repository.
-  - Evidence: an unapproved push is denied live; a commit with an AI trailer is refused at push; a cap stops a session within one poll and no session is missing from the meter; a session cannot accept an item; `preflight` passes on the installed CLI. The record lands by PR.
+  - Evidence: an unapproved push is denied live; a commit with an AI trailer is refused at push; a cap stops a session within one poll and no session is missing from the meter; a session cannot accept an item; `preflight` passes on the installed CLI; the unapproved push is still denied when the `env` block of the repository's settings sets a `NODE_OPTIONS` that loads a module that exits. The record lands by PR.
 
 **Surface gate:** an unapproved push is denied live; a cap stops a session; a session cannot accept an item.
 
