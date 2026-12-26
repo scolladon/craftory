@@ -111,6 +111,7 @@ a line of its own. Then one pattern per action looks at the start of each line.
 | `cd x && git push`, a second line, `(git push)`, `if git push`, `elif git push`, `case x in x) git push` | a script file or an npm script that pushes |
 | `bash -c "git push"`, `bash -cl …`, `eval "git push"`, `"$(gh pr create …)"` | `bash <<E` or `bash -c "$(cat <<E …)"` with the push in the body, `$(which git) push`, `trap 'git push' EXIT` |
 | `cat <<E` with `$(git push)` in its body; a push after `echo "a <<E"`, `<<<E` or `$((1<<E))` | a runner that `RUNNER` does not list: `coproc git push` |
+| a push after a heredoc whose body has a line `E) x`; after `$(( ((1+(2))) <<E ))`; in `true &<f git push` | the same heredoc inside a `$( )`, where zsh runs the push and bash refuses the script; a `<<E` in arithmetic with more than 10 nested brackets; a script that a shell reports as cut |
 | `git pu\sh`, `git \` cut at the line end; a push after `it\'s` or `$'it\'s'` | `$'\x67it' push`: a word written in codes |
 | `A=b git push`, `env A=b git push`, `xargs git push`, `timeout 5m git push`, `>log git push` | `python3 -c "os.system('git push')"`, `ssh host git push`, `find -exec`, `env -S "git push"` |
 | `gh -R o/r pr create`, `gh pr new`, `gh pr merge` | `gh api` that merges, opens or deletes; an MCP tool |
