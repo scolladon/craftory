@@ -19,7 +19,7 @@ craftory's own process makes no model call.
 
 ```mermaid
 flowchart LR
-  O([owner]) -- answers, orders --> CH{{channel<br/>Remote Control or Slack}}
+  O([owner]) -- answers, orders --> CH{{Remote Control}}
   CH <--> S
   subgraph C [craftory, no model call]
     SCH[scheduler] --> L[launcher] --> W[watcher] --> H[hand-off reader] --> SCH
@@ -34,7 +34,7 @@ flowchart LR
 |---|---|---|
 | A run ends | read the elected prompt, open a session, paste it | reads the election, builds the prompt, starts the session |
 | A run stops at a phase boundary | open a session, type `/craft:run --join <id>` | reads the run id, starts the joining session |
-| A session asks | be at the terminal | phone push, or a Slack thread |
+| A session asks | be at the terminal | phone push |
 | A session dies | notice it, resume by hand | waits for the supervisor, resumes only a stopped session |
 | The machine reboots | everything is gone | restarts itself, resumes the build |
 | The backlog grows | read it, pick, hope it ends | builds accepted items; follow-ups wait for a yes |
@@ -121,11 +121,10 @@ What the evidence says about this product, before any requirement:
 - **No generic agent runtime.** Durable loops for any agent are another project (`loop`).
 - **No team.** One owner, one machine, one Claude subscription.
 - **No cloud sessions.** Sessions run on the owner's machine.
-- **No Slack client.** craftory uses craft's relay and stores no Slack token.
-- **No order over Slack.** Slack carries questions and answers. Orders go through Remote
-  Control or the CLI.
+- **No Slack.** craftory has no Slack client and does not use craft's relay (D11). Orders go
+  through Remote Control or the CLI.
 - **No other agent CLI.** Claude Code only.
-- **No web or desktop UI.** A CLI, the Claude app and Slack.
+- **No web or desktop UI.** A CLI and the Claude app.
 - **No answer on the owner's behalf.** craftory never answers a session's question.
 - **No two items at once in a project.** One item at a time per project. Several projects
   can build in parallel.
@@ -172,7 +171,7 @@ subscription, and is often away from the desk.
 | **Ask** | Any state where a session waits for the owner. |
 | **Sandbox request** | A session asks to run a command outside its sandbox. |
 | **Open dialog** | Any other prompt of the CLI that blocks a session, such as a login dialog. |
-| **Channel** | How an ask reaches the owner: `remote-control` or `slack`. |
+| **Channel** | How an ask reaches the owner: `remote-control`, the only one. |
 | **Policy** | What is approved, the caps and the cut mode. Held by craftory, set by the owner. |
 | **Guard** | A hook craftory puts in every session. It denies what is not approved. |
 | **Event recorder** | A hook craftory puts in every session. It writes each hook event in the craftory home, where no session may write. |
@@ -436,20 +435,15 @@ has data (CUT-8).
 - **ASK-2** A question, a permission prompt, a sandbox request and a dialog are detected
   within 10 s. A question in prose is raised once its state has held for the prose delay
   (a setting, 60 s by default). Each ask is journaled with its kind.
-- **ASK-3** Channel `remote-control`, the default: sessions start with Remote Control on.
+- **ASK-3** Channel `remote-control`, the only one: sessions start with Remote Control on.
   The owner gets a phone push and answers in the Claude app. It needs a subscription login.
   Preflight refuses this channel when a session would run on an API key.
-- **ASK-4** Channel `slack`: craft's ask relay carries the questions. Before each launch
-  craftory checks that the relay runs and that the repository opted in, and starts the
-  relay when it is down. Remote Control stays on when the login allows it, for what the
-  relay does not carry. A question that was pending when the relay stopped falls back to
-  the session's own prompt, and its Slack post is dead: craftory shows it in
-  `status` as a question in prose.
+- **ASK-4** Withdrawn (D11): no Slack channel.
 - **ASK-5** Withdrawn (D11): craftory routes nothing. The session's channel carries its asks.
 - **ASK-6** craftory sends no message of its own (D11). A change of project state, a capped
   item, an estimate to approve and the proposed items are journaled, printed by `start` and
   shown by `craftory status`; the owner answers with a craftory command. craftory stores no
-  Slack token and no push credential. The console session loads the owner's settings only
+  push credential. The console session loads the owner's settings only
   (D9): no hook of the repository answers in it.
 - **ASK-7** While an ask is pending the work timer is paused. The owner's wait is recorded
   on its own.
@@ -493,8 +487,7 @@ has data (CUT-8).
   live sessions and goes on. Killing craftory stops no session.
 - **SUP-2** `craftory service install` makes craftory start at login; `uninstall` removes
   it. After a reboot craftory restarts, under their own ids, the sessions of the item in
-  flight that it did not stop itself, the console session, and the Slack relay when the
-  project uses it. These restarts do not count against the resume limit.
+  flight that it did not stop itself, and the console session. These restarts do not count against the resume limit.
 - **SUP-3** While a session works or an ask is pending, craftory keeps the machine awake
   (E22). A setting turns this off.
 - **SUP-4** A session that reads as working, with no recorded event and no transcript growth
@@ -592,7 +585,7 @@ They bind every milestone. M12 measures them.
 | NF-1 | Model calls made by craftory's own process | 0 |
 | NF-2 | Status written → next session started | 30 s or less, 95th percentile (E1: 13 s) |
 | NF-3 | Ask raised → detected | 10 s or less, except a question in prose (ASK-2) |
-| NF-4 | Ask raised → on the phone | 60 s or less (Slack measured 12.2 s; Remote Control to measure) |
+| NF-4 | Ask raised → on the phone | 60 s or less (to measure) |
 | NF-5 | craftory restarted → state adopted | 30 s or less, no duplicate session |
 | NF-6 | Reboot → build resumed | after login, with no action from the owner |
 | NF-7 | Spend past a cap | at most what one poll interval burns; a poll of 15 s or less |
@@ -631,7 +624,7 @@ flowchart TB
   CORE --> SH[SessionHost<br/>claude --bg]
   CORE --> EN[Engine<br/>craft · plain]
   CORE --> BK[Backlog<br/>file]
-  CORE --> CHN[Channel<br/>remote-control · slack relay]
+  CORE --> CHN[Channel<br/>remote-control]
   CORE --> VH[VcsHost<br/>gh]
   CORE --> ST[Store and journal<br/>files]
   CORE --> MT[Meter<br/>transcripts]
@@ -650,7 +643,6 @@ What craftory takes from craft, with no change to craft:
 | the cuts | `--boundaries continue\|compact\|split` | `docs/guides/customizing.md` |
 | a boundary's state and outcome | the run ledger, read-only | `docs/contributing/specs/run-record.md` |
 | approvals | `--policy <action>=<verdict>` | `docs/contributing/specs/policy.md` |
-| Slack asks | the relay and `relay: slack` | `docs/guides/ask-relay.md` |
 
 `YIELDED`, the boundaries and the relay sit under `[Unreleased]` in craft's `CHANGELOG.md` on
 2026-12-19. craftory checks the capability, not the version.
@@ -661,9 +653,7 @@ Gaps, each with its proof. craftory covers them itself. None needs a craft chang
 |---|---|---|---|
 | C1 | A run elects a next item only with `backlog: { source: file }`, and never when it ends `BLOCKED`. | craft `skills/run/SKILL.md:992` | SCH-1, BKL-1 |
 | C2 | An election is free text. Only `--policy` is stripped from it. | E17 | SCH-2, SCH-3: the id only |
-| C3 | The relay does not carry permission prompts. | craft `docs/guides/ask-relay.md:228` | ASK-4 |
-| C4 | A relay restart forgets every open question. | craft `docs/guides/ask-relay.md:226` | ASK-4: `status` shows it |
-| C5 | Nothing restarts the relay or a session after a reboot. | craft `docs/guides/ask-relay.md:234` | SUP-2 |
+| C5 | Nothing restarts a session after a reboot. | E6 | SUP-2 |
 | C6 | One policy action, `backlog-write`, governs both the tick and the filing of follow-ups. | craft `docs/contributing/specs/backlog.md:63` | BKL-4: the scope ledger |
 | C7 | With merge not approved a run ends `BLOCKED` after closing its ledger. | E23 | H4, HND-9 |
 
@@ -678,7 +668,7 @@ otherwise.
 
 | # | Unknown | Proof to produce | For | In |
 |---|---|---|---|---|
-| PB1 | `--bg` with Remote Control. The docs describe Remote Control for interactive sessions only. | **Done by spike-2 Q1.5**: the question reached the phone and the answer returned (E10). A permission prompt is shown at the M4 exit | ASK-3 | M4 |
+| PB1 | `--bg` with Remote Control. The docs describe Remote Control for interactive sessions only. | **Done by spike-2 Q1.5**: the question reached the phone and the answer returned (E10). A permission prompt works too (owner, 2026-12-26) | ASK-3 | M4 |
 | PB2 | Hook events in a `--bg` session on the current CLI. The docs do not say. | the recorder sees `SessionStart`, `Stop`, `PermissionRequest`, `Notification`, and an event that carries the answer to a question given at the desk | SES-1, SES-3, ASK-6 | M1 |
 | PB3 | Continuing a session on the current CLI. E19 was measured on 2.1.301. | stop, then resume by full id with a message, keeps the session id; after that resume and after a supervisor restart the guard still denies, events are still recorded and the state directory is still active | HND-7, SES-5, SAF-3 | M2 |
 | PB4 | A session restarted after a reboot. | which command restarts it under its own id, and that its settings are still there | SUP-2 | M6 |
@@ -712,12 +702,11 @@ CLI.
 | M1 | Walking skeleton, on a toy repository | PRJ-1..3, SES-1, SES-2, HND-1, HND-2, HND-8, SAF-7, OBS-2 | one toy craft item goes from launch to a read `FINISHED` |
 | M2 | The loop, on a toy repository | BKL-1..4, SCH-1..4, HND-4..7, HND-9, SES-3..6, SUP-1, CUT-1, ORD-4, H1, H2, H4..H6, H9, H11..H13 | a three-item toy backlog is built with no hand-off typed, and a blocked item is retried |
 | M3 | Safety and budget, on a toy repository | PRJ-4, PRJ-5, SES-7, SAF-1..6, BUD-1..5, ORD-5 | an unapproved push is denied live; a cap stops a session; a session cannot accept an item |
-| M4 | Asks over Remote Control, and the status view | ASK-1..3, ASK-6, ASK-9, BKL-5, SCH-5, OBS-1, H7, H10 | a question and a permission prompt of a session are answered from the phone and the build goes on; `status` shows a blocked item with its reason |
+| M4 | Asks over Remote Control, and the status view | ASK-1..3, ASK-6, ASK-9, BKL-5, SCH-5, OBS-1, H7, H10 | a question of a session is answered from the phone and the build goes on; `status` shows a blocked item with its reason |
 | | **Gate: I1 to I8 are shown to hold on the toy repository. The first real project starts here. It is craftory itself (D6).** | | |
 | M5 | Cuts | CUT-2..7, H3, H8, H14 | four items of the same size are delivered: one per mode and one with a 200k auto-compact window, each boundary's outcome recorded (PB5) |
 | M6 | Resilience | SUP-2..6, ASK-7 | a reboot in the middle of an item ends in a merged PR |
 | M7 | Orders and digest | ORD-1..3, OBS-3, OBS-4 | an order typed on the phone into the console session changes the build |
-| M8 | Slack channel | ASK-4 | a driven, relayed item passes, with a permission prompt answered by its route and the Slack answer in a recorded event |
 | M9 | Plain engine | HND-3 | a plain item is built by the same loop |
 | M10 | Lifecycle | LIF-1..4 | a PRD goes to `done` with no unaccepted item built |
 | M11 | Measured cuts | CUT-8 | `auto` picks between two modes that each hold three finished items of one size |
@@ -730,7 +719,7 @@ CLI.
 | SC1 | A five-item backlog is built from `start` to `done`. The owner types answers and orders only. | M12 |
 | SC2 | One item per mode is delivered in `continue`, `compact` and `split`. Every boundary's outcome is recorded. No run ever has two live sessions. | M5 |
 | SC3 | craftory killed, a session killed, a reboot, a listing gap and a network loss, each in the middle of an item: the build finishes with no repair by hand. | M6 |
-| SC4 | A question reaches the phone in 60 s or less on each channel, and its answer resumes the session. | M4, M8 |
+| SC4 | A question reaches the phone in 60 s or less, and its answer resumes the session. | M4 |
 | SC5 | A cap stops a session within one poll. No session craftory started is missing from the meter. | M3 |
 | SC6 | A push with no approval is denied live. A commit with an AI trailer is refused at push. A session cannot widen an approval. | M3 |
 | SC7 | A plain item goes through the same loop as a craft item. | M9 |
@@ -784,7 +773,6 @@ the craftory home, the journal format.
   E2 it would have cleared.
 - Per-item approvals.
 - A cap per day.
-- Switch as session host and team channel: `spike/switch/REPORT.md`, probes S1 to S3 first.
 - A model or effort recommendation per item.
 - Passing an election's context to the next run (a craft change).
 - Cloud sessions and other agent CLIs, behind the same ports.

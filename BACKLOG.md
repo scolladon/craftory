@@ -16,7 +16,7 @@
 | M3 | Safety and budget, on a toy repository | ⏭️ next |
 | M4 | Asks over Remote Control, and the status view | ⬜ planned |
 | Gate | I1 to I8 shown on the toy repository; the first real project starts here: craftory itself (D6) | ⬜ planned |
-| M5 to M12 | Cuts, resilience, orders, Slack, plain engine, lifecycle, measured cuts, acceptance | ⬜ parked, one line each |
+| M5 to M12 | Cuts, resilience, orders, plain engine, lifecycle, measured cuts, acceptance | ⬜ parked, one line each |
 
 > ✅ M0 is done. `npm test` passes locally and in CI on `main`, on Node 22.18.0, 22.x, 24.2.0 and 24.x:
 > <https://github.com/scolladon/craftory/actions/runs/50648715782>. The mutation step is skipped
@@ -355,7 +355,7 @@
   - engine: plain
   - Delivers: a record of what Remote Control carries for a `--bg` session.
   - Evidence: a question reaches the phone and the answer returns.
-  - Record: `../craft-autonomy-ask-relay-spike/spike/autonomy/evidence/Q1.5-remote-control.md`, on CLI 2.1.337: pass, run before this backlog (PRD E10). Not tried there: a permission prompt; F-041 shows it.
+  - Record: `../craft-autonomy-ask-relay-spike/spike/autonomy/evidence/Q1.5-remote-control.md`, on CLI 2.1.337: pass, run before this backlog (PRD E10). A permission prompt works too (owner, 2026-12-26).
 - [ ] **PB9** Probe: a long wait on a question under Remote Control
   - covers: ASK-3
   - size: S
@@ -405,7 +405,7 @@
   - deps: F-034, F-038, F-040
   - engine: plain
   - Delivers: the live runs that end M4, on the toy repository, with the phone.
-  - Evidence: a question and a permission prompt of a session are answered from the phone and the build goes on; the question reached the phone in 60 s or less; `status` shows a blocked item with its reason. The record lands by PR.
+  - Evidence: a question of a session is answered from the phone and the build goes on; the question reached the phone in 60 s or less; `status` shows a blocked item with its reason. The record lands by PR.
 - [ ] **F-042** Gate: I1 to I8 shown on the toy repository
   - covers: I1, I2, I3, I4, I5, I6, I7, I8
   - size: M
@@ -414,7 +414,7 @@
   - Delivers: the gate record: for each invariant, the test or the live run that shows it holds on the toy repository. I4 is shown on the approvals of SAF-1 (owner's ruling, 2026-12-20); the limit SAF-7 states is cited, not tested away.
   - Evidence: the record lands by PR and leaves no invariant without its proof. The first real project starts after it: craftory itself (D6). M5 is sliced then.
 
-**Surface gate:** a question and a permission prompt of a session are answered from the phone and the build goes on; `status` shows a blocked item with its reason. Then the gate: I1 to I8 are shown to hold on the toy repository.
+**Surface gate:** a question of a session is answered from the phone and the build goes on; `status` shows a blocked item with its reason. Then the gate: I1 to I8 are shown to hold on the toy repository.
 
 ## Parked
 
@@ -426,8 +426,7 @@ before: its slicing depends on probes that have not run.
 - [ ] **M5** Cuts: CUT-2 to CUT-7, H3, H8, H14; probes PB8 and PB10, and PB5 as its exit (unblocked when: F-042 is done; slice it first)
 - [ ] **M6** Resilience: SUP-2 to SUP-6, ASK-7; probes PB4 and PB6 (unblocked when: M5 is done; slice it first)
 - [ ] **M7** Orders and digest: ORD-1 to ORD-3, OBS-3, OBS-4; probe PB13 (unblocked when: M6 is done; slice it first)
-- [ ] **M8** Slack channel: ASK-4 (unblocked when: M7 is done; slice it first)
-- [ ] **M9** Plain engine: HND-3 (unblocked when: M8 is done; slice it first)
+- [ ] **M9** Plain engine: HND-3 (unblocked when: M7 is done; slice it first)
 - [ ] **M10** Lifecycle: LIF-1 to LIF-4 (unblocked when: M9 is done; slice it first)
 - [ ] **M11** Measured cuts: CUT-8 (unblocked when: M10 is done; slice it first)
 - [ ] **M12** Acceptance: SC1, SC8, SC10, SC11, NF-1 to NF-8, NF-11, I1 to I8 (unblocked when: M11 is done; slice it first)
@@ -435,6 +434,7 @@ before: its slicing depends on probes that have not run.
 ### Closed
 
 - F-035, F-036, F-037 and F-039 are dropped: only the launched sessions reach the owner, through Remote Control (PRD D11, owner, 2026-12-26). The list of proposed items went to F-040. PB13 waits for M7.
+- M8, the Slack channel, is dropped (PRD D11, owner, 2026-12-26). Switch is not planned: it can be put on top later.
 
 ## Trace — M1 to M4, id to items
 
