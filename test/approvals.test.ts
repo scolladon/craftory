@@ -5,6 +5,7 @@ import {
   askMissing,
   entriesOf,
   refuseUnpublishable,
+  widenedBy,
 } from '../src/approvals.ts';
 
 describe('approvalsFrom', () => {
@@ -181,6 +182,53 @@ describe('refuseUnpublishable', () => {
     // Assert
     expect(result).not.toThrow();
   });
+});
+
+describe('widenedBy', () => {
+  it.each([
+    {
+      change: 'integrate from never to always',
+      before: { integrate: 'never' },
+      after: { integrate: 'always' },
+      widened: ['integrate=always', 'teardown=always'],
+    },
+    {
+      change: 'push from its default to always',
+      before: {},
+      after: { push: 'always' },
+      widened: ['push=always'],
+    },
+    {
+      change: 'backlog-write from never to its default',
+      before: { 'backlog-write': 'never' },
+      after: {},
+      widened: ['backlog-write=always'],
+    },
+    {
+      change: 'backlog-write from its default to always',
+      before: {},
+      after: { 'backlog-write': 'always' },
+      widened: [],
+    },
+    {
+      change: 'push from always to never',
+      before: { push: 'always' },
+      after: { push: 'never' },
+      widened: [],
+    },
+  ])(
+    'Given $change, When the approvals are compared, Then the widened ones are $widened',
+    ({ before, after, widened }) => {
+      // Arrange
+      const sut = widenedBy;
+
+      // Act
+      const result = sut(before, after);
+
+      // Assert
+      expect(result).toEqual(widened);
+    },
+  );
 });
 
 const answering = (...answers: readonly string[]) => {

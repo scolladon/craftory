@@ -4,10 +4,15 @@ import type { Readable, Writable } from 'node:stream';
 import { parseArgs } from 'node:util';
 import {
   type Approvals,
+  type Ask,
   approvalsFrom,
   approvalsOf,
   askMissing,
   entriesOf,
+  isYes,
+  LIST_SEPARATOR,
+  refuseUnpublishable,
+  widenedBy,
 } from './approvals.ts';
 import { findFaults } from './backlog.ts';
 import { fetchDefaultBranch, readFromDefaultBranch } from './default-branch.ts';
@@ -59,7 +64,7 @@ const PROJECT_OPTIONS = {
 } as const;
 const RETRY_OPTIONS = { fresh: { type: 'boolean' } } as const;
 const LIMIT =
-  'limit: a session runs as your user. It can change the hooks of craftory between two looks, or write in its home. Only a sandbox of the system prevents it.';
+  'limit: a session runs as your user. It can change the hooks of craftory between two looks, write in its home, or answer its questions. Only a sandbox of the system prevents it.';
 const NEXT_START = 'applies from the next craftory start';
 // The item and the config name are parts of the launched prompt: a space in one would add a flag.
 const PROMPT_WORD = /^\w[\w-]*$/;
@@ -79,8 +84,11 @@ const projectFrom = (args: readonly string[], directory: string): Project => {
   };
 };
 
+const registeredAt = (home: string, directory: string): Project | undefined =>
+  readProjects(home).findLast(({ path }) => path === directory);
+
 const projectAt = (home: string, directory: string): Project => {
-  const project = readProjects(home).findLast(({ path }) => path === directory);
+  const project = registeredAt(home, directory);
   if (project === undefined)
     throw new Error(`no project is registered at ${directory}`);
   return project;
@@ -95,17 +103,57 @@ const itemFrom = (args: readonly string[]): string => {
   return item;
 };
 
-const askAtTerminal = async (
+const askAtTerminal = async <Answer>(
   { input, output }: Invocation,
-  given: Approvals,
-): Promise<Approvals> => {
-  if (!input.isTTY) return given;
+  questions: (ask: Ask) => Promise<Answer>,
+): Promise<Answer> => {
   const terminal = createInterface({ input, output });
   try {
-    return await askMissing((question) => terminal.question(question), given);
+    return await questions((question) => terminal.question(question));
   } finally {
     terminal.close();
   }
+};
+
+const confirm = async (
+  invocation: Invocation,
+  change: string,
+): Promise<void> => {
+  const answer = invocation.input.isTTY
+    ? await askAtTerminal(invocation, (ask) => ask(`${change}? [y/N] `))
+    : '';
+  if (!isYes(answer))
+    throw new Error(`nothing changed: ${change} needs your yes at a terminal`);
+};
+
+const confirmChanges = async (
+  invocation: Invocation,
+  changes: readonly string[],
+): Promise<void> => {
+  if (changes.length === 0) return;
+  await confirm(invocation, changes.join(LIST_SEPARATOR));
+};
+
+const wideningOf = (
+  { name, policy }: Project,
+  after: Approvals,
+): readonly string[] => {
+  const widened = widenedBy(policy, after);
+  if (widened.length === 0) return [];
+  return [`approve ${widened.join(LIST_SEPARATOR)} in ${name}`];
+};
+
+// A record lost to its name would make the next init of its path a first one, which asks nothing.
+const replacedBy = (home: string, project: Project): readonly string[] =>
+  readProjects(home)
+    .filter(({ name, path }) => name === project.name && path !== project.path)
+    .map(({ name, path }) => `replace ${name} at ${printable(path)}`);
+
+const changesOf = (home: string, project: Project): readonly string[] => {
+  const replaced = replacedBy(home, project);
+  const before = registeredAt(home, project.path);
+  if (before === undefined) return replaced;
+  return [...replaced, ...wideningOf(before, project.policy)];
 };
 
 const runInit = async (
@@ -113,9 +161,15 @@ const runInit = async (
   args: readonly string[],
 ): Promise<void> => {
   const asked = projectFrom(args, invocation.directory);
-  const policy = await askAtTerminal(invocation, asked.policy);
-  const project = { ...asked, policy: approvalsOf(policy) };
-  init(homeOf(invocation), project);
+  const given = invocation.input.isTTY
+    ? await askAtTerminal(invocation, (ask) => askMissing(ask, asked.policy))
+    : asked.policy;
+  const policy = approvalsOf(given);
+  const project = { ...asked, policy };
+  const home = homeOf(invocation);
+  refuseUnpublishable(policy);
+  await confirmChanges(invocation, changesOf(home, project));
+  init(home, project);
   console.log(LIMIT);
   for (const line of linesToCommit(project)) console.log(line);
 };
@@ -162,9 +216,19 @@ const runRetry = (
   return runStart(invocation, []);
 };
 
+const acceptItem = async (
+  invocation: Invocation,
+  item: string,
+): Promise<void> => {
+  const home = homeOf(invocation);
+  const { name, path } = projectAt(home, invocation.directory);
+  await confirm(invocation, `accept ${item} in ${name}`);
+  appendEvent(journalPath(home), { kind: 'accept', path, item, origin: 'cli' });
+};
+
 const orderItem = (
   invocation: Invocation,
-  kind: 'accept' | 'park' | 'skip',
+  kind: 'park' | 'skip',
   item: string,
 ): void => {
   const home = homeOf(invocation);
@@ -185,13 +249,18 @@ const orderPause = async (
   if (now) await cutRun(invocation.claude, home, project);
 };
 
-const setPolicy = (
-  home: string,
-  project: Project,
+const setPolicy = async (
+  invocation: Invocation,
   entries: readonly string[],
-): void => {
-  const given = { ...project.policy, ...approvalsFrom(entries) };
-  const approvals = approvalsOf(given);
+): Promise<void> => {
+  const home = homeOf(invocation);
+  const before = projectAt(home, invocation.directory);
+  const given = approvalsFrom(entries);
+  const asked = { ...before.policy, ...given };
+  await confirmChanges(invocation, wideningOf(before, asked));
+  // The record may have changed during the answer.
+  const project = projectAt(home, invocation.directory);
+  const approvals = approvalsOf({ ...project.policy, ...given });
   const { path } = project;
   registerProject(home, { ...project, policy: approvals });
   appendEvent(journalPath(home), {
@@ -202,15 +271,13 @@ const setPolicy = (
   });
 };
 
-const runPolicy = (
+const runPolicy = async (
   invocation: Invocation,
   entries: readonly string[],
-): void => {
-  const { directory } = invocation;
-  const home = homeOf(invocation);
-  if (entries.length > 0) setPolicy(home, projectAt(home, directory), entries);
-  for (const entry of entriesOf(projectAt(home, directory).policy))
-    console.log(entry);
+): Promise<void> => {
+  if (entries.length > 0) await setPolicy(invocation, entries);
+  const project = projectAt(homeOf(invocation), invocation.directory);
+  for (const entry of entriesOf(project.policy)) console.log(entry);
   console.log(LIMIT);
   if (entries.length > 0) console.log(NEXT_START);
 };
@@ -222,7 +289,8 @@ export const craftory = async (invocation: Invocation): Promise<void> => {
   if (command === 'init') return runInit(invocation, args);
   if (command === 'policy') return runPolicy(invocation, positionalsOf(args));
   if (command === 'start') return runStart(invocation, args);
-  if (command === 'accept' || command === 'park' || command === 'skip')
+  if (command === 'accept') return acceptItem(invocation, itemFrom(args));
+  if (command === 'park' || command === 'skip')
     return orderItem(invocation, command, itemFrom(args));
   if (command === 'retry') return runRetry(invocation, args);
   if (command === 'pause') return orderPause(invocation, args);

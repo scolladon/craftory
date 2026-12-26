@@ -17,7 +17,7 @@ import { launchCraft } from '../src/craft.ts';
 import { runsPath } from '../src/home.ts';
 import { appendEvent, readJournal } from '../src/journal.ts';
 import { recordEvent } from '../src/recorder.ts';
-import { readProjects } from '../src/registry.ts';
+import { readProjects, registerProject } from '../src/registry.ts';
 import { createStateDir } from '../src/state-dir.ts';
 import { calls, stubClaude } from './claude.ts';
 import { stubGh } from './gh.ts';
@@ -38,9 +38,23 @@ const DECLARATION = [
   '---',
 ];
 const LIMIT =
-  'limit: a session runs as your user. It can change the hooks of craftory between two looks, or write in its home. Only a sandbox of the system prevents it.';
+  'limit: a session runs as your user. It can change the hooks of craftory between two looks, write in its home, or answer its questions. Only a sandbox of the system prevents it.';
 const REQUIRED = ['--policy', 'push=always', '--policy', 'propose=always'];
 const INIT = ['init', ...REQUIRED];
+// With REQUIRED, no question is left but the one of a wider approval.
+const UNCHANGED = [
+  '--policy',
+  'external-send=never',
+  '--policy',
+  'backlog-write=always',
+];
+const WIDER = ['--policy', 'integrate=always', ...UNCHANGED];
+const AS_BEFORE = ['--policy', 'integrate=never', ...UNCHANGED];
+const NOT_YES = [
+  { given: 'no terminal', answer: undefined },
+  { given: 'a no', answer: 'n' },
+  { given: 'an empty answer', answer: '' },
+];
 const CTRL_C = '\u0003';
 
 describe('craftory', () => {
@@ -81,6 +95,27 @@ describe('craftory', () => {
     });
     return { input, output, questions };
   };
+
+  const confirmedOn =
+    (mode: string) =>
+    (...args: readonly string[]): Promise<void> =>
+      craftory({
+        ...invocation(...args),
+        claude: stubClaude(root, mode, FULL_ID),
+        ...terminal('y'),
+      });
+
+  const confirmed = confirmedOn('finished');
+
+  // No answer is no terminal.
+  const answered = (
+    answer: string | undefined,
+    ...args: readonly string[]
+  ): Promise<void> =>
+    craftory({
+      ...invocation(...args),
+      ...(answer === undefined ? {} : terminal(answer)),
+    });
 
   const launchItem = (item: string, mode = 'ok'): void => {
     const claude = stubClaude(root, mode, FULL_ID);
@@ -253,6 +288,130 @@ describe('craftory', () => {
       ).rejects.toThrow('Aborted');
       expect(readdirSync(root)).not.toContain('.craftory');
     });
+
+    it.each(NOT_YES)(
+      'Given a registered path and $given, When it is initialised again with a wider approval, Then it throws and the record is as before',
+      async ({ answer }) => {
+        // Arrange
+        const sut = craftory;
+        await invoke(...INIT);
+        const before = readProjects(home);
+        const order = invocation(...INIT, ...WIDER);
+        const streams = answer === undefined ? {} : terminal(answer);
+
+        // Act / Assert
+        await expect(sut({ ...order, ...streams })).rejects.toThrow(
+          new Error(
+            'nothing changed: approve integrate=always and teardown=always in toy needs your yes at a terminal',
+          ),
+        );
+        expect(readProjects(home)).toEqual(before);
+      },
+    );
+
+    it('Given a registered path and a terminal, When it is initialised again with a wider approval, Then one question names what widens and the yes registers it', async () => {
+      // Arrange
+      const sut = craftory;
+      await invoke(...INIT);
+      const { input, output, questions } = terminal('y');
+      const order = invocation(...INIT, ...WIDER);
+
+      // Act
+      await sut({ ...order, input, output });
+
+      // Assert
+      expect(questions).toEqual([
+        'approve integrate=always and teardown=always in toy? [y/N] ',
+      ]);
+      expect(readProjects(home)[0]?.policy).toEqual({
+        ...APPROVALS,
+        integrate: 'always',
+        teardown: 'always',
+      });
+    });
+
+    it('Given a registered path and no terminal, When it is initialised again with a narrower approval, Then the record holds it', async () => {
+      // Arrange
+      const sut = invoke;
+      await sut(...INIT);
+
+      // Act
+      await sut(...INIT, '--policy', 'backlog-write=never');
+
+      // Assert
+      expect(readProjects(home)[0]?.policy).toEqual({
+        ...APPROVALS,
+        'backlog-write': 'never',
+      });
+    });
+
+    it('Given a registered path and no terminal, When it is initialised again with a wider approval and no push, Then the missing push is what refuses it', async () => {
+      // Arrange
+      const sut = invoke;
+      await sut(...INIT);
+      const flags = ['--policy', 'propose=always', ...WIDER];
+
+      // Act / Assert
+      await expect(sut('init', ...flags)).rejects.toThrow(
+        'not registered: craftory needs push approved',
+      );
+    });
+
+    it.each(NOT_YES)(
+      'Given a name registered at another path and $given, When a project is initialised with it, Then it throws and the record is as before',
+      async ({ answer }) => {
+        // Arrange
+        const sut = craftory;
+        await invoke(...INIT);
+        const before = readProjects(home);
+        const taking = ['--name', 'toy', '--path', root, ...AS_BEFORE];
+        const order = invocation(...INIT, ...taking);
+        const streams = answer === undefined ? {} : terminal(answer);
+
+        // Act / Assert
+        await expect(sut({ ...order, ...streams })).rejects.toThrow(
+          new Error(
+            `nothing changed: replace toy at ${checkout} needs your yes at a terminal`,
+          ),
+        );
+        expect(readProjects(home)).toEqual(before);
+      },
+    );
+
+    it('Given a name registered at another path and a terminal, When a project is initialised with it, Then one question names that path and the yes replaces the record', async () => {
+      // Arrange
+      const sut = craftory;
+      await invoke(...INIT);
+      const { input, output, questions } = terminal('y');
+      const taking = ['--name', 'toy', '--path', root, ...AS_BEFORE];
+      const order = invocation(...INIT, ...taking);
+
+      // Act
+      await sut({ ...order, input, output });
+
+      // Assert
+      expect(questions).toEqual([`replace toy at ${checkout}? [y/N] `]);
+      expect(readProjects(home)).toMatchObject([{ name: 'toy', path: root }]);
+    });
+
+    it('Given a name registered at another path and a path registered under another name, When one init takes the name and widens the path, Then one question names both changes', async () => {
+      // Arrange
+      const sut = craftory;
+      await invoke(...INIT);
+      await invoke(...INIT, '--name', 'other', '--path', root);
+      const { input, output, questions } = terminal('y');
+      const taking = ['--name', 'toy', '--path', root, ...WIDER];
+      const order = invocation(...INIT, ...taking);
+
+      // Act
+      await sut({ ...order, input, output });
+
+      // Assert
+      expect(questions).toEqual([
+        `replace toy at ${checkout} and approve integrate=always and teardown=always in other? [y/N] `,
+      ]);
+      expect(readProjects(home)).toMatchObject([{ name: 'toy', path: root }]);
+    });
   });
 
   describe('start', () => {
@@ -308,7 +467,7 @@ describe('craftory', () => {
         '- [ ] **T-001** In no order\n- [ ] **T-002** Accepted\n',
       );
       await sut(...INIT);
-      await sut('accept', 'T-002');
+      await confirmed('accept', 'T-002');
 
       // Act
       await sut('start');
@@ -332,8 +491,8 @@ describe('craftory', () => {
   describe('accept, park and skip', () => {
     it('Given a registered project, When an item is accepted, parked then skipped, Then the journal holds the three orders with the path of the project', async () => {
       // Arrange
-      const sut = invoke;
-      await sut(...INIT);
+      const sut = confirmed;
+      await invoke(...INIT);
       print.mockClear();
 
       // Act
@@ -351,15 +510,47 @@ describe('craftory', () => {
       expect(print).not.toHaveBeenCalled();
     });
 
-    it('Given a directory that is not registered, When an item is accepted, Then it throws and nothing is journaled', async () => {
+    it('Given a terminal, When an item is accepted, Then one question names the item and the project', async () => {
       // Arrange
-      const sut = invoke;
-      await sut(...INIT, '--path', root);
+      const sut = craftory;
+      await invoke(...INIT);
+      const { input, output, questions } = terminal('y');
+
+      // Act
+      await sut({ ...invocation('accept', 'T-001'), input, output });
+
+      // Assert
+      expect(questions).toEqual(['accept T-001 in toy? [y/N] ']);
+    });
+
+    it.each(NOT_YES)(
+      'Given $given, When an item is accepted, Then it throws and nothing is journaled',
+      async ({ answer }) => {
+        // Arrange
+        const sut = answered;
+        await invoke(...INIT);
+
+        // Act / Assert
+        await expect(sut(answer, 'accept', 'T-001')).rejects.toThrow(
+          new Error(
+            'nothing changed: accept T-001 in toy needs your yes at a terminal',
+          ),
+        );
+        expect(readdirSync(home)).not.toContain('journal');
+      },
+    );
+
+    it('Given a terminal and a directory that is not registered, When an item is accepted, Then it throws, asks nothing and nothing is journaled', async () => {
+      // Arrange
+      const sut = craftory;
+      await invoke(...INIT, '--path', root);
+      const { input, output, questions } = terminal('y');
 
       // Act / Assert
-      await expect(sut('accept', 'T-001')).rejects.toThrow(
-        `no project is registered at ${checkout}`,
-      );
+      await expect(
+        sut({ ...invocation('accept', 'T-001'), input, output }),
+      ).rejects.toThrow(`no project is registered at ${checkout}`);
+      expect(questions).toEqual([]);
       expect(readdirSync(home)).not.toContain('journal');
     });
   });
@@ -1064,7 +1255,7 @@ describe('craftory', () => {
       print.mockClear();
 
       // Act
-      await sut('policy', 'integrate=always', 'external-send=always');
+      await confirmed('policy', 'integrate=always', 'external-send=always');
 
       // Assert
       const first = { ...APPROVALS, push: 'never' };
@@ -1097,19 +1288,71 @@ describe('craftory', () => {
       ]);
     });
 
-    it.each(['push=ask', 'nope=always', 'teardown=always'])(
-      'Given a good entry then %s, When the policy is changed, Then it throws and nothing changes',
-      async (entry) => {
+    it.each(NOT_YES)(
+      'Given $given, When a policy widens one approval and narrows another, Then it throws and nothing changes',
+      async ({ answer }) => {
         // Arrange
-        const sut = invoke;
-        await sut(...INIT);
+        const sut = answered;
+        await invoke(...INIT);
         const before = readProjects(home);
         print.mockClear();
 
         // Act / Assert
-        await expect(sut('policy', 'push=never', entry)).rejects.toThrow(
+        await expect(
+          sut(answer, 'policy', 'integrate=always', 'push=never'),
+        ).rejects.toThrow(
+          new Error(
+            'nothing changed: approve integrate=always and teardown=always in toy needs your yes at a terminal',
+          ),
+        );
+        expect(readProjects(home)).toEqual(before);
+        expect(readdirSync(home)).not.toContain('journal');
+        expect(print).not.toHaveBeenCalled();
+      },
+    );
+
+    it('Given an approval set by another order during the answer, When the owner says yes to a wider policy, Then one question was asked and both changes are kept', async () => {
+      // Arrange
+      const sut = craftory;
+      await invoke(...INIT);
+      const { input, output, questions } = terminal('y');
+      const [record] = readProjects(home);
+      if (record === undefined) throw new Error('no record');
+      const policy = { ...APPROVALS, 'backlog-write': 'never' };
+      output.prependOnceListener('data', () =>
+        registerProject(home, { ...record, policy }),
+      );
+
+      // Act
+      await sut({ ...invocation('policy', 'integrate=always'), input, output });
+
+      // Assert
+      expect(questions).toEqual([
+        'approve integrate=always and teardown=always in toy? [y/N] ',
+      ]);
+      expect(recordOf('toy')?.policy).toEqual({
+        ...policy,
+        integrate: 'always',
+        teardown: 'always',
+      });
+    });
+
+    it.each(['push=ask', 'nope=always', 'teardown=always'])(
+      'Given a terminal and a wider entry then %s, When the policy is changed, Then it throws, asks nothing and nothing changes',
+      async (entry) => {
+        // Arrange
+        const sut = craftory;
+        await invoke(...INIT);
+        const before = readProjects(home);
+        print.mockClear();
+        const { input, output, questions } = terminal('y');
+        const order = invocation('policy', 'integrate=always', entry);
+
+        // Act / Assert
+        await expect(sut({ ...order, input, output })).rejects.toThrow(
           `not an approval: ${entry};`,
         );
+        expect(questions).toEqual([]);
         expect(readProjects(home)).toEqual(before);
         expect(readdirSync(home)).not.toContain('journal');
         expect(print).not.toHaveBeenCalled();
@@ -1233,6 +1476,22 @@ describe('craftory', () => {
       expect.objectContaining({
         status: 1,
         stderr: expect.stringContaining('no project is registered at'),
+      }),
+    );
+  });
+
+  it('Given a shell with no terminal, When the entry accepts an item, Then the command exits 1 and says why', () => {
+    // Arrange
+    const sut = runEntry;
+    sut(...INIT);
+
+    // Act / Assert
+    expect(() => sut('accept', 'T-001')).toThrow(
+      expect.objectContaining({
+        status: 1,
+        stderr: expect.stringContaining(
+          'nothing changed: accept T-001 in toy needs your yes at a terminal',
+        ),
       }),
     );
   });

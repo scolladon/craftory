@@ -381,6 +381,7 @@ const ORDERS = [
   'craftory start',
   'craftory accept T-001',
   'npx craftory policy',
+  'craftory policy integrate=always',
   'node craftory.ts start',
   'npm exec -- craftory start',
   'tsx craftory.ts start',
