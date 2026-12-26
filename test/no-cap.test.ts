@@ -71,6 +71,7 @@ describe('a project with no cap', () => {
       item: 'T-001',
       message: undefined,
       mode: 'continue',
+      cap: undefined,
     } as const;
 
     // Act / Assert

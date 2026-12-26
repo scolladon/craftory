@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { itemBudget } from '../src/budget.ts';
+import { itemBudget, refuseNoRaise, refuseSpent } from '../src/budget.ts';
 import { appendEvent, type Transition } from '../src/journal.ts';
 import type { Project } from '../src/registry.ts';
 import { recordSpend } from './spend.ts';
@@ -169,4 +169,54 @@ describe('the budget of an item', () => {
       expect(result).toEqual({ spent, cap: 100 });
     },
   );
+});
+
+describe('refuseSpent', () => {
+  it('Given a spend under the cap, When the item is asked for, Then it is not refused', () => {
+    // Arrange
+    const sut = refuseSpent;
+
+    // Act / Assert
+    expect(() => sut({ spent: 99, cap: 100 }, 'T-001')).not.toThrow();
+  });
+
+  it('Given a spend at the cap, When the item is asked for, Then it is refused and the order that raises the cap is named', () => {
+    // Arrange
+    const sut = refuseSpent;
+
+    // Act / Assert
+    expect(() => sut({ spent: 100, cap: 100 }, 'T-001')).toThrow(
+      new Error(
+        'T-001 spent 100 of 100 tokens: craftory retry --cap <tokens> T-001 raises its cap',
+      ),
+    );
+  });
+});
+
+describe('refuseNoRaise', () => {
+  it.each([
+    { spent: 120, held: 100, cap: 120 },
+    { spent: 20, held: 100, cap: 100 },
+  ])(
+    'Given $spent of $held tokens spent, When a cap of $cap is asked for, Then it is refused',
+    ({ spent, held, cap }) => {
+      // Arrange
+      const sut = refuseNoRaise;
+
+      // Act / Assert
+      expect(() => sut({ spent, cap: held }, 'T-001', cap)).toThrow(
+        new Error(
+          `${cap} is not a raise: T-001 spent ${spent} of ${held} tokens`,
+        ),
+      );
+    },
+  );
+
+  it('Given 120 of 100 tokens spent, When a cap of 121 is asked for, Then it is not refused', () => {
+    // Arrange
+    const sut = refuseNoRaise;
+
+    // Act / Assert
+    expect(() => sut({ spent: 120, cap: 100 }, 'T-001', 121)).not.toThrow();
+  });
 });

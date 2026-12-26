@@ -78,7 +78,7 @@ describe('a hook copy that changed', () => {
         confirm: async () => undefined,
       },
       scene.run.project,
-      { item, message: undefined, mode },
+      { item, message: undefined, cap: undefined, mode },
     );
 
   const firstLaunch = () => calls(scene.root)[0]?.args ?? [];

@@ -1,6 +1,6 @@
 import { mkdirSync } from 'node:fs';
 import { readItems } from './backlog.ts';
-import { cappedOutcome, excessOf } from './budget.ts';
+import { cappedOutcome, excessOf, itemBudget, refuseSpent } from './budget.ts';
 import { capsOf } from './caps.ts';
 import {
   cleanupOutcome,
@@ -422,6 +422,7 @@ const buildFrom = async (run: Ordered, first?: string): Promise<void> => {
   let item = first;
   while (item !== undefined) {
     refuseBuilding(run);
+    refuseSpent(itemBudget(run.home, run.project, item), item);
     refuseOpen(run, item);
     tellKeptByDiscard(run.home, run.project.path, item);
     const stateDir = newStateDir(run.home);

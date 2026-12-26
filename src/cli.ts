@@ -19,6 +19,7 @@ import {
   capEntriesOf,
   capsFrom,
   isCapEntry,
+  tokensFrom,
   widenedCaps,
 } from './caps.ts';
 import { fetchDefaultBranch, readFromDefaultBranch } from './default-branch.ts';
@@ -28,7 +29,7 @@ import { appendEvent } from './journal.ts';
 import { cutRun } from './pause.ts';
 import { printable } from './printable.ts';
 import { type Project, readProjects, registerProject } from './registry.ts';
-import { type Host, orderRetry } from './retry.ts';
+import { type Host, orderRetry, type RetryOrder } from './retry.ts';
 import { start } from './start.ts';
 
 export type Invocation = {
@@ -53,7 +54,7 @@ const USAGE = [
   '       craftory accept <item>',
   '       craftory park <item>',
   '       craftory skip <item>',
-  '       craftory retry [--fresh] <item> [<message>]',
+  '       craftory retry [--fresh] [--cap <tokens>] <item> [<message>]',
   '       craftory pause [--now]',
   '       craftory policy [<action>=<verdict>|item-cap=<tokens>|system-cap=<tokens>]...',
   '       craftory backlog lint',
@@ -68,7 +69,10 @@ const PROJECT_OPTIONS = {
   channel: { type: 'string', default: 'remote-control' },
   policy: { type: 'string', multiple: true },
 } as const;
-const RETRY_OPTIONS = { fresh: { type: 'boolean' } } as const;
+const RETRY_OPTIONS = {
+  fresh: { type: 'boolean' },
+  cap: { type: 'string' },
+} as const;
 const LIMIT =
   'limit: a session runs as your user. It can change the hooks of craftory between two looks, write in its home, or answer its questions. Only a sandbox of the system prevents it.';
 const CAP_LIMIT =
@@ -228,10 +232,7 @@ const hostOf = (invocation: Invocation): Host => ({
   confirm: (change) => confirm(invocation, change),
 });
 
-const runRetry = async (
-  invocation: Invocation,
-  args: readonly string[],
-): Promise<void> => {
+const retryFrom = (args: readonly string[]): RetryOrder => {
   const { values, positionals } = parseArgs({
     args: [...args],
     allowPositionals: true,
@@ -239,13 +240,19 @@ const runRetry = async (
   });
   const [item, message, ...others] = positionals;
   if (!item || others.length > 0) throw new Error(USAGE);
+  const mode = values.fresh ? 'fresh' : 'continue';
+  const cap = values.cap === undefined ? undefined : tokensFrom(values.cap);
+  return { item, message, mode, cap };
+};
+
+const runRetry = async (
+  invocation: Invocation,
+  args: readonly string[],
+): Promise<void> => {
+  const order = retryFrom(args);
   const host = hostOf(invocation);
   const project = projectAt(host.home, invocation.directory);
-  await orderRetry(host, project, {
-    item,
-    message,
-    mode: values.fresh ? 'fresh' : 'continue',
-  });
+  await orderRetry(host, project, order);
   return runStart(invocation, []);
 };
 

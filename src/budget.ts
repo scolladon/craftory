@@ -67,6 +67,25 @@ export const itemBudget = (
   };
 };
 
+export const refuseSpent = (budget: Budget, item: string): void => {
+  if (!isReached(budget)) return;
+  const { spent, cap } = budget;
+  throw new Error(
+    `${item} spent ${spent} of ${cap} tokens: ${raiseHint(item)}`,
+  );
+};
+
+export const refuseNoRaise = (
+  { spent, cap: held }: Budget,
+  item: string,
+  cap: number,
+): void => {
+  if (cap > Math.max(held, spent)) return;
+  throw new Error(
+    `${cap} is not a raise: ${item} spent ${spent} of ${held} tokens`,
+  );
+};
+
 const itemExcess = (
   home: string,
   project: Project,

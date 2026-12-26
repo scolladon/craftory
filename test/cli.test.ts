@@ -1040,6 +1040,59 @@ describe('craftory', () => {
       expect(resumes()).toHaveLength(1);
     });
 
+    it('Given a terminal and a blocked item, When it is retried with a higher cap, Then one question names both caps and the same session is resumed', async () => {
+      // Arrange
+      const sut = craftory;
+      await blockFirstItem();
+      const { input, output, questions } = terminal('y');
+      const order = invocation('retry', '--cap', '40000000', 'T-001');
+      const claude = stubClaude(root, 'blocked', FULL_ID);
+
+      // Act
+      await sut({ ...order, claude, input, output });
+
+      // Assert
+      expect(questions).toEqual([
+        'raise the cap of T-001 from 20000000 to 40000000 tokens? [y/N] ',
+      ]);
+      expect(kindsOf('retry')).toMatchObject([{ cap: 40_000_000 }]);
+      expect(resumes().map(({ args }) => args[2])).toEqual([FIRST_ID]);
+    });
+
+    it.each(NOT_YES)(
+      'Given a blocked item and $given, When it is retried with a higher cap, Then it throws and nothing is journaled',
+      async ({ answer }) => {
+        // Arrange
+        const sut = craftory;
+        await blockFirstItem();
+        const journaled = journal();
+        const order = invocation('retry', '--cap', '40000000', 'T-001');
+        const claude = stubClaude(root, 'blocked', FULL_ID);
+        const streams = answer === undefined ? {} : terminal(answer);
+
+        // Act / Assert
+        await expect(sut({ ...order, claude, ...streams })).rejects.toThrow(
+          new Error(
+            'nothing changed: raise the cap of T-001 from 20000000 to 40000000 tokens needs your yes at a terminal',
+          ),
+        );
+        expect(journal()).toEqual(journaled);
+      },
+    );
+
+    it.each(['20M', '0', '-1'])(
+      'Given the cap %s, When a retry is ordered, Then it throws and names it',
+      async (cap) => {
+        // Arrange
+        const sut = invoke;
+
+        // Act / Assert
+        await expect(sut('retry', `--cap=${cap}`, 'T-001')).rejects.toThrow(
+          new Error(`not a number of tokens: ${cap}`),
+        );
+      },
+    );
+
     it.each([
       {
         where: 'the project',
@@ -1811,7 +1864,7 @@ describe('craftory', () => {
 
       // Act / Assert
       await expect(sut(...args)).rejects.toThrow(
-        /^usage: craftory init [^\n]+\n {21}\[--engine <engine>\] \[--config <name>\] \[--channel <channel>\]\n {21}\[--policy <action>=<verdict>\|item-cap=<tokens>\|system-cap=<tokens>\]\.\.\.\n {7}craftory start \[<item>\]\n {7}craftory accept <item>\n {7}craftory park <item>\n {7}craftory skip <item>\n {7}craftory retry \[--fresh\] <item> \[<message>\]\n {7}craftory pause \[--now\]\n {7}craftory policy \[<action>=<verdict>\|item-cap=<tokens>\|system-cap=<tokens>\]\.\.\.\n {7}craftory backlog lint$/,
+        /^usage: craftory init [^\n]+\n {21}\[--engine <engine>\] \[--config <name>\] \[--channel <channel>\]\n {21}\[--policy <action>=<verdict>\|item-cap=<tokens>\|system-cap=<tokens>\]\.\.\.\n {7}craftory start \[<item>\]\n {7}craftory accept <item>\n {7}craftory park <item>\n {7}craftory skip <item>\n {7}craftory retry \[--fresh\] \[--cap <tokens>\] <item> \[<message>\]\n {7}craftory pause \[--now\]\n {7}craftory policy \[<action>=<verdict>\|item-cap=<tokens>\|system-cap=<tokens>\]\.\.\.\n {7}craftory backlog lint$/,
       );
     },
   );
