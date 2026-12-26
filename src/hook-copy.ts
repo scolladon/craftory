@@ -3,6 +3,7 @@ import {
   chmodSync,
   copyFileSync,
   type Dirent,
+  lstatSync,
   mkdirSync,
   readdirSync,
   readFileSync,
@@ -53,11 +54,19 @@ const heldAs = (
   ];
 };
 
+// A link can lead back into the copy or out of it: the walk of one may never end.
+const entriesIn = (directory: string): readonly Dirent[] => {
+  if (!lstatSync(directory).isDirectory())
+    throw new Error(`not a directory: ${directory}`);
+  return readdirSync(directory, { withFileTypes: true }).flatMap((entry) =>
+    entry.isDirectory() ? entriesIn(join(directory, entry.name)) : [entry],
+  );
+};
+
 // The files that are there, not the ones craftory copies today: an older copy may hold others.
 export const hookHash = (home: string, stateDir: string): string => {
   const copy = hookCopyPath(home, stateDir);
-  const files = readdirSync(copy, { recursive: true, withFileTypes: true })
-    .filter((entry) => !entry.isDirectory())
+  const files = entriesIn(copy)
     .map((entry) => JSON.stringify(heldAs(copy, entry)))
     .sort();
   return createHash(DIGEST).update(files.join(LINE_END)).digest('hex');
@@ -67,7 +76,7 @@ const holdsHash = (home: string, stateDir: string, hash: string): boolean => {
   try {
     return hookHash(home, stateDir) === hash;
   } catch {
-    // A copy that is gone or cannot be read is not the one of the launch.
+    // A copy that is gone, linked or unreadable is not the one of the launch.
     return false;
   }
 };

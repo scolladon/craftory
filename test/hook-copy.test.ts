@@ -1,3 +1,4 @@
+import { spawnSync } from 'node:child_process';
 import {
   appendFileSync,
   chmodSync,
@@ -22,6 +23,8 @@ import {
 } from '../src/hook-copy.ts';
 
 const CHECKOUT = join(import.meta.dirname, '..');
+const HOOK_COPY = join(CHECKOUT, 'src', 'hook-copy.ts');
+const CHILD_TIMEOUT_MS = 10_000;
 const FILES = [
   'guard-call.ts',
   'package.json',
@@ -69,6 +72,18 @@ describe('the hook copy', () => {
     const moved = join(root, 'moved');
     renameSync(join(copy, name), moved);
     symlinkSync(moved, join(copy, name));
+  };
+
+  // A walk that never ends blocks its process: it runs in one that can be killed.
+  const isChangedInChild = (hooks: string): string => {
+    const script = `import { isHookCopyChanged } from ${JSON.stringify(HOOK_COPY)};
+      const [home, stateDir, hooks] = process.argv.slice(1);
+      process.stdout.write(String(isHookCopyChanged(home, { stateDir, hooks })));`;
+    return spawnSync(
+      process.execPath,
+      ['--input-type=module', '--eval', script, home, stateDir, hooks],
+      { encoding: 'utf8', timeout: CHILD_TIMEOUT_MS, killSignal: 'SIGKILL' },
+    ).stdout;
   };
 
   const CHANGES = [
@@ -159,6 +174,10 @@ describe('the hook copy', () => {
       make: () => rmSync(copy, { recursive: true }),
     },
     {
+      change: 'the whole copy is replaced by a link to the same files',
+      make: () => replaceByLink(''),
+    },
+    {
       change: 'a file can no longer be read',
       make: () => chmodSync(join(copy, GUARD), UNREADABLE),
     },
@@ -177,6 +196,23 @@ describe('the hook copy', () => {
       expect(sut(home, { stateDir, hooks })).toBe(true);
     },
   );
+
+  it('Given the hash of a launch, When two links to their own directory are added, Then the check ends and the copy is changed', {
+    timeout: 2 * CHILD_TIMEOUT_MS,
+  }, () => {
+    // Arrange
+    const sut = isChangedInChild;
+    copyHooks(home, stateDir);
+    const hooks = hookHash(home, stateDir);
+    symlinkSync('.', join(copy, 'src', 'a'));
+    symlinkSync('.', join(copy, 'src', 'b'));
+
+    // Act
+    const result = sut(hooks);
+
+    // Assert
+    expect(result).toBe('true');
+  });
 
   it.each([
     { change: 'nothing changes', make: () => undefined },
