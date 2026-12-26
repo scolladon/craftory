@@ -299,7 +299,7 @@
   - Delivers: an order that widens what is approved or built takes effect only once the owner confirms it at a terminal: `accept`, `policy`, `retry --fresh`. This item settles how the owner's confirmation is told from a session's, which the PRD leaves to design.
   - Evidence: tests: each of those orders, given with no confirmation, changes nothing and says why; given by a session, it changes nothing.
   - Not here: a raised cap (F-028); `done` (M10).
-- [ ] **F-027** Meter: spend from the transcripts, sub-agents included
+- [x] **F-027** Meter: spend from the transcripts, sub-agents included — [design](docs/design/meter-transcript-spend.md)
   - covers: BUD-2
   - size: M
   - deps: F-005
