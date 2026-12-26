@@ -224,7 +224,7 @@ capsOf ─► refuseBusy ─► runToRetry ─► refuseSpent, or refuseNoRaise 
    fresh:     refuseSecondDiscard ─► run id ─► the question, always        ─► the cap again ─► discard line
 ```
 
-`confirmDiscard` becomes `confirmOrder(host, run, changes: readonly string[], refuse: () => void)`. After the yes it counts the lines of the project again, as today, calls `refuse` for the checks above, then counts once more: `claude` takes time.
+`confirmDiscard` becomes `confirmOrder(host, run, changes: readonly string[], refuse: () => void)`. After the yes it calls `refuse` for the checks above, then counts the lines of the project again, as today. The count comes last: `claude` takes time.
 `orderContinued` becomes async. The session gets the text of today (`RETRY_MESSAGE`), then the words of the owner.
 
 | Given | Result |

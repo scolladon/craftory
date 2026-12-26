@@ -87,14 +87,6 @@ const raiseOf = (
   return [`raise the cap of ${item} from ${held} to ${cap} tokens`];
 };
 
-const refuseMoved = (home: string, path: string, seen: number): void => {
-  if (linesOf(home, path).length > seen)
-    throw new Error(
-      'nothing changed: the project went on before your yes, give the order again',
-    );
-};
-
-// An answer can take hours: a start may have gone on, or ended this run.
 const confirmOrder = async (
   { home, confirm }: Host,
   { path }: Run,
@@ -103,10 +95,12 @@ const confirmOrder = async (
 ): Promise<void> => {
   const seen = linesOf(home, path).length;
   await confirm(changes.join(LIST_SEPARATOR));
-  refuseMoved(home, path, seen);
   refuse();
-  // `claude` may have been asked, and that takes time too.
-  refuseMoved(home, path, seen);
+  // An answer can take hours, and `claude` takes time: a start may have gone on, or ended this run.
+  if (linesOf(home, path).length > seen)
+    throw new Error(
+      'nothing changed: the project went on before your yes, give the order again',
+    );
 };
 
 const appendDiscard = (
