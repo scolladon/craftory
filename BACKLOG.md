@@ -284,7 +284,7 @@
   - engine: craft
   - Delivers: the guard refuses a push or a PR whose commits, title or body hold a session link or an AI trailer. The patterns are a setting.
   - Evidence: tests: a commit with a co-author trailer is refused at push; a PR body with a "Generated with" line is refused; a clean push passes; a pattern added in the settings is applied.
-- [ ] **F-025** Fixed approvals: a read-only hook copy, hashed on every poll
+- [x] **F-025** Fixed approvals: a read-only hook copy, hashed on every poll — [design](docs/design/fixed-approvals-hook-copy.md)
   - covers: SAF-3, SAF-5, SAF-6
   - size: M
   - deps: PB3, F-014, F-023
