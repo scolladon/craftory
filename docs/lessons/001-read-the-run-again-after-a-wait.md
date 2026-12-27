@@ -11,15 +11,15 @@ phases: [design, implementation, review]
 kind: trap
 trigger: code reads a run in the journal, then calls claude or gh, reads transcripts, waits or asks the owner, then acts on that run
 evidence:
-  - src/start.ts:168
-  - src/start.ts:455
+  - src/start.ts:178
+  - src/start.ts:517
   - src/hand-off.ts:119
   - test/hand-off.test.ts
   - test/restart.test.ts
   - test/retry.test.ts
-  - test/cli.test.ts:2203
+  - test/cli.test.ts:2291
   - test/raise.test.ts:143
-  - test/estimate.test.ts:574
+  - test/estimate.test.ts:594
 source: { run: idempotent-hand-off, phase: review, date: 2026-12-23 }
 status: active
 supersedes: []
@@ -46,6 +46,9 @@ A read of files had the fault as well. The estimate of an item reads the transcr
 seconds. It came between the check of a launch and the launch, and two starts could launch one item twice. An order
 given during the read, such as a `park`, was ignored. The review fixed both in `src/start.ts`.
 
+The check of the CLI before a launch takes seconds too. In its first version, a `craftory pause --now` given during the
+check of a retry was ignored, and the session was resumed. The review fixed it in `src/start.ts`.
+
 ## Lesson
 
 A run read before a wait can be over after it. `claude agents`, `claude stop`, `gh`, `delay()` and a read of
@@ -57,7 +60,7 @@ directory, so the time of the last `retry` line is needed too: both together nam
 - After each call to `claude` or `gh`, and after each `delay()`, read the run again before a journal line, a stop or a launch.
 - Compare the state directory and the time of the retry line: `stillUnsettled` does both. Not the item, nor the place in the journal.
 - A start also gives way to a newer one: call `refuseReplaced` before each launch, each resume and the stop of a retry.
-- Before a launch, put each check after the last slow read: `refuseToLaunch` does. An order of the owner counts, not only another start.
+- Before a launch, put each check after the last slow read: `refuseToLaunch` and `refusePaused` do. An order of the owner counts too.
 - Test it with a stub that writes the lines of another start during its answer.
 - After a yes, compute what was asked again (`confirmChanges`), and make each check again, the one that asks `claude` too (`confirmOrder`).
 
@@ -74,3 +77,4 @@ directory, so the time of the last `retry` line is needed too: both together nam
 - `test/raise.test.ts`: the test titled "Given a session that claude forgets during the answer" fails when
   the check is not made again after the yes.
 - `test/estimate.test.ts`: the tests titled "while the estimates are read for the launch" fail when a check comes before that read.
+- `test/retry.test.ts`: the test titled "Given a pause --now that comes while the CLI is checked" fails without `refusePaused`.
