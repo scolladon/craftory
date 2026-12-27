@@ -389,6 +389,28 @@ describe('a restart', () => {
     expect(openRun(home, run.project.path)?.item).toBe('T-001');
   });
 
+  it('Given a dead session that was resumed once and a CLI that fails its check, When its grace period is over, Then the CLI is checked and the session is not resumed', async () => {
+    // Arrange
+    const sut = start;
+    const crashed = follow(sut(run));
+    await pass(0);
+    const { path } = run.project;
+    append({ kind: 'resume', path, fullId: WORKING_ID, cause: 'crash' });
+    const dead = `[{"id":"aaaaaaa1","sessionId":"${WORKING_ID}"}]`;
+    answerBefore(
+      stubClaude(root, 'ok', FULL_ID, undefined, NEXT_VERSION),
+      root,
+      { agents: { text: dead } },
+    );
+
+    // Act
+    await pass(12 * LOOK_MS);
+
+    // Assert
+    expect(crashed.end).toContain('toy is halted: claude 2.1.359: ');
+    expect(resumes()).toBe(0);
+  });
+
   it('Given a dead session that was resumed twice and a CLI that fails its check, When its grace period is over, Then no CLI is checked and start goes on waiting', async () => {
     // Arrange
     const sut = start;
