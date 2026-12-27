@@ -1978,6 +1978,66 @@ describe('craftory', () => {
     });
   });
 
+  describe('preflight', () => {
+    const preflight = (): Promise<void> => craftory(invocation('preflight'));
+
+    const writeManifest = (...lines: readonly string[]): void => {
+      mkdirSync(join(checkout, '.claude'));
+      writeFileSync(join(checkout, '.claude/workflow.md'), lines.join('\n'));
+    };
+
+    it('Given a refused push and a manifest with no backlog key, When preflight runs, Then each problem, its fix and the lines to add are printed and it throws the count', async () => {
+      // Arrange
+      const sut = preflight;
+      writeManifest('---', 'phases:', '---');
+      await invoke(...INIT);
+      await invoke('policy', 'push=never');
+      print.mockClear();
+
+      // Act / Assert
+      await expect(sut()).rejects.toThrow(
+        new Error('preflight: 2 checks failed'),
+      );
+      expect(print.mock.calls).toEqual([
+        ['the manifest .claude/workflow.md has no backlog: key'],
+        [
+          '  fix: add these lines between its first two --- lines, then commit it',
+        ],
+        ['backlog:'],
+        ['  source: file'],
+        ['  ref: BACKLOG.md'],
+        ['craftory needs push approved, or no pull request can exist'],
+        ['  fix: craftory policy push=always, and answer yes at a terminal'],
+      ]);
+    });
+
+    it('Given a sound project, When preflight runs, Then nothing is printed and nothing is written in the home', async () => {
+      // Arrange
+      const sut = preflight;
+      writeManifest(...DECLARATION.slice(1));
+      await invoke(...INIT);
+      const before = readdirSync(home);
+      print.mockClear();
+
+      // Act
+      await sut();
+
+      // Assert
+      expect(print).not.toHaveBeenCalled();
+      expect(readdirSync(home)).toEqual(before);
+    });
+
+    it('Given a directory that is not registered, When preflight runs, Then it throws', async () => {
+      // Arrange
+      const sut = preflight;
+
+      // Act / Assert
+      await expect(sut()).rejects.toThrow(
+        `no project is registered at ${checkout}`,
+      );
+    });
+  });
+
   it.each([
     {
       order: 'an accept in a project',
@@ -2101,6 +2161,7 @@ describe('craftory', () => {
     [['backlog']],
     [['backlog', 'show']],
     [['backlog', 'lint', 'extra']],
+    [['preflight', 'extra']],
   ])(
     'Given the arguments %j, When craftory runs, Then it throws its usage',
     async (args) => {
@@ -2109,7 +2170,7 @@ describe('craftory', () => {
 
       // Act / Assert
       await expect(sut(...args)).rejects.toThrow(
-        /^usage: craftory init [^\n]+\n {21}\[--engine <engine>\] \[--config <name>\] \[--channel <channel>\]\n {21}\[--policy <action>=<verdict>\|item-cap=<tokens>\|system-cap=<tokens>\|\n {31}estimate-<size>=<tokens>\|estimate-approval=always\|never\|<tokens>\]\.\.\.\n {7}craftory start \[<item>\]\n {7}craftory accept <item>\n {7}craftory park <item>\n {7}craftory skip <item>\n {7}craftory retry \[--fresh\] \[--cap <tokens>\] <item> \[<message>\]\n {7}craftory pause \[--now\]\n {7}craftory policy \[<action>=<verdict>\|item-cap=<tokens>\|system-cap=<tokens>\|\n {24}estimate-<size>=<tokens>\|estimate-approval=always\|never\|<tokens>\]\.\.\.\n {7}craftory backlog lint$/,
+        /^usage: craftory init [^\n]+\n {21}\[--engine <engine>\] \[--config <name>\] \[--channel <channel>\]\n {21}\[--policy <action>=<verdict>\|item-cap=<tokens>\|system-cap=<tokens>\|\n {31}estimate-<size>=<tokens>\|estimate-approval=always\|never\|<tokens>\]\.\.\.\n {7}craftory start \[<item>\]\n {7}craftory accept <item>\n {7}craftory park <item>\n {7}craftory skip <item>\n {7}craftory retry \[--fresh\] \[--cap <tokens>\] <item> \[<message>\]\n {7}craftory pause \[--now\]\n {7}craftory policy \[<action>=<verdict>\|item-cap=<tokens>\|system-cap=<tokens>\|\n {24}estimate-<size>=<tokens>\|estimate-approval=always\|never\|<tokens>\]\.\.\.\n {7}craftory backlog lint\n {7}craftory preflight$/,
       );
     },
   );
