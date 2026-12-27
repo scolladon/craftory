@@ -2,7 +2,7 @@
 
 > Brief: F-029 (BUD-4). Before an item starts, craftory records an estimate and a cap, and shows the past error of its estimates.
 > A policy says when the owner approves the estimate first: always, from a threshold, never.
-> Status: self-reviewed ×3
+> Status: self-reviewed ×2
 
 ## Context
 
