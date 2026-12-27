@@ -412,6 +412,19 @@ describe('the estimate of an item', () => {
     expect(launched()).toEqual(['T-001']);
   });
 
+  it('Given an estimate to approve, When the item is launched with none, Then a line with no tokens replaces it', async () => {
+    // Arrange
+    const sut = startWith;
+    await sut({ S: 5, approval: 'always' });
+
+    // Act
+    await sut({});
+
+    // Assert
+    expect(figures()).toEqual([5, undefined]);
+    expect(launched()).toEqual(['T-001']);
+  });
+
   it('Given an estimate to approve, When the policy moves to never, Then the next start launches the item', async () => {
     // Arrange
     const sut = startWith;

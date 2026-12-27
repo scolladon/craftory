@@ -58,6 +58,7 @@ import { isUnlisted, livenessOf, pidOf, stopSession } from './session-host.ts';
 import { silenceOf } from './silence.ts';
 import {
   createStateDir,
+  type Election,
   holdsStatus,
   readElection,
   readStatus,
@@ -81,6 +82,12 @@ type Delivery = {
   readonly path: string;
   readonly item: string;
   readonly url: string;
+};
+
+type Turn = {
+  readonly item: string;
+  readonly stateDir: string;
+  readonly election: Election | undefined;
 };
 
 // A run whose hook copy changed has no status, even when the session wrote one. A cut cleanup has none either.
@@ -415,6 +422,7 @@ const build = async (
   item: string,
   stateDir: string,
 ): Promise<void> => {
+  tellKeptByDiscard(run.home, run.project.path, item);
   launchCraft({ ...run, item, stateDir });
   await handedOff(run, stateDir);
   await recordEnd(run);
@@ -430,6 +438,22 @@ const refuseToLaunch = (run: Ordered, item: string): void => {
   refuseOpen(run, item);
 };
 
+const tellElected = (run: Start, scope: Scope, election?: Election): void => {
+  if (election !== undefined) recordElection(run.home, scope, election);
+  tellRest(run, scope);
+};
+
+const endTurn = (
+  run: Start,
+  scope: Scope,
+  { item, stateDir, election }: Turn,
+): void => {
+  tellElected(run, scope, election);
+  refuseStopped(scope, item);
+  // A cut run leaves no status, even when its item was accepted again since.
+  if (!holdsStatus(stateDir)) throw new Error(`the run of ${item} was cut`);
+};
+
 const buildFrom = async (
   run: Ordered,
   fetched: Scope,
@@ -442,16 +466,11 @@ const buildFrom = async (
     refuseToLaunch(run, item);
     if (offer !== undefined) recordOffer(run.home, run.project, offer);
     if (offer?.needsApproval) return;
-    tellKeptByDiscard(run.home, run.project.path, item);
     const stateDir = newStateDir(run.home);
     await build(run, item, stateDir);
     scope = freshScope(run);
     const election = readElection(stateDir);
-    if (election !== undefined) recordElection(run.home, scope, election);
-    tellRest(run, scope);
-    refuseStopped(scope, item);
-    // A cut run leaves no status, even when its item was accepted again since.
-    if (!holdsStatus(stateDir)) throw new Error(`the run of ${item} was cut`);
+    endTurn(run, scope, { item, stateDir, election });
     item = itemToBuild(scope, election?.prompt);
   }
 };
@@ -459,8 +478,7 @@ const buildFrom = async (
 const buildNext = (run: Ordered, scope: Scope): Promise<void> => {
   const last = lastHandOff(run.home, scope.path);
   const election = last && readElection(last.stateDir);
-  if (election !== undefined) recordElection(run.home, scope, election);
-  tellRest(run, scope);
+  tellElected(run, scope, election);
   return buildFrom(run, scope, itemToBuild(scope, last && promptAfter(last)));
 };
 

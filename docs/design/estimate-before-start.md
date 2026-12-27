@@ -165,7 +165,7 @@ With none: `no past error yet`. The items finished before this change have no es
 | Case | Why |
 |---|---|
 | The last `estimate` line of the item has the same tokens and the same cap | A start given twice while the owner thinks repeats nothing |
-| No tokens, and no approval needed | The line would say nothing (R-113). It is only printed |
+| No tokens, no approval needed, and no `estimate` line of the item before | The line would say nothing (R-113). It is only printed. After an older line it is written: the last line is the one the item starts with |
 
 `cap` is `capsOf(project).item`: an item that was never launched has no raise. It is what the owner saw when he said yes, and `accept` reads it. **No check of a spend reads it.**
 `itemBudget` does not change: the highest of `item-cap` and each raise on a `retry` or `discard` line.

@@ -139,6 +139,25 @@ const isApproved = (
   lastEstimate(lines, item) !== undefined &&
   pendingEstimate(lines, path, item) === undefined;
 
+const newOffer = (
+  home: string,
+  project: Project,
+  items: readonly Item[],
+  item: string,
+): Offer => {
+  const finished = finishedIn(home, project, items);
+  const size = items.find(({ id }) => id === item)?.size;
+  const figure = figureOf(project, finished, size);
+  const cap = capsOf(project).item;
+  const { tokens } = figure;
+  const given = tokens === undefined ? {} : { tokens };
+  return {
+    line: { kind: 'estimate', path: project.path, item, ...given, cap },
+    shown: `${shownFigure(figure)}; cap ${cap} tokens; ${pastError(finished)}`,
+    needsApproval: needsApproval(project.estimates, tokens),
+  };
+};
+
 export const offerOf = (
   home: string,
   project: Project,
@@ -149,25 +168,18 @@ export const offerOf = (
   const lines = linesOf(home, path);
   if (isLaunched(lines, item) || isApproved(lines, path, item))
     return undefined;
-  const finished = finishedIn(home, project, items);
-  const size = items.find(({ id }) => id === item)?.size;
-  const figure = figureOf(project, finished, size);
-  const cap = capsOf(project).item;
-  const { tokens } = figure;
-  const given = tokens === undefined ? {} : { tokens };
-  return {
-    line: { kind: 'estimate', path, item, ...given, cap },
-    shown: `${shownFigure(figure)}; cap ${cap} tokens; ${pastError(finished)}`,
-    needsApproval: needsApproval(project.estimates, tokens),
-  };
+  return newOffer(home, project, items, item);
 };
 
-const isRecorded = (
+// With no figure and nothing to approve, a line only serves to replace an older one.
+const isDue = (
   home: string,
-  { path, item, tokens, cap }: Estimate,
+  { line, needsApproval: isAsked }: Offer,
 ): boolean => {
+  const { path, item, tokens, cap } = line;
   const last = lastEstimate(linesOf(home, path), item);
-  return last?.tokens === tokens && last?.cap === cap;
+  if (last === undefined) return tokens !== undefined || isAsked;
+  return last.tokens !== tokens || last.cap !== cap;
 };
 
 const approvalState = (item: string, shown: string): ProjectState => ({
@@ -179,10 +191,10 @@ const approvalState = (item: string, shown: string): ProjectState => ({
 export const recordOffer = (
   home: string,
   project: Project,
-  { line, shown, needsApproval: isAsked }: Offer,
+  offer: Offer,
 ): void => {
-  const says = line.tokens !== undefined || isAsked;
-  if (says && !isRecorded(home, line)) appendEvent(journalPath(home), line);
-  if (isAsked) tell(home, project, approvalState(line.item, shown));
+  const { line, shown } = offer;
+  if (isDue(home, offer)) appendEvent(journalPath(home), line);
+  if (offer.needsApproval) tell(home, project, approvalState(line.item, shown));
   else console.log(`${line.item}: ${shown}`);
 };
