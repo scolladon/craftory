@@ -6,6 +6,7 @@ import {
   readFileSync,
   realpathSync,
   rmSync,
+  statSync,
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -2035,7 +2036,12 @@ describe('craftory', () => {
       const sut = preflight;
       writeManifest(...DECLARATION.slice(1));
       await invoke(...INIT);
-      const before = readdirSync(home);
+      const contents = () =>
+        readdirSync(home, { recursive: true, encoding: 'utf8' })
+          .map((name) => join(home, name))
+          .filter((file) => statSync(file).isFile())
+          .map((file) => [file, readFileSync(file, 'utf8')]);
+      const before = contents();
       print.mockClear();
 
       // Act
@@ -2043,7 +2049,7 @@ describe('craftory', () => {
 
       // Assert
       expect(print).not.toHaveBeenCalled();
-      expect(readdirSync(home)).toEqual(before);
+      expect(contents()).toEqual(before);
     });
 
     it('Given a refusal of gh that holds control characters, When preflight runs, Then the problem is printed on one line with none', async () => {
@@ -2061,6 +2067,33 @@ describe('craftory', () => {
         [
           '  fix: gh auth login, or git remote set-url origin <url> when the login is good',
         ],
+      ]);
+    });
+
+    it('Given a plugin folder whose name holds control characters, When preflight runs, Then the fix is printed with none', async () => {
+      // Arrange
+      const sut = craftory;
+      writeManifest(...DECLARATION.slice(1));
+      await invoke(...INIT);
+      print.mockClear();
+      const entry = {
+        id: 'craft@scolladon',
+        enabled: true,
+        installPath: root,
+        readFromFolder: `/${RAW}`,
+      };
+      const sound = ready();
+      const claude = answerClaude(root, {
+        ...answers(),
+        plugin: { text: JSON.stringify([entry]) },
+      });
+
+      // Act / Assert
+      await expect(sut({ ...sound, claude })).rejects.toThrow(
+        'preflight: failed checks: 1',
+      );
+      expect(print.mock.calls.at(-1)).toEqual([
+        `  fix: git -C '/${SHOWN}' pull`,
       ]);
     });
 

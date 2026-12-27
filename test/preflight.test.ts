@@ -106,16 +106,27 @@ describe('failuresOf', () => {
     expect(failures).toEqual([]);
   });
 
-  it('Given two faults, When the project is checked, Then both are given in the order of the checks', () => {
+  it('Given a fault for each check, When the project is checked, Then each is given in the order of the checks', () => {
     // Arrange
     const sut = failuresOf;
+    const untrusted = { [TRUST]: { text: '{"trusted":false}' } };
+    git(checkout, 'remote', 'remove', 'origin');
     writeManifest('---\nphases:\n---\n');
+    const sound = asked({
+      node: '24.1.0',
+      project: project({ engine: 'plain', policy: {} }),
+    });
+    const order = { ...sound, claude: answerClaude(root, untrusted) };
 
     // Act
-    const failures = sut(asked({ project: project({ policy: {} }) }));
+    const failures = sut(order);
 
     // Assert
     expect(failures.map(({ problem }) => problem)).toEqual([
+      'Node 24.1.0 is not in ^22.18 || >=24.2',
+      `Claude Code does not trust ${checkout}`,
+      expect.stringContaining('git gives no remote origin'),
+      'craftory cannot run the engine plain',
       PROBLEM,
       'craftory needs push and propose approved, or no pull request can exist',
     ]);
@@ -573,7 +584,7 @@ describe('failuresOf', () => {
       { form: 'a single quoted key', text: "---\n'backlog':\n---\n" },
       { form: 'a space before the colon', text: '---\nbacklog :\n---\n' },
       { form: 'a key after another', text: '---\nphases:\nbacklog:\n---\n' },
-      { form: 'no closing fence', text: '---\nbacklog:\n  source: file' },
+      { form: 'no closing fence', text: '---\nbacklog:' },
     ])(
       'Given a manifest that declares its backlog as $form, When the project is checked, Then there is no failure',
       ({ text }) => {
@@ -621,6 +632,7 @@ describe('failuresOf', () => {
     it.each([
       { form: 'no front matter', text: '# Toy\n' },
       { form: 'the key and no front matter', text: 'backlog:\n---\n' },
+      { form: 'a longer first line', text: '----\nbacklog:\n---\n' },
       { form: 'nothing', text: '' },
     ])(
       'Given a manifest that holds $form, When the project is checked, Then the failure holds a whole front matter',
