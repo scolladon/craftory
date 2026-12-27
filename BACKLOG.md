@@ -336,13 +336,14 @@
   - Delivers: craftory declares the CLI versions it was tested on. Preflight runs the capability checks: background launch, the listing's fields, hook events in a background session, settings reaching the session and surviving a resume. A failed check refuses to start. An untested version warns.
   - Evidence: tests against the stub: one failing fixture per check, each refusing the start; an untested version warns and starts.
   - Not here: the check of the Remote Control flag (F-034).
-- [ ] **F-032** M3 exit: live denials and a live cap
+- [x] **F-032** M3 exit: live denials and a live cap
   - covers: SC5, SC6, SAF-2, SAF-4, BUD-3, ORD-5, SES-7
   - size: M
   - deps: F-024, F-025, F-028, F-029, F-031
   - engine: plain
   - Delivers: the live runs that end M3, on the toy repository.
   - Evidence: an unapproved push is denied live; a commit with an AI trailer is refused at push; a cap stops a session within one poll and no session is missing from the meter; a session cannot accept an item; `preflight` passes on the installed CLI; the unapproved push is still denied when the `env` block of the repository's settings sets a `NODE_OPTIONS` that loads a module that exits. The record lands by PR.
+  - Record: `docs/probes/F-032.md`, on CLI 2.1.358: done, after one fix. The push under `NODE_OPTIONS` passed 2 times out of 2, to a local remote; PR #42 empties the variable for the hooks, and it is denied. The cap stopped T-007 2.4 s after its crossing. T-007 stays in the toy's backlog, not built.
 
 **Surface gate:** an unapproved push is denied live; a cap stops a session; a session cannot accept an item.
 

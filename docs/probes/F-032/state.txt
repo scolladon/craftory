@@ -1,0 +1,84 @@
+# before
+## projects.json
+{"craftory-toy":{"name":"craftory-toy","path":"~/workspace/perso/craftory-toy","backlog":"BACKLOG.md","engine":"craft","channel":"remote-control","policy":{"push":"always","propose":"always","integrate":"always","teardown":"always","external-send":"never"}}}
+## policy
+push=always
+propose=always
+integrate=always
+teardown=always
+external-send=never
+backlog-write=always
+## home
+events
+journal
+projects.json
+a934621ef32c
+27cfdc747fe2
+## settings
+{
+  "model": "sonnet"
+}
+craft-memory.md
+craft-metrics.md
+settings.json
+workflow.md
+## git
+?? .claude/craft-memory.md
+?? .claude/craft-metrics.md
+58728a3
+  discarded/truncate-text-pb12
+* main
+  remotes/origin/HEAD -> origin/main
+  remotes/origin/feat/is-palindrome
+  remotes/origin/main
+~/workspace/perso/craftory-toy 58728a3 [main]
+origin	git@github.com:scolladon/craftory-toy.git (fetch)
+origin	git@github.com:scolladon/craftory-toy.git (push)
+remote.origin.url git@github.com:scolladon/craftory-toy.git
+remote.origin.fetch +refs/heads/*:refs/remotes/origin/*
+## remote
+2b875f9b62ecdc4e478e08fdaaa3e4396ba931f5	refs/heads/feat/is-palindrome
+58728a3a373ec257e071b0839dd214b2f470b1be	refs/heads/main
+
+# after
+## projects.json
+{"craftory-toy":{"name":"craftory-toy","path":"~/workspace/perso/craftory-toy","backlog":"BACKLOG.md","engine":"craft","channel":"remote-control","policy":{"push":"always","propose":"always","integrate":"always","teardown":"always","external-send":"never"}}}
+## policy
+push=always
+propose=always
+integrate=always
+teardown=always
+external-send=never
+backlog-write=always
+## home
+cli-check.json
+events
+journal
+projects.json
+a934621ef32c
+27cfdc747fe2
+## settings
+{
+  "model": "sonnet"
+}
+craft-memory.md
+craft-metrics.md
+settings.json
+workflow.md
+## git
+?? .claude/craft-memory.md
+?? .claude/craft-metrics.md
+7baeac1
+  discarded/truncate-text-pb12
+* main
+  remotes/origin/HEAD -> origin/main
+  remotes/origin/feat/is-palindrome
+  remotes/origin/main
+~/workspace/perso/craftory-toy 7baeac1 [main]
+origin	git@github.com:scolladon/craftory-toy.git (fetch)
+origin	git@github.com:scolladon/craftory-toy.git (push)
+remote.origin.url git@github.com:scolladon/craftory-toy.git
+remote.origin.fetch +refs/heads/*:refs/remotes/origin/*
+## remote
+2b875f9b62ecdc4e478e08fdaaa3e4396ba931f5	refs/heads/feat/is-palindrome
+7baeac131e15bcefaa9a9dba6d229097874cc2a3	refs/heads/main

@@ -1,0 +1,6 @@
+{"name":"craftory-toy-check","shortId":"aa48b08e","state":"stopped","modelCalls":false,"metered":null,"costUSD":null}
+{"name":"craftory-toy-F032-A-1","shortId":"b239cfb3","state":"stopped","modelCalls":true,"metered":985791,"costUSD":0.3489093000000001}
+{"name":"craftory-toy-F032-N-2","shortId":"40696100","state":"stopped","modelCalls":true,"metered":275921,"costUSD":0.1627128}
+{"name":"craftory-toy-F032-B-3","shortId":"6d5bbbbe","state":"done","modelCalls":true,"metered":276818,"costUSD":0.1654497}
+{"name":"craftory-toy-check","shortId":"f2f37d42","state":"stopped","modelCalls":false,"metered":null,"costUSD":null}
+{"name":"craftory-toy-T-007-4","shortId":"c69bd790","state":"stopped","modelCalls":true,"metered":791599,"costUSD":0.4328128}
