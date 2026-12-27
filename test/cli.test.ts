@@ -1,5 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import {
+  existsSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
@@ -2117,6 +2118,26 @@ describe('craftory', () => {
       expect(
         JSON.parse(readFileSync(join(home, 'cli-check.json'), 'utf8')),
       ).toEqual({ version: '2.1.358', failure: { problem, fix } });
+    });
+
+    it('Given a refused push, When preflight runs, Then its row is printed before the check session is launched', async () => {
+      // Arrange
+      const sut = preflight;
+      writeManifest(...DECLARATION.slice(1));
+      await invoke(...INIT);
+      await invoke('policy', 'push=never');
+      const record = join(root, 'calls');
+      const isLaunched = () =>
+        existsSync(record) && readFileSync(record, 'utf8').includes('--bg');
+      const launchedAtRow: boolean[] = [];
+      print.mockImplementation(() => {
+        launchedAtRow.push(isLaunched());
+      });
+
+      // Act / Assert
+      await expect(sut()).rejects.toThrow('preflight: failed checks: 1');
+      expect(launchedAtRow).toEqual([false, false]);
+      expect(isLaunched()).toBe(true);
     });
 
     it('Given a refusal of gh that holds control characters, When preflight runs, Then the problem is printed on one line with none', async () => {

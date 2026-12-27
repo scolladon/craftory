@@ -502,6 +502,26 @@ describe('the estimate of an item', () => {
     expect(launched()).toEqual(['T-001']);
   });
 
+  it('Given an estimate to approve, When it is accepted while the CLI is checked, Then the item is launched', async () => {
+    // Arrange
+    const sut = startWith;
+    const settings = { S: 5, approval: 'always' } as const;
+    await sut(settings);
+    scene.answerAs('faithful', '2.1.359');
+    scene.meanwhile('stop', {
+      kind: 'accept',
+      path: scene.path,
+      item: 'T-001',
+      origin: 'cli',
+    });
+
+    // Act
+    await sut(settings);
+
+    // Assert
+    expect(scene.launchesOf('T-001')).toHaveLength(1);
+  });
+
   it('Given an estimate to approve that changed once, When the item is started again with the same default, Then no other line is recorded', async () => {
     // Arrange
     const sut = startWith;

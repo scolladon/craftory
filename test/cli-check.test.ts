@@ -1,4 +1,5 @@
 import {
+  appendFileSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -259,6 +260,56 @@ describe('the check of a CLI', () => {
       expect(resumes()).toBe(1);
     },
   );
+
+  it.each([
+    { start: 'launch', mode: 'hookless' },
+    { start: 'resume', mode: 'resumed-hookless' },
+  ])(
+    'Given a hook that runs 1.5 s after the $start of its session, When the CLI is checked, Then the check waits for it and passes',
+    async ({ mode }) => {
+      // Arrange
+      const sut = checkCli;
+      const runs = join(root, 'home-runs');
+
+      // Act
+      const started = sut(cliOn(mode));
+      await vi.advanceTimersByTimeAsync(1500);
+      const directory = join(runs, readdirSync(runs)[0] ?? '');
+      appendFileSync(join(directory, 'seen'), `${directory}\n`);
+      const end = await toEnd(started);
+
+      // Assert
+      expect(end).toBe('ended');
+      expect(lastCheck(home)).toEqual({ version: VERSION });
+    },
+  );
+
+  it('Given a CLI that updates itself during its check, When the check has passed, Then the pass is kept for the version before the update', async () => {
+    // Arrange
+    const sut = checkCli;
+
+    // Act
+    const started = sut(cliOn('late'));
+    stubClaude(root, 'late', FULL_ID, undefined, '2.1.359');
+    await toEnd(started);
+
+    // Assert
+    expect(lastCheck(home)).toEqual({ version: VERSION });
+  });
+
+  it('Given a listing that is not JSON, When the CLI is checked, Then the look throws and the session is stopped', async () => {
+    // Arrange
+    const sut = checkCli;
+
+    // Act
+    await toEnd(sut(listing('oops')));
+
+    // Assert
+    expect(lastCheck(home)?.failure?.problem).toContain(
+      'the check of the CLI ended with an error: ',
+    );
+    expect(stops()).toEqual([SHORT_ID]);
+  });
 
   it('Given a kept failure, When a sound CLI is checked, Then the pass replaces it and each check has its own directory', async () => {
     // Arrange
