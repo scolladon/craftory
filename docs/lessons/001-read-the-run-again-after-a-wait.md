@@ -10,16 +10,17 @@ phases: [design, implementation, review]
 kind: trap
 trigger: code reads a run in the journal, then calls claude or gh, waits or asks the owner, then acts on that run
 evidence:
-  - src/start.ts:155
-  - src/hand-off.ts:118
+  - src/start.ts:159
+  - src/hand-off.ts:119
   - test/hand-off.test.ts
   - test/restart.test.ts
   - test/retry.test.ts
-  - test/cli.test.ts:1653
+  - test/cli.test.ts:1820
+  - test/raise.test.ts:143
 source: { run: idempotent-hand-off, phase: review, date: 2026-12-23 }
 status: active
 supersedes: []
-last-verified: 2026-12-26
+last-verified: 2026-12-27
 ---
 # 001 — Read the run again after a call to claude or gh
 
@@ -51,10 +52,11 @@ directory, so the time of the last `retry` line is needed too: both together nam
 - A start also gives way to a newer one: call `refuseReplaced` before each launch, each resume and the stop of a retry.
 - Test it with a stub that writes the lines of another start during its answer.
 - After a question to the owner, compute what it asked for again: `confirmChanges` refuses when it differs.
+- After a yes, make again each check made before the question, the one that asks `claude` too: `confirmOrder` does.
 
 ## Evidence
 
-- `confirmChanges` in `src/cli.ts` and `confirmDiscard` in `src/retry.ts` look again after the answer.
+- `confirmChanges` in `src/cli.ts` and `confirmOrder` in `src/retry.ts` look again after the answer.
 - `stillUnsettled` and `isUnseen` in `src/hand-off.ts` read the run again.
 - `test/hand-off.test.ts`: the tests titled "Given another start that ends the run and launches the next item"
   fail without these reads.
@@ -62,3 +64,5 @@ directory, so the time of the last `retry` line is needed too: both together nam
   process settles the run and it is retried" fail without the second read or without the time of the retry.
 - `refuseReplaced` in `src/start.ts`. `test/restart.test.ts` holds the tests titled
   "When a newer start comes during".
+- `test/raise.test.ts`: the test titled "Given a session that claude forgets during the answer" fails when
+  the check is not made again after the yes.

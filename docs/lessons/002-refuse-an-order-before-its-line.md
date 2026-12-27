@@ -7,15 +7,15 @@ phases: [design, implementation, review]
 kind: trap
 trigger: a command writes an order in the journal that a later start carries out
 evidence:
-  - src/retry.ts:57
-  - src/retry.ts:113
-  - test/cli.test.ts:1055
-  - test/cli.test.ts:1184
-  - test/cli.test.ts:1282
+  - src/retry.ts:61
+  - src/retry.ts:153
+  - test/cli.test.ts:1137
+  - test/cli.test.ts:1266
+  - test/cli.test.ts:1364
 source: { run: cleanup-by-system-session, phase: review, date: 2026-12-24 }
 status: active
 supersedes: []
-last-verified: 2026-12-26
+last-verified: 2026-12-27
 ---
 # 002 — Refuse an order before its line is written
 
