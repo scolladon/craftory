@@ -204,6 +204,8 @@ None was seen in a manifest. They wait (D-1).
 
 - `backlog:` with nothing under it passes. craft's manifest lint refuses it.
 - The `ref` of a manifest is not compared with the backlog of the record.
+- A front matter that craft cannot parse passes when a line of it matches: the comparison above covers only manifests that both can read.
+- A no-break space beside the colon passes: `\s` takes it, YAML does not.
 - With several enabled entries for craft, the folder of the first one is looked at.
 - `projectPath` is compared as text. How the CLI writes it through a symlink was not measured.
 - `gh repo view` chooses its repository among the remotes: with a remote named `upstream`, a bad `origin` passes. Giving it the url would lose the ssh host aliases that `gh` resolves from remotes.
