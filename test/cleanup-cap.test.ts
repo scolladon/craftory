@@ -13,6 +13,7 @@ import {
   type Scene,
   toEnd,
 } from './scene.ts';
+import { recordSpend } from './spend.ts';
 
 vi.mock('../src/journal.ts', async (original) => {
   const { withCuts } = await import('./scene.ts');
@@ -113,6 +114,20 @@ describe('a cleanup at its cap', () => {
     expect(scene.kinds()).not.toContain('capped');
     expect(scene.cleanups()).toHaveLength(1);
     expect(scene.launchesOf('T-001')).toHaveLength(1);
+  });
+
+  it('Given an item that spent less than its cleanup, When the cleanup is at its cap, Then it is stopped for its own spend', async () => {
+    // Arrange
+    const sut = start;
+    await openDiscard();
+    const session = scene.journal().find((line) => line.kind === 'session');
+    recordSpend(scene.home, session?.fullId ?? '', 5);
+
+    // Act
+    await toEnd(sut(runWith(OVER)));
+
+    // Assert
+    expect(blockedReasons().at(-1)).toBe(REASON);
   });
 
   it('Given a cleanup after a discard, When an event cannot be read, Then its item is blocked with the file and nothing else', async () => {
