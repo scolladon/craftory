@@ -313,7 +313,7 @@
   - engine: craft
   - Delivers: every item has a cap and every system session has a cap. Spend is checked on every poll; at a cap craftory stops the session at once and marks the item `capped`. A raised cap, once confirmed, continues the same run. craftory starts no session its caps do not see. A system session has nothing outward approved but what BUD-5 lists.
   - Evidence: tests against the stub: spend that passes the cap stops the session within one poll; a raised cap resumes the same session; a launch with no cap is refused.
-- [ ] **F-029** Estimates: recorded before an item starts
+- [x] **F-029** Estimates: recorded before an item starts — [design](docs/design/estimate-before-start.md)
   - covers: BUD-4
   - size: S
   - deps: F-009, F-027

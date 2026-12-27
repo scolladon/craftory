@@ -40,7 +40,7 @@ const DECLARATION = [
 const LIMIT =
   'limit: a session runs as your user. It can change the hooks of craftory between two looks, write in its home, or answer its questions. Only a sandbox of the system prevents it.';
 const CAP_LIMIT =
-  'limit: a cap is compared with what the transcripts hold: 1.8 % under the bill on 21 sessions, 20.8 % on the worst one. The turn in flight is not seen, nor a session with no transcript.';
+  'limit: a cap and an estimate count what the transcripts hold: 1.8 % under the bill on 21 sessions, 20.8 % on the worst one. The turn in flight is not seen, nor a session with no transcript.';
 const REQUIRED = ['--policy', 'push=always', '--policy', 'propose=always'];
 const CAPS = { item: 20_000_000, system: 1_000_000 };
 const CAP_ENTRIES = ['item-cap=20000000', 'system-cap=1000000'];
@@ -174,6 +174,7 @@ describe('craftory', () => {
           channel: 'remote-control',
           policy: APPROVALS,
           caps: CAPS,
+          estimates: {},
         },
       ]);
       expect(print.mock.calls).toEqual(
@@ -211,6 +212,7 @@ describe('craftory', () => {
             'backlog-write': 'never',
           },
           caps: {},
+          estimates: {},
         },
       ]);
     });
@@ -223,6 +225,10 @@ describe('craftory', () => {
       {
         flags: [...REQUIRED, '--policy', 'item-cap=20M'],
         message: 'not a number of tokens: 20M',
+      },
+      {
+        flags: [...REQUIRED, '--policy', 'estimate-XL=5'],
+        message: 'not an estimate: estimate-XL=5;',
       },
       {
         flags: [...REQUIRED, '--config', 'toy --policy integrate=always'],
@@ -448,6 +454,25 @@ describe('craftory', () => {
       });
     });
 
+    it('Given a registered path with an approval of the estimates, When it is initialised again without it, Then one question names it and the yes registers the record', async () => {
+      // Arrange
+      const sut = craftory;
+      const flags = ['--policy', 'estimate-S=5', '--policy'];
+      await invoke(...INIT, ...flags, 'estimate-approval=always');
+      const before = readProjects(home)[0]?.estimates;
+      const { input, output, questions } = terminal('y');
+
+      // Act
+      await sut({ ...invocation(...INIT, ...AS_BEFORE), input, output });
+
+      // Assert
+      expect(before).toEqual({ S: 5, approval: 'always' });
+      expect(questions).toEqual([
+        'approve estimate-approval=never in toy? [y/N] ',
+      ]);
+      expect(readProjects(home)[0]?.estimates).toEqual({});
+    });
+
     it('Given a name registered at another path and a path registered under another name, When one init takes the name and widens the path, Then one question names both changes', async () => {
       // Arrange
       const sut = craftory;
@@ -575,6 +600,151 @@ describe('craftory', () => {
 
       // Assert
       expect(questions).toEqual(['accept T-001 in toy? [y/N] ']);
+    });
+
+    const estimateLine = (tokens: number | undefined, path = checkout): void =>
+      appendEvent(join(home, 'journal'), {
+        kind: 'estimate',
+        path,
+        item: 'T-001',
+        ...(tokens === undefined ? {} : { tokens }),
+        cap: 30,
+      });
+
+    it.each([
+      {
+        given: 'an estimate',
+        tokens: 7,
+        change:
+          'accept T-001 in toy with an estimate of 7 tokens and a cap of 30',
+      },
+      {
+        given: 'a missing estimate',
+        tokens: undefined,
+        change: 'accept T-001 in toy with no estimate and a cap of 30',
+      },
+    ])(
+      'Given $given to approve, When the item is accepted twice, Then the first question alone names it',
+      async ({ tokens, change }) => {
+        // Arrange
+        const sut = craftory;
+        await invoke(...INIT);
+        estimateLine(tokens);
+        const first = terminal('y');
+        const second = terminal('y');
+
+        // Act
+        await sut({ ...invocation('accept', 'T-001'), ...first });
+        await sut({ ...invocation('accept', 'T-001'), ...second });
+
+        // Assert
+        expect(first.questions).toEqual([`${change}? [y/N] `]);
+        expect(second.questions).toEqual(['accept T-001 in toy? [y/N] ']);
+        expect(readJournal(join(home, 'journal'))).toMatchObject([
+          { kind: 'estimate' },
+          { kind: 'accept', item: 'T-001', origin: 'cli' },
+          { kind: 'accept', item: 'T-001', origin: 'cli' },
+        ]);
+      },
+    );
+
+    it.each([
+      {
+        given: 'an estimate of the same item in another project',
+        arrange: () => estimateLine(7, root),
+      },
+      {
+        given: 'an estimate and the launch that followed it',
+        arrange: () => {
+          estimateLine(7);
+          launchItem('T-001');
+        },
+      },
+    ])(
+      'Given $given, When the item is accepted, Then its question names no estimate',
+      async ({ arrange }) => {
+        // Arrange
+        const sut = craftory;
+        await invoke(...INIT);
+        arrange();
+        const { input, output, questions } = terminal('y');
+
+        // Act
+        await sut({ ...invocation('accept', 'T-001'), input, output });
+
+        // Assert
+        expect(questions).toEqual(['accept T-001 in toy? [y/N] ']);
+      },
+    );
+
+    it('Given an estimate to approve and a park of its item, When the item is accepted, Then the question still names the estimate', async () => {
+      // Arrange
+      const sut = craftory;
+      await invoke(...INIT);
+      estimateLine(7);
+      await invoke('park', 'T-001');
+      const { input, output, questions } = terminal('y');
+
+      // Act
+      await sut({ ...invocation('accept', 'T-001'), input, output });
+
+      // Assert
+      expect(questions).toEqual([
+        'accept T-001 in toy with an estimate of 7 tokens and a cap of 30? [y/N] ',
+      ]);
+    });
+
+    it('Given an estimate of T-001 to approve, When T-002 is accepted, Then its question names no estimate', async () => {
+      // Arrange
+      const sut = craftory;
+      await invoke(...INIT);
+      estimateLine(7);
+      const { input, output, questions } = terminal('y');
+
+      // Act
+      await sut({ ...invocation('accept', 'T-002'), input, output });
+
+      // Assert
+      expect(questions).toEqual(['accept T-002 in toy? [y/N] ']);
+    });
+
+    it.each(NOT_YES)(
+      'Given an estimate to approve and $given, When the item is accepted, Then it throws and nothing is journaled',
+      async ({ answer }) => {
+        // Arrange
+        const sut = answered;
+        await invoke(...INIT);
+        estimateLine(7);
+
+        // Act / Assert
+        await expect(sut(answer, 'accept', 'T-001')).rejects.toThrow(
+          new Error(
+            'nothing changed: accept T-001 in toy with an estimate of 7 tokens and a cap of 30 needs your yes at a terminal',
+          ),
+        );
+        expect(readJournal(join(home, 'journal'))).toHaveLength(1);
+      },
+    );
+
+    it('Given an estimate to approve, When another one is recorded during the answer, Then the yes is refused and no accept is journaled', async () => {
+      // Arrange
+      const sut = craftory;
+      await invoke(...INIT);
+      estimateLine(7);
+      const { input, output } = terminal('y');
+      output.prependOnceListener('data', () => estimateLine(8));
+
+      // Act / Assert
+      await expect(
+        sut({ ...invocation('accept', 'T-001'), input, output }),
+      ).rejects.toThrow(
+        new Error(
+          'nothing changed: the project changed before your yes, give the order again',
+        ),
+      );
+      expect(
+        readJournal(join(home, 'journal')).map(({ kind }) => kind),
+      ).toEqual(['estimate', 'estimate']);
     });
 
     it.each(NOT_YES)(
@@ -1507,6 +1677,7 @@ describe('craftory', () => {
           path: checkout,
           approvals,
           caps: CAPS,
+          estimates: {},
           origin: 'cli',
           at,
         })),
@@ -1587,6 +1758,7 @@ describe('craftory', () => {
           path: checkout,
           approvals: APPROVALS,
           caps: CAPS,
+          estimates: {},
           origin: 'cli',
           at,
         },
@@ -1616,6 +1788,72 @@ describe('craftory', () => {
 
       // Assert
       expect(recordOf('toy')?.caps).toEqual({ ...CAPS, item: 5_000_000 });
+    });
+
+    it('Given a project whose record has no estimates and no terminal, When they are set in two orders, Then both hold, are printed after the caps, and are journaled', async () => {
+      // Arrange
+      const sut = invoke;
+      await sut(...INIT);
+      const [record] = readProjects(home);
+      if (record === undefined) throw new Error('no record');
+      const { estimates: _, ...old } = record;
+      registerProject(home, old);
+      await sut('policy', 'estimate-approval=always', 'estimate-M=12000000');
+      print.mockClear();
+
+      // Act
+      await sut('policy', 'estimate-S=8000000');
+
+      // Assert
+      const first = { M: 12_000_000, approval: 'always' };
+      const second = { ...first, S: 8_000_000 };
+      expect(recordOf('toy')).toMatchObject({ caps: CAPS, estimates: second });
+      expect(readJournal(journalFile())).toMatchObject([
+        { kind: 'policy', caps: CAPS, estimates: first },
+        { kind: 'policy', caps: CAPS, estimates: second },
+      ]);
+      expect(print.mock.calls.flat().slice(SIX_LINES.length)).toEqual([
+        ...CAP_ENTRIES,
+        'estimate-S=8000000',
+        'estimate-M=12000000',
+        'estimate-approval=always',
+        LIMIT,
+        CAP_LIMIT,
+        'applies from the next craftory start',
+      ]);
+    });
+
+    it.each(NOT_YES)(
+      'Given estimates approved from a threshold and $given, When a default passes under it, Then it throws and nothing changes',
+      async ({ answer }) => {
+        // Arrange
+        const sut = answered;
+        await invoke(...INIT, '--policy', 'estimate-approval=10000000');
+        const before = readProjects(home);
+
+        // Act / Assert
+        await expect(
+          sut(answer, 'policy', 'estimate-M=5000000'),
+        ).rejects.toThrow(
+          new Error(
+            'nothing changed: approve estimate-M=5000000 in toy needs your yes at a terminal',
+          ),
+        );
+        expect(readProjects(home)).toEqual(before);
+        expect(readdirSync(home)).not.toContain('journal');
+      },
+    );
+
+    it('Given a project with estimates, When an item is started, Then its prompt holds none', async () => {
+      // Arrange
+      const sut = invoke;
+      await sut(...INIT, '--policy', 'estimate-S=8000000');
+
+      // Act
+      await sut('start', 'T-001');
+
+      // Assert
+      expect(calls(root)[0]?.args.at(-1)).toBe(promptOf('T-001'));
     });
 
     it('Given a refused backlog-write and no terminal, When the policy narrows push, Then both are refused', async () => {
@@ -1871,7 +2109,7 @@ describe('craftory', () => {
 
       // Act / Assert
       await expect(sut(...args)).rejects.toThrow(
-        /^usage: craftory init [^\n]+\n {21}\[--engine <engine>\] \[--config <name>\] \[--channel <channel>\]\n {21}\[--policy <action>=<verdict>\|item-cap=<tokens>\|system-cap=<tokens>\]\.\.\.\n {7}craftory start \[<item>\]\n {7}craftory accept <item>\n {7}craftory park <item>\n {7}craftory skip <item>\n {7}craftory retry \[--fresh\] \[--cap <tokens>\] <item> \[<message>\]\n {7}craftory pause \[--now\]\n {7}craftory policy \[<action>=<verdict>\|item-cap=<tokens>\|system-cap=<tokens>\]\.\.\.\n {7}craftory backlog lint$/,
+        /^usage: craftory init [^\n]+\n {21}\[--engine <engine>\] \[--config <name>\] \[--channel <channel>\]\n {21}\[--policy <action>=<verdict>\|item-cap=<tokens>\|system-cap=<tokens>\|\n {31}estimate-<size>=<tokens>\|estimate-approval=always\|never\|<tokens>\]\.\.\.\n {7}craftory start \[<item>\]\n {7}craftory accept <item>\n {7}craftory park <item>\n {7}craftory skip <item>\n {7}craftory retry \[--fresh\] \[--cap <tokens>\] <item> \[<message>\]\n {7}craftory pause \[--now\]\n {7}craftory policy \[<action>=<verdict>\|item-cap=<tokens>\|system-cap=<tokens>\|\n {24}estimate-<size>=<tokens>\|estimate-approval=always\|never\|<tokens>\]\.\.\.\n {7}craftory backlog lint$/,
       );
     },
   );

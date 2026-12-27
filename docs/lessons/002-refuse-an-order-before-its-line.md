@@ -9,9 +9,9 @@ trigger: a command writes an order in the journal that a later start carries out
 evidence:
   - src/retry.ts:61
   - src/retry.ts:153
-  - test/cli.test.ts:1137
-  - test/cli.test.ts:1266
-  - test/cli.test.ts:1364
+  - test/cli.test.ts:1307
+  - test/cli.test.ts:1436
+  - test/cli.test.ts:1534
 source: { run: cleanup-by-system-session, phase: review, date: 2026-12-24 }
 status: active
 supersedes: []

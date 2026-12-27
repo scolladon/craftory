@@ -302,7 +302,7 @@ describe('the loop', () => {
       }),
     );
     expect(console.log).toHaveBeenNthCalledWith(
-      1,
+      2,
       told(
         'waiting',
         `T-001 waits for the merge of ${pullRequest(1)}`,
@@ -781,7 +781,7 @@ describe('the loop', () => {
     expect(stopsWhileBuilding).toEqual([]);
     expect(promptsWhilePaused).toEqual([promptOf('T-001')]);
     expect(console.log).toHaveBeenNthCalledWith(
-      1,
+      2,
       told('paused', 'craftory pause', 'craftory start'),
     );
     expect(prompts()).toEqual([promptOf('T-001'), promptOf('T-002')]);

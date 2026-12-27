@@ -18,6 +18,7 @@ import { launchCraft, recordRunId } from './craft.ts';
 import { GRACE_PERIOD_MS, resumeCrashed } from './crash.ts';
 import { fetchDefaultBranch, readFromDefaultBranch } from './default-branch.ts';
 import { delay } from './delay.ts';
+import { offerOf, recordOffer } from './estimate.ts';
 import {
   findLaunched,
   isCutCleanup,
@@ -35,6 +36,7 @@ import { journalPath, runsPath } from './home.ts';
 import { changedCopyHalt, isHookCopyChanged } from './hook-copy.ts';
 import {
   appendEvent,
+  type JournalEvent,
   readJournalSoFar,
   type StopCause,
   type Transition,
@@ -57,6 +59,7 @@ import { isUnlisted, livenessOf, pidOf, stopSession } from './session-host.ts';
 import { silenceOf } from './silence.ts';
 import {
   createStateDir,
+  type Election,
   holdsStatus,
   readElection,
   readStatus,
@@ -80,6 +83,12 @@ type Delivery = {
   readonly path: string;
   readonly item: string;
   readonly url: string;
+};
+
+type Turn = {
+  readonly item: string;
+  readonly stateDir: string;
+  readonly election: Election | undefined;
 };
 
 // A run whose hook copy changed has no status, even when the session wrote one. A cut cleanup has none either.
@@ -414,6 +423,7 @@ const build = async (
   item: string,
   stateDir: string,
 ): Promise<void> => {
+  tellKeptByDiscard(run.home, run.project.path, item);
   launchCraft({ ...run, item, stateDir });
   await handedOff(run, stateDir);
   await recordEnd(run);
@@ -421,33 +431,77 @@ const build = async (
   await cleanUp(run);
 };
 
-const buildFrom = async (run: Ordered, first?: string): Promise<void> => {
+const holdsBack = (event: JournalEvent, item: string): boolean =>
+  event.kind === 'pause' ||
+  ((event.kind === 'park' || event.kind === 'skip') && event.item === item);
+
+// The item was picked from the scope: an order given since is not in it.
+const refuseHeldBack = (
+  { home }: Start,
+  { events, path }: Scope,
+  item: string,
+): void => {
+  const since = readJournalSoFar(journalPath(home)).slice(events.length);
+  const order = since.find(
+    (event) => 'path' in event && event.path === path && holdsBack(event, item),
+  );
+  if (order !== undefined)
+    throw new Error(
+      `craftory ${order.kind} came before the launch of ${item}: craftory start goes on`,
+    );
+};
+
+// The owner or another start can act while the transcripts are read: each check comes after.
+const refuseToLaunch = (run: Ordered, scope: Scope, item: string): void => {
+  const budget = itemBudget(run.home, run.project, item);
+  refuseBuilding(run);
+  refuseHeldBack(run, scope, item);
+  refuseSpent(budget, item);
+  refuseOpen(run, item);
+};
+
+const tellElected = (run: Start, scope: Scope, election?: Election): void => {
+  if (election !== undefined) recordElection(run.home, scope, election);
+  tellRest(run, scope);
+};
+
+const endTurn = (
+  run: Start,
+  scope: Scope,
+  { item, stateDir, election }: Turn,
+): void => {
+  tellElected(run, scope, election);
+  refuseStopped(scope, item);
+  // A cut run leaves no status, even when its item was accepted again since.
+  if (!holdsStatus(stateDir)) throw new Error(`the run of ${item} was cut`);
+};
+
+const buildFrom = async (
+  run: Ordered,
+  fetched: Scope,
+  first?: string,
+): Promise<void> => {
+  let scope = fetched;
   let item = first;
   while (item !== undefined) {
-    refuseBuilding(run);
-    refuseSpent(itemBudget(run.home, run.project, item), item);
-    refuseOpen(run, item);
-    tellKeptByDiscard(run.home, run.project.path, item);
+    const offer = offerOf(run.home, run.project, scope.items, item);
+    refuseToLaunch(run, scope, item);
+    if (offer !== undefined) recordOffer(run.home, run.project, offer);
+    if (offer?.needsApproval) return;
     const stateDir = newStateDir(run.home);
     await build(run, item, stateDir);
-    const scope = freshScope(run);
+    scope = freshScope(run);
     const election = readElection(stateDir);
-    if (election !== undefined) recordElection(run.home, scope, election);
-    tellRest(run, scope);
-    refuseStopped(scope, item);
-    // A cut run leaves no status, even when its item was accepted again since.
-    if (!holdsStatus(stateDir)) throw new Error(`the run of ${item} was cut`);
+    endTurn(run, scope, { item, stateDir, election });
     item = itemToBuild(scope, election?.prompt);
   }
 };
 
-const buildNext = (run: Ordered): Promise<void> => {
-  const scope = freshScope(run);
+const buildNext = (run: Ordered, scope: Scope): Promise<void> => {
   const last = lastHandOff(run.home, scope.path);
   const election = last && readElection(last.stateDir);
-  if (election !== undefined) recordElection(run.home, scope, election);
-  tellRest(run, scope);
-  return buildFrom(run, itemToBuild(scope, last && promptAfter(last)));
+  tellElected(run, scope, election);
+  return buildFrom(run, scope, itemToBuild(scope, last && promptAfter(last)));
 };
 
 export const start = async (asked: Start): Promise<void> => {
@@ -463,9 +517,10 @@ export const start = async (asked: Start): Promise<void> => {
   await endRun(run, unsettledRun(home, path));
   await mergeDecided(run);
   await cleanUp(run);
+  const scope = freshScope(run);
   // The item that ended above is the one asked for: it is not built a second time.
   const wanted = ended?.item === item ? undefined : item;
   const named = namedItem(run, wanted ?? itemToRebuild(home, path));
-  if (named !== undefined) return buildFrom(run, named);
-  return buildNext(run);
+  if (named !== undefined) return buildFrom(run, scope, named);
+  return buildNext(run, scope);
 };

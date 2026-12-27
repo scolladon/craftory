@@ -1,5 +1,6 @@
 import { appendFileSync, lstatSync, readFileSync } from 'node:fs';
 import type { Caps } from './caps.ts';
+import type { EstimateSettings } from './estimate-settings.ts';
 import type { ProjectState } from './project-state.ts';
 import type { Status } from './status.ts';
 
@@ -85,6 +86,15 @@ export type Transition =
       readonly cleans: string;
       readonly hooks?: string;
     }
+  | {
+      // What the owner is shown before the first launch of an item. No check of a spend reads it.
+      readonly kind: 'estimate';
+      readonly path: string;
+      readonly item: string;
+      // None when there is no estimate: that is not zero.
+      readonly tokens?: number;
+      readonly cap: number;
+    }
   | { readonly kind: 'run'; readonly runId: string }
   | {
       readonly kind: 'status';
@@ -137,6 +147,7 @@ export type Transition =
       readonly path: string;
       readonly approvals: Readonly<Record<string, string>>;
       readonly caps: Partial<Caps>;
+      readonly estimates: EstimateSettings;
       readonly origin: Origin;
     }
   | ({ readonly kind: 'state'; readonly path: string } & ProjectState)

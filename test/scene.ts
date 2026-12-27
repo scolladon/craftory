@@ -33,6 +33,9 @@ const FULL_ID = '92888960-5d0c-4b7e-9f43-0c7a3f1f5b11';
 // A resume after a crash comes after more than 90 s.
 const MAX_POLLS = 150;
 const CRAFT_COMMAND = '/craft:run';
+const BACKLOG = ITEMS.map(
+  (id) => `- [ ] **${id}** Item\n  - deps: none\n`,
+).join('');
 // Written by hand: a test must not repeat what src computes.
 const POLICY_FLAGS =
   '--policy push=always --policy propose=always --policy integrate=never --policy teardown=never --policy external-send=never --policy backlog-write=always';
@@ -90,17 +93,17 @@ const isCleanup = ({ args }: Call): boolean =>
   args[1] === '--name' && !args.at(-1)?.startsWith(CRAFT_COMMAND);
 
 // Three accepted items, a checkout, and what the first run leaves: a worktree and a branch.
-export const openScene = (mode: string, state = 'MERGED') => {
+export const openScene = (
+  mode: string,
+  state = 'MERGED',
+  backlog = BACKLOG,
+) => {
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'craftory-test-')));
   const home = join(root, 'home');
   const path = join(root, 'toy');
   const journalFile = join(home, 'journal');
   mkdirSync(home);
-  publish(
-    createAuthor(root, 'main'),
-    'BACKLOG.md',
-    ITEMS.map((id) => `- [ ] **${id}** Item\n  - deps: none\n`).join(''),
-  );
+  publish(createAuthor(root, 'main'), 'BACKLOG.md', backlog);
   git(root, 'clone', remoteIn(root), path);
   git(path, 'worktree', 'add', `../toy-${RUN_ID}`, '-b', `feat/${RUN_ID}`);
   vi.useFakeTimers({ toFake: ['Date', 'setTimeout'] });
