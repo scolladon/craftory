@@ -43,6 +43,8 @@ const LOOK_MS = 10 * POLL_MS;
 const UNSEEN =
   'toy-T-001-1 may be alive or dead: the session listing does not show it';
 const DEAD = 'toy-T-001-1 is dead, with no status';
+const ESTIMATE =
+  'T-001: no estimate: its size in the backlog is not S, M or L; cap 20000000 tokens; no past error yet';
 const TOOK_OVER = 'a newer craftory start took over toy';
 const LEFT_TO_ITSELF =
   'toy-T-001-1 is dead, with no status, after 2 resumes: claude attach 92888960 opens it, craftory pause --now cuts it';
@@ -633,7 +635,7 @@ describe('start', () => {
       expect(beforeTenth).toEqual(['--bg', 'agents']);
       expect(atTenth).toEqual(['--bg', 'agents', 'agents']);
       expect(commands()).toEqual(['--bg', 'agents', 'agents', 'agents']);
-      expect(printed()).toEqual([]);
+      expect(printed()).toEqual([ESTIMATE]);
       await finish(ended);
     });
 
@@ -654,7 +656,7 @@ describe('start', () => {
         await nextLook();
 
         // Assert
-        expect(printed()).toEqual([line]);
+        expect(printed()).toEqual([ESTIMATE, line]);
         expect(commands()).toEqual(['--bg', 'agents', 'agents', 'agents']);
         expect(kinds()).toEqual(['start', 'launch', 'session']);
         expect(vi.getTimerCount()).toBe(1);
@@ -706,6 +708,7 @@ describe('start', () => {
           at: expect.any(String),
         });
         expect(printed()).toEqual([
+          ESTIMATE,
           DEAD,
           'toy-T-001-1 is resumed after a crash, 1 of 2',
         ]);
@@ -749,6 +752,7 @@ describe('start', () => {
         expect(afterIt).toBe(2);
         expect(resumes()).toHaveLength(2);
         expect(printed()).toEqual([
+          ESTIMATE,
           DEAD,
           'toy-T-001-1 is resumed after a crash, 1 of 2',
           'toy-T-001-1 is resumed after a crash, 2 of 2',
@@ -907,7 +911,7 @@ describe('start', () => {
       }
 
       // Assert
-      expect(printed()).toEqual([UNSEEN, UNSEEN]);
+      expect(printed()).toEqual([ESTIMATE, UNSEEN, UNSEEN]);
       await finish(ended);
     });
 
@@ -926,6 +930,7 @@ describe('start', () => {
 
       // Assert
       expect(printed()).toEqual([
+        ESTIMATE,
         'toy-T-001-1 waits on a background task: Design',
         'toy-T-001-1 waits on a background task: Plan',
       ]);

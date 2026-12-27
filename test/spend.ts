@@ -1,5 +1,6 @@
 import { writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
+import type { Transition } from '../src/journal.ts';
 import { recordEvent } from '../src/recorder.ts';
 
 // What the hook of a session leaves. No content: the transcript is not there.
@@ -31,4 +32,32 @@ export const recordSpend = (
   };
   const turn = { requestId: 'request-1', message: { usage } };
   return recordTranscript(home, fullId, `${JSON.stringify(turn)}\n`);
+};
+
+type Place = {
+  readonly home: string;
+  readonly path: string;
+  readonly append: (event: Transition) => void;
+};
+
+// An item that is done, with one launch for each spend. No tokens: that launch has no transcript.
+export const recordFinished = (
+  { home, path, append }: Place,
+  item: string,
+  ...spends: readonly (number | undefined)[]
+): void => {
+  const names = spends.map(
+    (_, index) => `${basename(path)}-${item}-${index + 1}`,
+  );
+  for (const [index, name] of names.entries()) {
+    const opening = { path, item, name, prompt: item, stateDir: name };
+    append({ kind: 'launch', ...opening, flags: [], approvals: {} });
+    append({ kind: 'session', path, name, shortId: name, fullId: name });
+    const tokens = spends[index];
+    if (tokens !== undefined) recordSpend(home, name, tokens);
+  }
+  const status = { kind: 'finished', url: 'https://example.test/1' } as const;
+  append({ kind: 'status', path, status });
+  append({ kind: 'done', path, item });
+  append({ kind: 'settled', path, stateDir: names.at(-1) ?? '' });
 };

@@ -18,6 +18,7 @@ import { launchCraft, recordRunId } from './craft.ts';
 import { GRACE_PERIOD_MS, resumeCrashed } from './crash.ts';
 import { fetchDefaultBranch, readFromDefaultBranch } from './default-branch.ts';
 import { delay } from './delay.ts';
+import { offerOf, recordOffer } from './estimate.ts';
 import {
   findLaunched,
   isCutCleanup,
@@ -421,16 +422,27 @@ const build = async (
   await cleanUp(run);
 };
 
-const buildFrom = async (run: Ordered, first?: string): Promise<void> => {
+const refuseToLaunch = (run: Ordered, item: string): void => {
+  refuseBuilding(run);
+  refuseSpent(itemBudget(run.home, run.project, item), item);
+  refuseOpen(run, item);
+};
+
+const buildFrom = async (
+  run: Ordered,
+  fetched: Scope,
+  first?: string,
+): Promise<void> => {
+  let scope = fetched;
   let item = first;
   while (item !== undefined) {
-    refuseBuilding(run);
-    refuseSpent(itemBudget(run.home, run.project, item), item);
-    refuseOpen(run, item);
+    refuseToLaunch(run, item);
+    const offer = offerOf(run.home, run.project, scope.items, item);
+    if (offer !== undefined) recordOffer(run.home, offer);
     tellKeptByDiscard(run.home, run.project.path, item);
     const stateDir = newStateDir(run.home);
     await build(run, item, stateDir);
-    const scope = freshScope(run);
+    scope = freshScope(run);
     const election = readElection(stateDir);
     if (election !== undefined) recordElection(run.home, scope, election);
     tellRest(run, scope);
@@ -441,13 +453,12 @@ const buildFrom = async (run: Ordered, first?: string): Promise<void> => {
   }
 };
 
-const buildNext = (run: Ordered): Promise<void> => {
-  const scope = freshScope(run);
+const buildNext = (run: Ordered, scope: Scope): Promise<void> => {
   const last = lastHandOff(run.home, scope.path);
   const election = last && readElection(last.stateDir);
   if (election !== undefined) recordElection(run.home, scope, election);
   tellRest(run, scope);
-  return buildFrom(run, itemToBuild(scope, last && promptAfter(last)));
+  return buildFrom(run, scope, itemToBuild(scope, last && promptAfter(last)));
 };
 
 export const start = async (asked: Start): Promise<void> => {
@@ -463,9 +474,10 @@ export const start = async (asked: Start): Promise<void> => {
   await endRun(run, unsettledRun(home, path));
   await mergeDecided(run);
   await cleanUp(run);
+  const scope = freshScope(run);
   // The item that ended above is the one asked for: it is not built a second time.
   const wanted = ended?.item === item ? undefined : item;
   const named = namedItem(run, wanted ?? itemToRebuild(home, path));
-  if (named !== undefined) return buildFrom(run, named);
-  return buildNext(run);
+  if (named !== undefined) return buildFrom(run, scope, named);
+  return buildNext(run, scope);
 };

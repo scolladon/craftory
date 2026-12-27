@@ -86,6 +86,15 @@ export type Transition =
       readonly cleans: string;
       readonly hooks?: string;
     }
+  | {
+      // What the owner is shown before the first launch of an item. No check of a spend reads it.
+      readonly kind: 'estimate';
+      readonly path: string;
+      readonly item: string;
+      // None when there is no estimate: that is not zero.
+      readonly tokens?: number;
+      readonly cap: number;
+    }
   | { readonly kind: 'run'; readonly runId: string }
   | {
       readonly kind: 'status';
