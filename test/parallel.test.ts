@@ -11,7 +11,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { appendEvent, readJournal } from '../src/journal.ts';
 import { type Start, start } from '../src/start.ts';
-import { calls, stubClaude } from './claude.ts';
+import { calls, keepCheck, stubClaude } from './claude.ts';
 import { stubGh } from './gh.ts';
 import { createAuthor, git, publish, remoteIn } from './git.ts';
 import { APPROVALS, CAPS, promptOf } from './scene.ts';
@@ -103,6 +103,7 @@ describe('several projects in one home', () => {
   beforeEach(() => {
     root = realpathSync(mkdtempSync(join(tmpdir(), 'craftory-test-')));
     mkdirSync(join(root, 'home'));
+    keepCheck(join(root, 'home'));
     journal = join(root, 'home', 'journal');
     toy = createSite(root, 'toy', TOY_ID);
     other = createSite(root, 'other', OTHER_ID);

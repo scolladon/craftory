@@ -22,6 +22,7 @@ import {
   tokensFrom,
   widenedCaps,
 } from './caps.ts';
+import { checkCli, lastCheck, untestedWarning } from './cli-check.ts';
 import { fetchDefaultBranch, readFromDefaultBranch } from './default-branch.ts';
 import { pendingEstimate } from './estimate.ts';
 import {
@@ -241,14 +242,21 @@ const showFailure = ({ problem, fix, lines = [] }: Failure): void => {
   for (const line of lines) console.log(line);
 };
 
-const runPreflight = (
+const runPreflight = async (
   { claude, gh, node }: Invocation,
+  home: string,
   project: Project,
-): void => {
+): Promise<void> => {
+  const warning = untestedWarning(claude);
+  if (warning !== undefined) console.log(warning);
   const failures = failuresOf({ claude, gh, node, project });
   for (const failure of failures) showFailure(failure);
-  if (failures.length > 0)
-    throw new Error(`preflight: failed checks: ${failures.length}`);
+  // Last: it takes seconds, and the rows above are printed before it starts.
+  await checkCli({ claude, home, project });
+  const failure = lastCheck(home)?.failure;
+  if (failure !== undefined) showFailure(failure);
+  const count = failures.length + (failure === undefined ? 0 : 1);
+  if (count > 0) throw new Error(`preflight: failed checks: ${count}`);
 };
 
 const homeOf = ({ userHome }: Invocation): string =>
@@ -410,6 +418,6 @@ export const craftory = async (invocation: Invocation): Promise<void> => {
   if (words.join(WORD_SEPARATOR) === BACKLOG_LINT)
     return lintBacklog(projectAt(home, directory));
   if (words.join(WORD_SEPARATOR) === PREFLIGHT)
-    return runPreflight(invocation, projectAt(home, directory));
+    return runPreflight(invocation, home, projectAt(home, directory));
   throw new Error(USAGE);
 };

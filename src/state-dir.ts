@@ -1,5 +1,12 @@
-import { lstatSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import {
+  lstatSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+} from 'node:fs';
 import { join } from 'node:path';
+import { runsPath } from './home.ts';
 
 const RUN_DIR_PREFIX = 'run-';
 const STATUS_FILE = 'status';
@@ -20,6 +27,12 @@ const read = (stateDir: string, file: string): string =>
 
 export const createStateDir = (parent: string): string =>
   mkdtempSync(join(parent, RUN_DIR_PREFIX));
+
+export const newStateDir = (home: string): string => {
+  const runs = runsPath(home);
+  mkdirSync(runs, { recursive: true });
+  return createStateDir(runs);
+};
 
 export const holdsStatus = (stateDir: string): boolean =>
   holds(stateDir, STATUS_FILE);

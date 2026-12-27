@@ -1,5 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import {
+  existsSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
@@ -20,7 +21,13 @@ import { appendEvent, readJournal } from '../src/journal.ts';
 import { recordEvent } from '../src/recorder.ts';
 import { readProjects, registerProject } from '../src/registry.ts';
 import { createStateDir } from '../src/state-dir.ts';
-import { type Answers, answerClaude, calls, stubClaude } from './claude.ts';
+import {
+  type Answers,
+  answerBefore,
+  calls,
+  keepCheck,
+  stubClaude,
+} from './claude.ts';
 import { refuseGh, stubGh } from './gh.ts';
 import { createAuthor, git, publish, remoteIn } from './git.ts';
 import { APPROVALS, promptOf } from './scene.ts';
@@ -151,6 +158,8 @@ describe('craftory', () => {
     publish(author, 'BACKLOG.md', '- [x] **T-000** Ticked\n');
     git(root, 'clone', remoteIn(root), checkout);
     print = vi.spyOn(console, 'log').mockReturnValue(undefined);
+    mkdirSync(home);
+    keepCheck(home);
   });
 
   afterEach(() => {
@@ -256,7 +265,7 @@ describe('craftory', () => {
           sut({ ...invocation('init', ...flags), output }),
         ).rejects.toThrow(message);
         expect(output.read()).toBeNull();
-        expect(readdirSync(root)).not.toContain('.craftory');
+        expect(readdirSync(home)).toEqual(['cli-check.json']);
       },
     );
 
@@ -293,7 +302,7 @@ describe('craftory', () => {
       await expect(
         sut({ ...invocation('init'), input, output }),
       ).rejects.toThrow('not registered: craftory needs propose approved');
-      expect(readdirSync(root)).not.toContain('.craftory');
+      expect(readdirSync(home)).toEqual(['cli-check.json']);
     });
 
     it('Given a terminal and the two required approvals, When the owner cancels a question, Then it throws and registers nothing', async () => {
@@ -307,7 +316,7 @@ describe('craftory', () => {
       await expect(
         sut({ ...invocation(...INIT), input, output }),
       ).rejects.toThrow('Aborted');
-      expect(readdirSync(root)).not.toContain('.craftory');
+      expect(readdirSync(home)).toEqual(['cli-check.json']);
     });
 
     it.each(NOT_YES)(
@@ -1996,12 +2005,25 @@ describe('craftory', () => {
       };
     };
 
-    const ready = (): Invocation => ({
+    const claudeOn = (mode: string, version?: string): string =>
+      answerBefore(
+        stubClaude(root, mode, FULL_ID, undefined, version),
+        root,
+        answers(),
+      );
+
+    const ready = (mode = 'faithful', version?: string): Invocation => ({
       ...invocation('preflight'),
-      claude: answerClaude(root, answers()),
+      claude: claudeOn(mode, version),
     });
 
     const preflight = (): Promise<void> => craftory(ready());
+
+    const contents = () =>
+      readdirSync(home, { recursive: true, encoding: 'utf8' })
+        .map((name) => join(home, name))
+        .filter((file) => statSync(file).isFile())
+        .map((file) => [file, readFileSync(file, 'utf8')]);
 
     const writeManifest = (...lines: readonly string[]): void => {
       mkdirSync(join(checkout, '.claude'));
@@ -2031,16 +2053,12 @@ describe('craftory', () => {
       ]);
     });
 
-    it('Given a sound project, When preflight runs, Then nothing is printed and nothing is written in the home', async () => {
+    it('Given a sound project, When preflight runs, Then nothing is printed and only the result of the CLI check is written in the home', async () => {
       // Arrange
       const sut = preflight;
       writeManifest(...DECLARATION.slice(1));
       await invoke(...INIT);
-      const contents = () =>
-        readdirSync(home, { recursive: true, encoding: 'utf8' })
-          .map((name) => join(home, name))
-          .filter((file) => statSync(file).isFile())
-          .map((file) => [file, readFileSync(file, 'utf8')]);
+      rmSync(join(home, 'cli-check.json'));
       const before = contents();
       print.mockClear();
 
@@ -2049,7 +2067,77 @@ describe('craftory', () => {
 
       // Assert
       expect(print).not.toHaveBeenCalled();
-      expect(contents()).toEqual(before);
+      expect(contents().sort()).toEqual(
+        [
+          ...before,
+          [join(home, 'cli-check.json'), '{"version":"2.1.358"}'],
+        ].sort(),
+      );
+    });
+
+    it('Given a CLI version that is not a tested one and a sound project, When preflight runs, Then one line says so', async () => {
+      // Arrange
+      const sut = craftory;
+      writeManifest(...DECLARATION.slice(1));
+      await invoke(...INIT);
+      print.mockClear();
+
+      // Act
+      await sut(ready('faithful', '2.1.357'));
+
+      // Assert
+      expect(print.mock.calls).toEqual([
+        [
+          'claude 2.1.357 is not a version craftory was tested on: 2.1.356, 2.1.358',
+        ],
+      ]);
+    });
+
+    it('Given a kept pass, a refused push and a CLI that loses the settings of a session, When preflight runs, Then the lost settings are one more row and the failure replaces the pass', async () => {
+      // Arrange
+      const sut = craftory;
+      writeManifest(...DECLARATION.slice(1));
+      await invoke(...INIT);
+      await invoke('policy', 'push=never');
+      keepCheck(home);
+      print.mockClear();
+      const problem = 'the settings of a session do not survive its resume';
+      const fix =
+        'install a tested version: claude install 2.1.358, or npm install -g @anthropic-ai/claude-code@2.1.358 when npm installed it; DISABLE_AUTOUPDATER=1 in the env of ~/.claude/settings.json keeps it';
+
+      // Act / Assert
+      await expect(sut(ready('copying'))).rejects.toThrow(
+        new Error('preflight: failed checks: 2'),
+      );
+      expect(print.mock.calls).toEqual([
+        ['craftory needs push approved, or no pull request can exist'],
+        ['  fix: craftory policy push=always, and answer yes at a terminal'],
+        [problem],
+        [`  fix: ${fix}`],
+      ]);
+      expect(
+        JSON.parse(readFileSync(join(home, 'cli-check.json'), 'utf8')),
+      ).toEqual({ version: '2.1.358', failure: { problem, fix } });
+    });
+
+    it('Given a refused push, When preflight runs, Then its row is printed before the check session is launched', async () => {
+      // Arrange
+      const sut = preflight;
+      writeManifest(...DECLARATION.slice(1));
+      await invoke(...INIT);
+      await invoke('policy', 'push=never');
+      const record = join(root, 'calls');
+      const isLaunched = () =>
+        existsSync(record) && readFileSync(record, 'utf8').includes('--bg');
+      const launchedAtRow: boolean[] = [];
+      print.mockImplementation(() => {
+        launchedAtRow.push(isLaunched());
+      });
+
+      // Act / Assert
+      await expect(sut()).rejects.toThrow('preflight: failed checks: 1');
+      expect(launchedAtRow).toEqual([false, false]);
+      expect(isLaunched()).toBe(true);
     });
 
     it('Given a refusal of gh that holds control characters, When preflight runs, Then the problem is printed on one line with none', async () => {
@@ -2083,7 +2171,7 @@ describe('craftory', () => {
         readFromFolder: `/${RAW}`,
       };
       const sound = ready();
-      const claude = answerClaude(root, {
+      const claude = answerBefore(stubClaude(root, 'faithful', FULL_ID), root, {
         ...answers(),
         plugin: { text: JSON.stringify([entry]) },
       });
@@ -2102,7 +2190,7 @@ describe('craftory', () => {
       const sut = runEntry;
       writeManifest(...DECLARATION.slice(1));
       sut(...INIT);
-      answerClaude(root, answers());
+      claudeOn('faithful');
       stubGh(root);
 
       // Act
