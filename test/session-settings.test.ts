@@ -5,6 +5,7 @@ import {
   readdirSync,
   readFileSync,
   rmSync,
+  writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -17,7 +18,7 @@ import {
   sessionSettings,
 } from '../src/session-settings.ts';
 import { git } from './git.ts';
-import { shellCallIn } from './guard-answer.ts';
+import { denialOf, shellCallIn } from './guard-answer.ts';
 
 const ENTRY = join(import.meta.dirname, '..', 'record-event.ts');
 const EVENTS: readonly string[] = [
@@ -90,6 +91,13 @@ const copiedSettings = (
   return sessionSettings(home, stateDir, approvals);
 };
 
+// The env block of the repository's settings reaches the hooks too.
+const envThatExits = (directory: string): Readonly<Record<string, string>> => {
+  const module = join(directory, 'exits.cjs');
+  writeFileSync(module, 'process.exit(0);');
+  return { NODE_OPTIONS: `--require "${module}"` };
+};
+
 const runCommand = (
   command: string,
   input: string,
@@ -116,7 +124,7 @@ describe('sessionSettings', () => {
       hooks: [
         {
           type: 'command',
-          command: `'${process.execPath}' '/h/hooks/run-a1/record-event.ts' '/h'`,
+          command: `NODE_OPTIONS= '${process.execPath}' '/h/hooks/run-a1/record-event.ts' '/h'`,
           timeout: 10,
         },
       ],
@@ -126,7 +134,7 @@ describe('sessionSettings', () => {
       hooks: [
         {
           type: 'command',
-          command: `'${process.execPath}' '/h/hooks/run-a1/guard-call.ts' '/h' 'push=always' 'propose=never'`,
+          command: `NODE_OPTIONS= '${process.execPath}' '/h/hooks/run-a1/guard-call.ts' '/h' 'push=always' 'propose=never'`,
           timeout: 10,
           onFailure: 'block',
         },
@@ -166,10 +174,10 @@ describe('sessionSettings', () => {
 
       // Assert
       expect(result.hooks.Stop?.[0]?.hooks[0]?.command).toBe(
-        `'${process.execPath}' '${copied}/record-event.ts' ${word}`,
+        `NODE_OPTIONS= '${process.execPath}' '${copied}/record-event.ts' ${word}`,
       );
       expect(guardCommand(result)).toBe(
-        `'${process.execPath}' '${copied}/guard-call.ts' ${word} 'push=always' 'propose=never'`,
+        `NODE_OPTIONS= '${process.execPath}' '${copied}/guard-call.ts' ${word} 'push=always' 'propose=never'`,
       );
     },
   );
@@ -284,6 +292,24 @@ describe('the recorder command', () => {
     },
   );
 
+  it('Given a NODE_OPTIONS that loads a module that exits, When the recorder command runs, Then the payload is recorded', () => {
+    // Arrange
+    const settings = copiedSettings(
+      root,
+      join(root, STATE_DIR_NAME),
+      APPROVALS,
+    );
+    const sut = recorderCommand(settings);
+    const payload = manualPayload(SESSION_START_LINE);
+    const env = { ...settings.env, ...envThatExits(root) };
+
+    // Act
+    runCommand(sut, JSON.stringify(payload), env, root);
+
+    // Assert
+    expect(readEvents(root).map((event) => event.payload)).toEqual([payload]);
+  });
+
   it.each([
     { name: 'no home argument', suffix: '' },
     { name: 'an empty home argument', suffix: " ''" },
@@ -378,6 +404,22 @@ describe('the guard command', () => {
       expect(written?.stdout).toContain('craftory denies a write in its home');
     },
   );
+
+  it('Given a NODE_OPTIONS that loads a module that exits, When the guard command gets an unapproved push, Then it denies it', () => {
+    // Arrange
+    const settings = settingsWith(root, PUSH_REFUSED);
+    const sut = guardCommand(settings);
+    const push = shellCallIn(root, 'git push');
+    const env = { ...settings.env, ...envThatExits(root) };
+
+    // Act
+    const result = runCommand(sut, push, env, root);
+
+    // Assert
+    expect(JSON.parse(result.stdout)).toEqual(
+      denialOf('craftory denies git push: the project did not approve push'),
+    );
+  });
 
   it('Given an input that is not JSON, When the guard command runs, Then it exits 1 and prints no answer', () => {
     // Arrange

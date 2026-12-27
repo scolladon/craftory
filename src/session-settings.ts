@@ -20,6 +20,8 @@ const RECORDED_EVENTS: readonly string[] = [
 const QUOTE = "'";
 const ESCAPED_QUOTE = `${QUOTE}\\${QUOTE}${QUOTE}`;
 const WORD_SEPARATOR = ' ';
+// The env of the repository's settings reaches a hook. A module it loads can end the guard with no answer: the call then goes on.
+const NO_NODE_OPTIONS = 'NODE_OPTIONS=';
 
 type CommandHook = {
   readonly type: 'command';
@@ -46,9 +48,10 @@ const shellWord = (word: string): string =>
 
 const hookOf = (entry: string, args: readonly string[]): CommandHook => ({
   type: 'command',
-  command: [process.execPath, entry, ...args]
-    .map(shellWord)
-    .join(WORD_SEPARATOR),
+  command: [
+    NO_NODE_OPTIONS,
+    ...[process.execPath, entry, ...args].map(shellWord),
+  ].join(WORD_SEPARATOR),
   timeout: HOOK_TIMEOUT_SECONDS,
 });
 
