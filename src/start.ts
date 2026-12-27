@@ -438,7 +438,8 @@ const buildFrom = async (
   while (item !== undefined) {
     refuseToLaunch(run, item);
     const offer = offerOf(run.home, run.project, scope.items, item);
-    if (offer !== undefined) recordOffer(run.home, offer);
+    if (offer !== undefined) recordOffer(run.home, run.project, offer);
+    if (offer?.needsApproval) return;
     tellKeptByDiscard(run.home, run.project.path, item);
     const stateDir = newStateDir(run.home);
     await build(run, item, stateDir);

@@ -23,6 +23,7 @@ import {
   widenedCaps,
 } from './caps.ts';
 import { fetchDefaultBranch, readFromDefaultBranch } from './default-branch.ts';
+import { pendingEstimate } from './estimate.ts';
 import {
   type EstimateSettings,
   estimateEntriesOf,
@@ -32,7 +33,7 @@ import {
 } from './estimate-settings.ts';
 import { journalPath } from './home.ts';
 import { init, linesToCommit } from './init.ts';
-import { appendEvent } from './journal.ts';
+import { appendEvent, readJournalSoFar } from './journal.ts';
 import { cutRun } from './pause.ts';
 import { printable } from './printable.ts';
 import { type Project, readProjects, registerProject } from './registry.ts';
@@ -273,13 +274,29 @@ const runRetry = async (
   return runStart(invocation, []);
 };
 
+const acceptanceOf = (
+  home: string,
+  { name, path }: Project,
+  item: string,
+): string => {
+  const change = `accept ${item} in ${name}`;
+  const events = readJournalSoFar(journalPath(home));
+  const pending = pendingEstimate(events, path, item);
+  if (pending === undefined) return change;
+  const { tokens, cap } = pending;
+  const figure =
+    tokens === undefined ? 'no estimate' : `an estimate of ${tokens} tokens`;
+  return `${change} with ${figure} and a cap of ${cap}`;
+};
+
 const acceptItem = async (
   invocation: Invocation,
   item: string,
 ): Promise<void> => {
   const home = homeOf(invocation);
-  const { name, path } = projectAt(home, invocation.directory);
-  await confirm(invocation, `accept ${item} in ${name}`);
+  const project = projectAt(home, invocation.directory);
+  const { path } = project;
+  await confirmChanges(invocation, () => [acceptanceOf(home, project, item)]);
   appendEvent(journalPath(home), { kind: 'accept', path, item, origin: 'cli' });
 };
 

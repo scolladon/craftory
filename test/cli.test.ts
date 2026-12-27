@@ -602,6 +602,105 @@ describe('craftory', () => {
       expect(questions).toEqual(['accept T-001 in toy? [y/N] ']);
     });
 
+    const estimateLine = (tokens: number | undefined): void =>
+      appendEvent(join(home, 'journal'), {
+        kind: 'estimate',
+        path: checkout,
+        item: 'T-001',
+        ...(tokens === undefined ? {} : { tokens }),
+        cap: 30,
+      });
+
+    it.each([
+      {
+        given: 'an estimate',
+        tokens: 7,
+        change:
+          'accept T-001 in toy with an estimate of 7 tokens and a cap of 30',
+      },
+      {
+        given: 'a missing estimate',
+        tokens: undefined,
+        change: 'accept T-001 in toy with no estimate and a cap of 30',
+      },
+    ])(
+      'Given $given to approve, When the item is accepted twice, Then the first question alone names it',
+      async ({ tokens, change }) => {
+        // Arrange
+        const sut = craftory;
+        await invoke(...INIT);
+        estimateLine(tokens);
+        const first = terminal('y');
+        const second = terminal('y');
+
+        // Act
+        await sut({ ...invocation('accept', 'T-001'), ...first });
+        await sut({ ...invocation('accept', 'T-001'), ...second });
+
+        // Assert
+        expect(first.questions).toEqual([`${change}? [y/N] `]);
+        expect(second.questions).toEqual(['accept T-001 in toy? [y/N] ']);
+        expect(readJournal(join(home, 'journal'))).toMatchObject([
+          { kind: 'estimate' },
+          { kind: 'accept', item: 'T-001', origin: 'cli' },
+          { kind: 'accept', item: 'T-001', origin: 'cli' },
+        ]);
+      },
+    );
+
+    it('Given an estimate of T-001 to approve, When T-002 is accepted, Then its question names no estimate', async () => {
+      // Arrange
+      const sut = craftory;
+      await invoke(...INIT);
+      estimateLine(7);
+      const { input, output, questions } = terminal('y');
+
+      // Act
+      await sut({ ...invocation('accept', 'T-002'), input, output });
+
+      // Assert
+      expect(questions).toEqual(['accept T-002 in toy? [y/N] ']);
+    });
+
+    it.each(NOT_YES)(
+      'Given an estimate to approve and $given, When the item is accepted, Then it throws and nothing is journaled',
+      async ({ answer }) => {
+        // Arrange
+        const sut = answered;
+        await invoke(...INIT);
+        estimateLine(7);
+
+        // Act / Assert
+        await expect(sut(answer, 'accept', 'T-001')).rejects.toThrow(
+          new Error(
+            'nothing changed: accept T-001 in toy with an estimate of 7 tokens and a cap of 30 needs your yes at a terminal',
+          ),
+        );
+        expect(readJournal(join(home, 'journal'))).toHaveLength(1);
+      },
+    );
+
+    it('Given an estimate to approve, When another one is recorded during the answer, Then the yes is refused and no accept is journaled', async () => {
+      // Arrange
+      const sut = craftory;
+      await invoke(...INIT);
+      estimateLine(7);
+      const { input, output } = terminal('y');
+      output.prependOnceListener('data', () => estimateLine(8));
+
+      // Act / Assert
+      await expect(
+        sut({ ...invocation('accept', 'T-001'), input, output }),
+      ).rejects.toThrow(
+        new Error(
+          'nothing changed: the project changed before your yes, give the order again',
+        ),
+      );
+      expect(
+        readJournal(join(home, 'journal')).map(({ kind }) => kind),
+      ).toEqual(['estimate', 'estimate']);
+    });
+
     it.each(NOT_YES)(
       'Given $given, When an item is accepted, Then it throws and nothing is journaled',
       async ({ answer }) => {

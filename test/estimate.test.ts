@@ -317,4 +317,205 @@ describe('the estimate of an item', () => {
     expect(end).toContain('git');
     expect(scene.kinds().at(-1)).toBe('start');
   });
+
+  const accept = (item: string): void =>
+    scene.append({ kind: 'accept', path: scene.path, item, origin: 'cli' });
+  const launched = () =>
+    scene
+      .journal()
+      .flatMap((line) => (line.kind === 'launch' ? [line.item] : []));
+  const toldToApprove = (item: string, shown: string): string =>
+    `toy is waiting: ${item} has an estimate to approve: ${shown}; ${CAPPED}; ${NO_ERROR}\n  ends with: craftory accept ${item} then craftory start ${item}, or craftory skip or park ${item}`;
+
+  it.each([{ named: undefined }, { named: 'T-001' }])(
+    'Given estimates that are always approved and an item accepted before, When start is asked for $named, Then nothing is launched until the item is accepted again',
+    async ({ named }) => {
+      // Arrange
+      const sut = startWith;
+      const settings = { S: 5, approval: 'always' } as const;
+      const before = scene.kinds().length;
+
+      // Act
+      const end = await sut(settings, named);
+      const kinds = scene.kinds().slice(before);
+      accept('T-001');
+      await sut(settings, named);
+
+      // Assert
+      expect(end).toBe('ended');
+      expect(kinds).toEqual(['start', 'estimate', 'state']);
+      expect(scene.printed()).toContain(
+        toldToApprove('T-001', 'estimate 5 tokens (default of size S)'),
+      );
+      expect(figures()).toEqual([5]);
+      expect(scene.launchesOf('T-001')).toHaveLength(1);
+    },
+  );
+
+  it.each([
+    { given: 'one token under it', settings: { M: 9 }, items: ['T-002'] },
+    { given: 'at it', settings: { M: 10 }, items: [] },
+    { given: 'one token over it', settings: { M: 11 }, items: [] },
+    { given: 'that is not there', settings: {}, items: [] },
+  ])(
+    'Given approvals from a threshold and an estimate $given, When the item is started, Then what is launched is $items',
+    async ({ settings, items }) => {
+      // Arrange
+      const sut = startWith;
+
+      // Act
+      await sut({ ...settings, approval: 10 }, 'T-002');
+
+      // Assert
+      expect(launched()).toEqual(items);
+    },
+  );
+
+  it('Given an item with no estimate to approve, When it is started twice, Then one line with no tokens is recorded, and an accept launches it', async () => {
+    // Arrange
+    const sut = startWith;
+    const settings = { approval: 'always' } as const;
+
+    // Act
+    await sut(settings, 'T-003');
+    await sut(settings, 'T-003');
+    const recorded = estimates();
+    accept('T-003');
+    await sut(settings, 'T-003');
+
+    // Assert
+    expect(recorded).toEqual([
+      {
+        kind: 'estimate',
+        path: scene.path,
+        item: 'T-003',
+        cap: CAP,
+        at: expect.any(String),
+      },
+    ]);
+    expect(scene.printed()).toContain(toldToApprove('T-003', NOT_SIZED));
+    expect(launched()).toEqual(['T-003']);
+  });
+
+  it('Given an estimate to approve, When the default changes before the accept, then after it, Then only the first change makes a new line', async () => {
+    // Arrange
+    const sut = startWith;
+    await sut({ S: 5, approval: 'always' });
+
+    // Act
+    await sut({ S: 6, approval: 'always' });
+    accept('T-001');
+    await sut({ S: 7, approval: 'always' });
+
+    // Assert
+    expect(figures()).toEqual([5, 6]);
+    expect(launched()).toEqual(['T-001']);
+  });
+
+  it('Given an estimate to approve, When the policy moves to never, Then the next start launches the item', async () => {
+    // Arrange
+    const sut = startWith;
+    await sut({ S: 5, approval: 'always' });
+
+    // Act
+    await sut({ S: 5, approval: 'never' });
+
+    // Assert
+    expect(figures()).toEqual([5]);
+    expect(launched()).toEqual(['T-001']);
+  });
+
+  it('Given an estimate to approve, When another item under the threshold is started, Then that one is launched', async () => {
+    // Arrange
+    const sut = startWith;
+    const settings = { S: 50, M: 5, approval: 10 };
+    await sut(settings);
+
+    // Act
+    await sut(settings, 'T-002');
+
+    // Assert
+    expect(launched()).toEqual(['T-002']);
+  });
+
+  it('Given an item whose estimate needs no approval, When it is done, Then the next one waits for the approval of its own', async () => {
+    // Arrange
+    const sut = startWith;
+    scene.answerAs('faithful');
+
+    // Act
+    const end = await sut({ S: 5, approval: 10 });
+
+    // Assert
+    expect(end).toBe('ended');
+    expect(launched()).toEqual(['T-001']);
+    expect(estimates().map(({ item }) => item)).toEqual(['T-001', 'T-003']);
+  });
+
+  it.each<Cut>([
+    { when: 'before', line: 2, kind: 'estimate' },
+    { when: 'after', line: 2, kind: 'estimate' },
+    { when: 'before', line: 3, kind: 'state' },
+    { when: 'after', line: 3, kind: 'state' },
+  ])(
+    'Given craftory killed $when the line $kind of an estimate to approve, When it is started again, Then the estimate and the state are each recorded once, and nothing is launched',
+    async (cut) => {
+      // Arrange
+      const sut = startWith;
+      const settings = { S: 5, approval: 'always' } as const;
+      cutAt(cut);
+      const killed = await sut(settings);
+      cutAt(undefined);
+
+      // Act
+      const end = await sut(settings);
+
+      // Assert
+      const recorded = scene
+        .kinds()
+        .filter((kind) => kind !== 'accept' && kind !== 'start');
+      expect(killed).toBe(`killed ${cut.when} ${cut.kind}`);
+      expect(end).toBe('ended');
+      expect(recorded).toEqual(['estimate', 'state']);
+    },
+  );
+
+  it('Given a run launched with no estimate, When estimates are always approved from then on, Then it goes on to its end and none is asked for it', async () => {
+    // Arrange
+    const sut = startWith;
+    const { path } = scene;
+    cutAt({ when: 'after', line: 3, kind: 'session' });
+    await toEnd(start({ ...scene.run, item: 'T-003' }));
+    cutAt(undefined);
+
+    // Act
+    await sut({ approval: 'always' });
+
+    // Assert
+    const ofItem = estimates().filter(({ item }) => item === 'T-003');
+    expect(ofItem).toEqual([]);
+    expect(scene.journal()).toContainEqual(
+      expect.objectContaining({ kind: 'blocked', path, item: 'T-003' }),
+    );
+    expect(launched()).toEqual(['T-003']);
+  });
+
+  it('Given an item launched with no estimate, then discarded, When estimates are always approved from then on, Then it is built again and none is asked for it', async () => {
+    // Arrange
+    const sut = startWith;
+    const { path } = scene;
+    await sut({}, 'T-003');
+    const launch = scene.journal().find((line) => line.kind === 'launch');
+    const stateDir = launch?.stateDir ?? '';
+    const item = 'T-003';
+    scene.append({ kind: 'discard', path, item, stateDir, origin: 'cli' });
+
+    // Act
+    await sut({ approval: 'always' });
+
+    // Assert
+    const ofItem = estimates().filter((line) => line.item === item);
+    expect(ofItem).toEqual([]);
+    expect(launched()).toEqual([item, item]);
+  });
 });

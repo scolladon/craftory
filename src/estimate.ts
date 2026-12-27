@@ -1,9 +1,11 @@
 import { type Item, isSize, type Size } from './backlog.ts';
 import { capsOf } from './caps.ts';
+import { needsApproval } from './estimate-settings.ts';
 import { linesOf } from './hand-off.ts';
 import { journalPath } from './home.ts';
 import { appendEvent, type JournalEvent, type Transition } from './journal.ts';
 import { type SessionSpend, spendOf } from './meter.ts';
+import { type ProjectState, tell } from './project-state.ts';
 import type { Project } from './registry.ts';
 
 type Estimate = Extract<Transition, { readonly kind: 'estimate' }>;
@@ -11,6 +13,7 @@ type Estimate = Extract<Transition, { readonly kind: 'estimate' }>;
 export type Offer = {
   readonly line: Estimate;
   readonly shown: string;
+  readonly needsApproval: boolean;
 };
 
 // An item with an unknown spend is left out: a part of a spend is not a spend.
@@ -21,6 +24,8 @@ type Finished = {
 };
 
 type Figure = { readonly tokens?: number; readonly source: string };
+
+const DECIDING: readonly string[] = ['estimate', 'accept', 'launch'];
 
 const medianOf = (values: readonly number[]): number | undefined => {
   const sorted = values.toSorted((one, other) => one - other);
@@ -37,6 +42,23 @@ const lastEstimate = (
   lines
     .filter((line) => line.kind === 'estimate')
     .findLast((line) => line.item === item);
+
+// An accept that comes before the estimate approves none: the owner had no figure.
+export const pendingEstimate = (
+  events: readonly JournalEvent[],
+  path: string,
+  item: string,
+): Estimate | undefined => {
+  const last = events.findLast(
+    (event) =>
+      DECIDING.includes(event.kind) &&
+      'path' in event &&
+      'item' in event &&
+      event.path === path &&
+      event.item === item,
+  );
+  return last?.kind === 'estimate' ? last : undefined;
+};
 
 // Undefined when a launch has no transcript, or when none has one.
 const knownSpend = (rows: readonly SessionSpend[]): number | undefined => {
@@ -109,6 +131,14 @@ const pastError = (finished: readonly Finished[]): string => {
 const isLaunched = (lines: readonly JournalEvent[], item: string): boolean =>
   lines.some((line) => line.kind === 'launch' && line.item === item);
 
+const isApproved = (
+  lines: readonly JournalEvent[],
+  path: string,
+  item: string,
+): boolean =>
+  lastEstimate(lines, item) !== undefined &&
+  pendingEstimate(lines, path, item) === undefined;
+
 export const offerOf = (
   home: string,
   project: Project,
@@ -116,7 +146,9 @@ export const offerOf = (
   item: string,
 ): Offer | undefined => {
   const { path } = project;
-  if (isLaunched(linesOf(home, path), item)) return undefined;
+  const lines = linesOf(home, path);
+  if (isLaunched(lines, item) || isApproved(lines, path, item))
+    return undefined;
   const finished = finishedIn(home, project, items);
   const size = items.find(({ id }) => id === item)?.size;
   const figure = figureOf(project, finished, size);
@@ -126,6 +158,7 @@ export const offerOf = (
   return {
     line: { kind: 'estimate', path, item, ...given, cap },
     shown: `${shownFigure(figure)}; cap ${cap} tokens; ${pastError(finished)}`,
+    needsApproval: needsApproval(project.estimates, tokens),
   };
 };
 
@@ -137,8 +170,19 @@ const isRecorded = (
   return last?.tokens === tokens && last?.cap === cap;
 };
 
-export const recordOffer = (home: string, { line, shown }: Offer): void => {
-  if (line.tokens !== undefined && !isRecorded(home, line))
-    appendEvent(journalPath(home), line);
-  console.log(`${line.item}: ${shown}`);
+const approvalState = (item: string, shown: string): ProjectState => ({
+  state: 'waiting',
+  reason: `${item} has an estimate to approve: ${shown}`,
+  endedBy: `craftory accept ${item} then craftory start ${item}, or craftory skip or park ${item}`,
+});
+
+export const recordOffer = (
+  home: string,
+  project: Project,
+  { line, shown, needsApproval: isAsked }: Offer,
+): void => {
+  const says = line.tokens !== undefined || isAsked;
+  if (says && !isRecorded(home, line)) appendEvent(journalPath(home), line);
+  if (isAsked) tell(home, project, approvalState(line.item, shown));
+  else console.log(`${line.item}: ${shown}`);
 };
