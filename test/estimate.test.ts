@@ -1,8 +1,9 @@
-import { rmSync } from 'node:fs';
+import { rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { EstimateSettings } from '../src/estimate-settings.ts';
 import type * as Journal from '../src/journal.ts';
+import type { Transition } from '../src/journal.ts';
 import { start } from '../src/start.ts';
 import { publish, remoteIn } from './git.ts';
 import { type Cut, cutAt, openScene, type Scene, toEnd } from './scene.ts';
@@ -32,6 +33,12 @@ const CAP = 20_000_000;
 const CAPPED = `cap ${CAP} tokens`;
 const NO_ERROR = 'no past error yet';
 const NOT_SIZED = 'no estimate: its size in the backlog is not S, M or L';
+
+const ORDERS = [
+  { kind: 'pause', next: 'T-001' },
+  { kind: 'park', item: 'T-001', next: 'T-002' },
+  { kind: 'skip', item: 'T-001', next: 'T-002' },
+] as const;
 
 describe('the estimate of an item', () => {
   let scene: Scene;
@@ -546,22 +553,34 @@ describe('the estimate of an item', () => {
     expect(launched()).toEqual(['T-002']);
   });
 
+  // The line lands each time that setting is read.
+  const startedWhileRead = (
+    read: 'estimates' | 'caps',
+    line: Transition,
+  ): Promise<string> => {
+    const settings = { ...scene.run.project, estimates: { S: 5 } };
+    const project = {
+      ...settings,
+      get [read]() {
+        scene.append(line);
+        return settings[read];
+      },
+    };
+    return toEnd(start({ ...scene.run, project }));
+  };
+
   it.each([{ read: 'estimates' }, { read: 'caps' }] as const)(
     'Given another start that begins while the $read are read for the launch, When an item is started, Then this start gives way, and records and launches nothing',
     async ({ read }) => {
       // Arrange
-      const sut = start;
-      const settings = { ...scene.run.project, estimates: { S: 5 } };
-      const project = {
-        ...settings,
-        get [read]() {
-          scene.append({ kind: 'start', path: scene.path, origin: 'cli' });
-          return settings[read];
-        },
-      };
+      const sut = startedWhileRead;
 
       // Act
-      const end = await toEnd(sut({ ...scene.run, project }));
+      const end = await sut(read, {
+        kind: 'start',
+        path: scene.path,
+        origin: 'cli',
+      });
 
       // Assert
       expect(end).toBe('a newer craftory start took over toy');
@@ -569,6 +588,94 @@ describe('the estimate of an item', () => {
       expect(launched()).toEqual([]);
     },
   );
+
+  it('Given an approved estimate and another start that begins while the spend is read, When the item is started, Then this start gives way and launches nothing', async () => {
+    // Arrange
+    const sut = startedWhileRead;
+    estimated('T-001', 5);
+    accept('T-001');
+
+    // Act
+    const end = await sut('caps', {
+      kind: 'start',
+      path: scene.path,
+      origin: 'cli',
+    });
+
+    // Assert
+    expect(end).toBe('a newer craftory start took over toy');
+    expect(launched()).toEqual([]);
+  });
+
+  it.each(ORDERS)(
+    'Given a $kind given while the estimates are read for the launch, When an item is started, Then it is not launched and the order is named',
+    async ({ next: _, ...order }) => {
+      // Arrange
+      const sut = startedWhileRead;
+
+      // Act
+      const end = await sut('estimates', {
+        ...order,
+        path: scene.path,
+        origin: 'cli',
+      });
+
+      // Assert
+      expect(end).toBe(
+        `craftory ${order.kind} came before the launch of T-001: craftory start goes on`,
+      );
+      expect(launched()).toEqual([]);
+    },
+  );
+
+  it.each(ORDERS)(
+    'Given a start that a $kind ended before the launch, When craftory start is given again, Then it launches $next',
+    async ({ next, ...order }) => {
+      // Arrange
+      const sut = start;
+      await startedWhileRead('estimates', {
+        ...order,
+        path: scene.path,
+        origin: 'cli',
+      });
+
+      // Act
+      await toEnd(sut(scene.run));
+
+      // Assert
+      expect(launched()).toEqual([next]);
+    },
+  );
+
+  it.each([
+    { given: 'a park of another item', item: 'T-002', isHere: true },
+    { given: 'a park in another project', item: 'T-001', isHere: false },
+  ])(
+    'Given $given while the estimates are read for the launch, When an item is started, Then it is launched',
+    async ({ item, isHere }) => {
+      // Arrange
+      const sut = startedWhileRead;
+      const path = isHere ? scene.path : '/elsewhere';
+
+      // Act
+      await sut('estimates', { kind: 'park', path, item, origin: 'cli' });
+
+      // Assert
+      expect(launched()).toEqual(['T-001']);
+    },
+  );
+
+  it('Given an events file that is broken and no finished item, When an item is started, Then its default is recorded', async () => {
+    // Arrange
+    const sut = startWith;
+    writeFileSync(join(scene.home, 'events'), 'broken\n');
+
+    // Act
+    await sut({ S: 5 }, 'T-001');
+
+    // Assert
+    expect(figures()).toEqual([5]);
+  });
 
   it('Given an item whose estimate needs no approval, When it is done, Then the next one waits for the approval of its own', async () => {
     // Arrange

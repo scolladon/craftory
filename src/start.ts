@@ -36,6 +36,7 @@ import { journalPath, runsPath } from './home.ts';
 import { changedCopyHalt, isHookCopyChanged } from './hook-copy.ts';
 import {
   appendEvent,
+  type JournalEvent,
   readJournalSoFar,
   type StopCause,
   type Transition,
@@ -430,10 +431,31 @@ const build = async (
   await cleanUp(run);
 };
 
-// Another start can launch the item while the transcripts are read: each check comes after.
-const refuseToLaunch = (run: Ordered, item: string): void => {
+const holdsBack = (event: JournalEvent, item: string): boolean =>
+  event.kind === 'pause' ||
+  ((event.kind === 'park' || event.kind === 'skip') && event.item === item);
+
+// The item was picked from the scope: an order given since is not in it.
+const refuseHeldBack = (
+  { home }: Start,
+  { events, path }: Scope,
+  item: string,
+): void => {
+  const since = readJournalSoFar(journalPath(home)).slice(events.length);
+  const order = since.find(
+    (event) => 'path' in event && event.path === path && holdsBack(event, item),
+  );
+  if (order !== undefined)
+    throw new Error(
+      `craftory ${order.kind} came before the launch of ${item}: craftory start goes on`,
+    );
+};
+
+// The owner or another start can act while the transcripts are read: each check comes after.
+const refuseToLaunch = (run: Ordered, scope: Scope, item: string): void => {
   const budget = itemBudget(run.home, run.project, item);
   refuseBuilding(run);
+  refuseHeldBack(run, scope, item);
   refuseSpent(budget, item);
   refuseOpen(run, item);
 };
@@ -463,7 +485,7 @@ const buildFrom = async (
   let item = first;
   while (item !== undefined) {
     const offer = offerOf(run.home, run.project, scope.items, item);
-    refuseToLaunch(run, item);
+    refuseToLaunch(run, scope, item);
     if (offer !== undefined) recordOffer(run.home, run.project, offer);
     if (offer?.needsApproval) return;
     const stateDir = newStateDir(run.home);

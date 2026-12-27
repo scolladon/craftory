@@ -177,7 +177,7 @@ No reader of the journal takes `estimate` for a closing, an outcome or a standin
 ```ts
 // src/start.ts, in buildFrom, for each item
 const offer = offerOf(run.home, run.project, scope.items, item); // reads the transcripts: slow
-refuseToLaunch(run, item);                                       // reads the spend, then refuseBuilding, refuseSpent, refuseOpen
+refuseToLaunch(run, scope, item);                                // reads the spend, then refuseBuilding, refuseHeldBack, refuseSpent, refuseOpen
 if (offer !== undefined) recordOffer(run.home, run.project, offer);
 if (offer?.needsApproval) return;
 ```
@@ -190,7 +190,8 @@ if (offer?.needsApproval) return;
 | An `accept` line of the item comes after its last `estimate` line | It is approved. An `accept` given before there was a figure approves none |
 
 The transcripts take seconds to read when many items are finished, and another start can launch the item in that time.
-So each check that refuses a launch comes after the last of these reads. From there to the launch line nothing is slow: no transcript is read, and `claude`, `gh` and `git` are not called.
+So each check that refuses a launch comes after the last of these reads. The owner can also give a `pause`, or a `park` or a `skip` of the item. `refuseHeldBack` looks for one in the lines written since the item was picked, and ends the start.
+From there to the launch line nothing is slow: no transcript is read, and `claude`, `gh` and `git` are not called.
 
 `buildFrom` needs the items of the backlog, so `start` fetches once before it picks the item:
 
