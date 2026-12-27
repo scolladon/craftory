@@ -188,7 +188,7 @@ Compared with craft's own functions (`extractFrontmatter` and `parseManifestCont
 
 | Forms | Manifests both can read | Differences |
 |---|---|---|
-| Block, flow, quoted key, `backlog :`, a comment, an anchor, a nested `backlog`, block texts, keys that hold the word, the key in the body, no closing fence | 229515 | 0 |
+| Block, flow, quoted key, `backlog :`, a comment, an anchor, a nested `backlog`, block texts, keys that hold the word, the key in the body, no closing fence, no front matter (taken as no key) | 229515 | 0 |
 | The same, with a reader broken on purpose (`backlog:{…}` taken as a key) | 229684 | 6860: the search does find a fault |
 | The unusual forms below added | 232441 | Only in them |
 
@@ -207,7 +207,7 @@ None was seen in a manifest. They wait (D-1).
 - A front matter that craft cannot parse passes when a line of it matches: the comparison above covers only manifests that both can read.
 - A no-break space beside the colon passes: `\s` takes it, YAML does not.
 - With several enabled entries for craft, the folder of the first one is looked at.
-- `projectPath` is compared as text. How the CLI writes it through a symlink was not measured.
+- `projectPath` is compared as text: the CLI writes the physical path, also when it is run through a symlink.
 - `gh repo view` chooses its repository among the remotes: with a remote named `upstream`, a bad `origin` passes. Giving it the url would lose the ssh host aliases that `gh` resolves from remotes.
 - craft reads a manifest with no `---` whole, as YAML. `preflight` says that its key is missing, and the front matter of the fix would then hide its other keys.
 - What a CLI with no `workspace-trust` command answers was not measured. `--json` is not an option of `claude` itself, so an error is expected, and it falls in "trust not known".
