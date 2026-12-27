@@ -76,7 +76,7 @@ export type Project = { …; readonly caps?: Partial<Caps> };
 `projectFrom` and `setPolicy` split their entries with `isCapEntry`. `wideningOf` compares approvals and caps, and gives one list. `writePolicy` adds the resulting `caps` to
 the `policy` line. The message of a bad entry also names `item-cap=<tokens>` and `system-cap=<tokens>`.
 
-`capsOf` is called first in `start`, before the `start` line, and first in `orderRetry`:
+`capsOf` is called first in `start`, before the `start` line. `orderRetry` meets it through `itemBudget`, before its line:
 
 ```
 toy has no item-cap and no system-cap: craftory policy item-cap=<tokens> system-cap=<tokens> sets them
@@ -219,7 +219,7 @@ without it, a plain `retry` a month later would find no spend and pass.
 `craftory retry [--fresh] [--cap <tokens>] <item> [<message>]`. In `orderRetry`:
 
 ```
-capsOf ─► refuseBusy ─► runToRetry ─► refuseSpent, or refuseNoRaise when --cap is given ─► continued or fresh, as today
+refuseBusy ─► runToRetry ─► the caps are set ─► refuseSpent, or refuseNoRaise when --cap is given ─► continued or fresh, as today
    continued: refuseLost ─► refuseBusy ─► the question, only with --cap ─► the cap and refuseLost again ─► retry line
    fresh:     refuseSecondDiscard ─► run id ─► the question, always        ─► the cap again ─► discard line
 ```

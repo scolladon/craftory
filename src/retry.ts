@@ -1,6 +1,5 @@
 import { LIST_SEPARATOR } from './approvals.ts';
 import { itemBudget, refuseNoRaise, refuseSpent } from './budget.ts';
-import { capsOf } from './caps.ts';
 import { discardOf, pendingDiscard } from './cleanup.ts';
 import { runIdIfAny } from './craft.ts';
 import {
@@ -194,7 +193,6 @@ export const orderRetry = async (
 ): Promise<void> => {
   const { home } = host;
   const { item, mode } = order;
-  capsOf(project);
   refuseBusy(home, project.path);
   const run = runToRetry(home, project.path, item);
   refuseOverCap(home, project, order);
