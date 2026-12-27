@@ -13,7 +13,7 @@ import { openRun } from '../src/hand-off.ts';
 import { appendEvent, readJournal, type Transition } from '../src/journal.ts';
 import { cutRun } from '../src/pause.ts';
 import { type Start, start } from '../src/start.ts';
-import { calls, keepCheck, stubClaude } from './claude.ts';
+import { answerBefore, calls, keepCheck, stubClaude } from './claude.ts';
 import { stubGh } from './gh.ts';
 import { createAuthor, git, publish, remoteIn } from './git.ts';
 import { APPROVALS, CAPS, promptOf } from './scene.ts';
@@ -387,6 +387,30 @@ describe('a restart', () => {
     );
     expect([resumes(), count('resume')]).toEqual([0, 0]);
     expect(openRun(home, run.project.path)?.item).toBe('T-001');
+  });
+
+  it('Given a dead session that was resumed twice and a CLI that fails its check, When its grace period is over, Then no CLI is checked and start goes on waiting', async () => {
+    // Arrange
+    const sut = start;
+    const crashed = follow(sut(run));
+    await pass(0);
+    const { path } = run.project;
+    for (let resume = 0; resume < 2; resume += 1)
+      append({ kind: 'resume', path, fullId: WORKING_ID, cause: 'crash' });
+    const dead = `[{"id":"aaaaaaa1","sessionId":"${WORKING_ID}"}]`;
+    answerBefore(
+      stubClaude(root, 'ok', FULL_ID, undefined, NEXT_VERSION),
+      root,
+      { agents: { text: dead } },
+    );
+
+    // Act
+    await pass(12 * LOOK_MS);
+
+    // Assert
+    expect(crashed.end).toBe('still waiting');
+    expect(commands().filter(([, , name]) => name === 'toy-check')).toEqual([]);
+    expect(printed().at(-1)).toBe(LEFT_TO_ITSELF);
   });
 
   it('Given two starts that wait on one live session, When it ends, Then the older one has ended, and the newer one handles that end once and goes on', async () => {

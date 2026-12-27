@@ -249,8 +249,8 @@ A version that cannot be read names no CLI. A pass kept for `unknown` is never u
 |---|---|---|
 | An item | In `buildFrom`, first in each turn of the loop | `refuseToLaunch` comes after it, and looks again at the other starts and at the orders |
 | A cleanup | In `cleanUp`, when leftovers with a run id are found, before the stop of the old session | The leftovers are read again after it, then `refuseBuilding` |
-| A resume after a crash | In `handedOff`, before `resumeRun` | `resumeRun` reads the run again |
-| The resume of a retry | First in `carryOutRetry`, then `refuseReplaced` and `openRun` | The status of the run is not removed yet. A newer start may have resumed the run during the probe, or a `pause --now` cut it |
+| A resume after a crash | In `handedOff`, before `resumeRun`, and only when a resume is left (two at most) | `resumeRun` reads the run again |
+| The resume of a retry | First in `carryOutRetry`, then `refuseReplaced`, `openRun` and `refuseHeldBack` | The status of the run is not removed yet. A newer start may have resumed the run during the probe, or a `pause --now` cut it. A pause that finds the status cuts nothing: its line refuses the resume, and the retry waits for the next `start` |
 
 **An open run.** `start` adopts a live run before any check, and watches it with its cap. A check comes only when a session must be launched:
 
@@ -289,6 +289,8 @@ Two starts of two projects, or a `start` and a `preflight`, can check the same n
 - A session that takes over 10 s to run its hook fails check 3. The next `start` tries again.
 - `exited` has no limit, as for a run: a session that never exits keeps the probe waiting.
 - When `claude stop` fails, its error is the failure that is kept, even when a check had failed before it.
+- When `claude --bg` exits 0 with no short id in its answer, its session is left running: no id is known to stop it. At the resume the failure is kept, and the session is left too. No CLI was seen to do this.
+- A Ctrl-C during the check leaves its session running, idle, at 0 tokens. `claude agents` shows it as `<project>-check`.
 - During the check before a resume, the supervisor may restart the dead session. The resume is then a copy, which is stopped (R-140).
 - Each probe leaves one stopped session, `<project>-check`, in `claude agents`, and one directory. A copy leaves a second session.
 - A write of `cli-check.json` cut in the middle makes the next read throw. Removing the file is enough.

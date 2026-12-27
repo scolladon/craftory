@@ -20,10 +20,15 @@ import {
   untestedWarning,
 } from './cli-check.ts';
 import { launchCraft, recordRunId } from './craft.ts';
-import { GRACE_PERIOD_MS, resumeCrashed } from './crash.ts';
+import {
+  GRACE_PERIOD_MS,
+  RESUME_LIMIT,
+  resumeCrashed,
+  resumesOf,
+} from './crash.ts';
 import { fetchDefaultBranch, readFromDefaultBranch } from './default-branch.ts';
 import { delay } from './delay.ts';
-import { offerOf, recordOffer } from './estimate.ts';
+import { type Offer, offerOf, recordOffer } from './estimate.ts';
 import {
   findLaunched,
   isCutCleanup,
@@ -333,15 +338,45 @@ const stopAndExit = async (
   await exited(pid);
 };
 
+const holdsBack = (event: JournalEvent, item: string): boolean =>
+  event.kind === 'pause' ||
+  ((event.kind === 'park' || event.kind === 'skip') && event.item === item);
+
+// The item was picked from these events: an order given since is not in them.
+const refuseHeldBack = (
+  { home }: Start,
+  { events, path }: Pick<Scope, 'events' | 'path'>,
+  item: string,
+): void => {
+  const since = readJournalSoFar(journalPath(home)).slice(events.length);
+  const order = since.find(
+    (event) => 'path' in event && event.path === path && holdsBack(event, item),
+  );
+  if (order !== undefined)
+    throw new Error(
+      `craftory ${order.kind} came before the launch of ${item}: craftory start goes on`,
+    );
+};
+
 // A retry cut before its resume is carried out from its first step.
 const carryOutRetry = async (run: Ordered, open: Run): Promise<void> => {
+  const { path, item } = open;
+  const events = readJournalSoFar(journalPath(run.home));
   await refuseFailingCli(run);
   refuseReplaced(run);
   // `craftory pause --now` may have cut the run during the check.
-  if (openRun(run.home, open.path) === undefined) return;
+  if (openRun(run.home, path) === undefined) return;
+  // It cuts no run that still holds a status: its order is then the only sign.
+  refuseHeldBack(run, { events, path }, item);
   removeStatus(open.stateDir);
   await stopAndExit(run, open, 'retry');
   resumeRun(run, open, resumeRetried);
+};
+
+const resumeDead = async (run: Ordered, open: Run): Promise<void> => {
+  // At the limit nothing is launched: nothing is checked.
+  if (resumesOf(run.home, open) < RESUME_LIMIT) await refuseFailingCli(run);
+  resumeRun(run, open, resumeCrashed);
 };
 
 const handedOff = async (run: Ordered, stateDir: string): Promise<void> => {
@@ -356,8 +391,7 @@ const handedOff = async (run: Ordered, stateDir: string): Promise<void> => {
     told = silence;
     deadLooks = liveness === 'dead' ? deadLooks + 1 : 0;
     if (deadLooks * LOOK_INTERVAL_MS > GRACE_PERIOD_MS) {
-      await refuseFailingCli(run);
-      resumeRun(run, open, resumeCrashed);
+      await resumeDead(run, open);
       deadLooks = 0;
     }
     open = await silentRunAtNextLook(run, stateDir);
@@ -465,26 +499,6 @@ const build = async (
   await cleanUp(run);
 };
 
-const holdsBack = (event: JournalEvent, item: string): boolean =>
-  event.kind === 'pause' ||
-  ((event.kind === 'park' || event.kind === 'skip') && event.item === item);
-
-// The item was picked from the scope: an order given since is not in it.
-const refuseHeldBack = (
-  { home }: Start,
-  { events, path }: Scope,
-  item: string,
-): void => {
-  const since = readJournalSoFar(journalPath(home)).slice(events.length);
-  const order = since.find(
-    (event) => 'path' in event && event.path === path && holdsBack(event, item),
-  );
-  if (order !== undefined)
-    throw new Error(
-      `craftory ${order.kind} came before the launch of ${item}: craftory start goes on`,
-    );
-};
-
 // The owner or another start can act while the transcripts are read: each check comes after.
 const refuseToLaunch = (run: Ordered, scope: Scope, item: string): void => {
   const budget = itemBudget(run.home, run.project, item);
@@ -510,6 +524,18 @@ const endTurn = (
   if (!holdsStatus(stateDir)) throw new Error(`the run of ${item} was cut`);
 };
 
+// Answers the offer that it recorded, if any.
+const offerToLaunch = (
+  run: Ordered,
+  scope: Scope,
+  item: string,
+): Offer | undefined => {
+  const offer = offerOf(run.home, run.project, scope.items, item);
+  refuseToLaunch(run, scope, item);
+  if (offer !== undefined) recordOffer(run.home, run.project, offer);
+  return offer;
+};
+
 const buildFrom = async (
   run: Ordered,
   fetched: Scope,
@@ -519,10 +545,7 @@ const buildFrom = async (
   let item = first;
   while (item !== undefined) {
     await refuseFailingCli(run);
-    const offer = offerOf(run.home, run.project, scope.items, item);
-    refuseToLaunch(run, scope, item);
-    if (offer !== undefined) recordOffer(run.home, run.project, offer);
-    if (offer?.needsApproval) return;
+    if (offerToLaunch(run, scope, item)?.needsApproval) return;
     const stateDir = newStateDir(run.home);
     await build(run, item, stateDir);
     scope = freshScope(run);

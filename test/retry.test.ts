@@ -14,7 +14,7 @@ import type * as Journal from '../src/journal.ts';
 import { appendEvent, readJournal, type Transition } from '../src/journal.ts';
 import { cutRun } from '../src/pause.ts';
 import { type Start, start } from '../src/start.ts';
-import { calls, keepCheck, stubClaude } from './claude.ts';
+import { answerBefore, calls, keepCheck, stubClaude } from './claude.ts';
 import { stubGh } from './gh.ts';
 import { createAuthor, git, publish, remoteIn } from './git.ts';
 import { endProcess, startProcess } from './process.ts';
@@ -330,6 +330,42 @@ describe('a retry', () => {
       expect(existsSync(join(stateDir, 'status'))).toBe(true);
     },
   );
+
+  it('Given a pause --now that comes while the CLI is checked, When the check has passed, Then nothing is resumed, and the next start carries the retry out', async () => {
+    // Arrange
+    const sut = start;
+    const { project } = run;
+    const resumesOfRetry = () =>
+      resumeCalls().filter(([, , fullId]) => fullId === BLOCKED_ID).length;
+    retry();
+    const claude = stubClaude(
+      root,
+      'faithful',
+      FULL_ID,
+      undefined,
+      NEXT_VERSION,
+    );
+    answerBefore(claude, root, { agents: { text: '[]' } });
+    const started = sut(run);
+    started.catch(() => undefined);
+    await vi.advanceTimersByTimeAsync(POLL_MS);
+
+    // Act
+    append({ kind: 'pause', path: project.path, origin: 'cli' });
+    await cutRun(claude, home, project);
+    stubClaude(root, 'faithful', FULL_ID, undefined, NEXT_VERSION);
+    const paused = await toEnd(started);
+    const whilePaused = resumesOfRetry();
+    const end = await toEnd(sut(run));
+
+    // Assert
+    expect(paused).toBe(
+      'craftory pause came before the launch of T-001: craftory start goes on',
+    );
+    expect(whilePaused).toBe(0);
+    expect(end).toBe('ended');
+    expect(resumesOfRetry()).toBe(1);
+  });
 
   it('Given an old session that Claude Code no longer lists, When its item is retried, Then start says that the stop failed and resumes nothing', async () => {
     // Arrange
