@@ -44,6 +44,10 @@ const FENCE = '---';
 const BACKLOG_KEY = /^(["']?)backlog\1\s*:(\s|$)/;
 const ADD_KEY = 'add these lines under its first --- line, then commit it';
 const UPDATE_CLAUDE = 'claude update, then craftory preflight';
+const ADD_ORIGIN =
+  'git remote add origin <url>, after git init if this is not a repository';
+const LOG_IN =
+  'gh auth login, or git remote set-url origin <url> when the login is good';
 
 const isSupported = (version: string): boolean => {
   const [major = 0, minor = 0] = version.split('.').map(Number);
@@ -110,21 +114,13 @@ const remoteFailure = ({ gh, project }: Preflight): Failure | undefined => {
   if (!origin.succeeded)
     return {
       problem: `git gives no remote origin: ${origin.text}`,
-      fix: fixOf(
-        origin,
-        'git',
-        'git remote add origin <url>, after git init if this is not a repository',
-      ),
+      fix: fixOf(origin, 'git', ADD_ORIGIN),
     };
   const repository = answerOf(gh, ['repo', 'view', '--json', 'url'], path);
   if (repository.succeeded) return undefined;
   return {
     problem: `gh cannot read the repository: ${repository.text}`,
-    fix: fixOf(
-      repository,
-      'gh',
-      'gh auth login, or git remote set-url origin <url> when the login is good',
-    ),
+    fix: fixOf(repository, 'gh', LOG_IN),
   };
 };
 
