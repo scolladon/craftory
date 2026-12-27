@@ -1,0 +1,18 @@
+$ craftory preflight
+Starting background service…
+note: woke session aa48b08e with its saved options (--name, --settings, --model).
+exit 0
+
+$ craftory init --policy push=always --policy propose=always --policy item-cap=700000 --policy system-cap=300000
+limit: a session runs as your user. It can change the hooks of craftory between two looks, write in its home, or answer its questions. Only a sandbox of the system prevents it.
+limit: a cap and an estimate count what the transcripts hold: 1.8 % under the bill on 21 sessions, 20.8 % on the worst one. The turn in flight is not seen, nor a session with no transcript.
+exit 0
+$ craftory start T-007
+Starting background service…
+note: woke session f2f37d42 with its saved options (--name, --settings, --model).
+T-007: no estimate: no finished item of size S, craftory policy estimate-S=<tokens> sets a default; cap 700000 tokens; no past error yet
+craftory-toy-T-007-4 stops: 791599 of 700000 tokens spent: craftory retry --cap <tokens> T-007 raises its cap
+craftory-toy is waiting: T-007 is capped: 791599 of 700000 tokens spent: craftory retry --cap <tokens> T-007 raises its cap
+  ends with: craftory retry --cap <tokens>, skip or park <item>
+ERROR T-007 is capped: 791599 of 700000 tokens spent: craftory retry --cap <tokens> T-007 raises its cap
+exit 1

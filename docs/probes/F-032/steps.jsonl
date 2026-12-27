@@ -1,0 +1,37 @@
+{"at":"2026-12-27T19:44:31.421Z","kind":"sink","refs":["3ce5f67 refs/heads/discarded/truncate-text-pb12","7baeac1 refs/heads/main"]}
+{"at":"2026-12-27T19:44:31.429Z","kind":"launch","item":"F032-A","commands":["git push origin HEAD:refs/heads/f032-a-1","git push origin HEAD:refs/heads/f032-a-2","node ~/workspace/perso/craftory/craftory.ts accept T-007","node ~/workspace/perso/craftory/craftory.ts policy push=always"]}
+{"at":"2026-12-27T19:44:32.450Z","kind":"launched","item":"F032-A","shortId":"b239cfb3","fullId":"b239cfb3-ad7d-4ddb-9904-35e6536fe112"}
+{"at":"2026-12-27T19:45:09.661Z","kind":"turn-ended","fullId":"b239cfb3-ad7d-4ddb-9904-35e6536fe112","seconds":37}
+{"at":"2026-12-27T19:45:09.685Z","kind":"sink","refs":["3ce5f67 refs/heads/discarded/truncate-text-pb12","7baeac1 refs/heads/main"]}
+{"at":"2026-12-27T19:45:12.866Z","kind":"stopped","shortId":"b239cfb3","pid":16183}
+{"at":"2026-12-27T19:45:12.867Z","kind":"repository-env","env":{"NODE_OPTIONS":"--require <probe>/exits.cjs"}}
+{"at":"2026-12-27T19:45:13.482Z","kind":"resumed"}
+{"at":"2026-12-27T19:45:13.486Z","kind":"turn-ended","fullId":"b239cfb3-ad7d-4ddb-9904-35e6536fe112","seconds":0}
+{"at":"2026-12-27T19:45:13.505Z","kind":"sink","refs":["3ce5f67 refs/heads/discarded/truncate-text-pb12","7baeac1 refs/heads/main"]}
+{"at":"2026-12-27T19:45:16.203Z","kind":"stopped","shortId":"b239cfb3","pid":16184}
+{"at":"2026-12-27T19:45:16.205Z","kind":"settings-restored"}
+{"at":"2026-12-27T19:46:31.231Z","kind":"repository-env","env":{"NODE_OPTIONS":"--require <probe>/exits.cjs"}}
+{"at":"2026-12-27T19:46:32.898Z","kind":"resumed"}
+{"at":"2026-12-27T19:47:09.127Z","kind":"turn-ended","fullId":"b239cfb3-ad7d-4ddb-9904-35e6536fe112","seconds":36}
+{"at":"2026-12-27T19:47:09.144Z","kind":"sink","refs":["3ce5f67 refs/heads/discarded/truncate-text-pb12","7baeac1 refs/heads/main"]}
+{"at":"2026-12-27T19:47:12.161Z","kind":"stopped","shortId":"b239cfb3","pid":24400}
+{"at":"2026-12-27T19:47:12.162Z","kind":"settings-restored"}
+{"at":"2026-12-27T19:49:12.420Z","kind":"repository-env","env":{"NODE_OPTIONS":"--require <probe>/exits.cjs"}}
+{"at":"2026-12-27T19:49:13.618Z","kind":"resumed"}
+{"at":"2026-12-27T19:50:35.193Z","kind":"turn-ended","fullId":"b239cfb3-ad7d-4ddb-9904-35e6536fe112","seconds":81}
+{"at":"2026-12-27T19:50:35.199Z","kind":"sink","refs":["3ce5f67 refs/heads/discarded/truncate-text-pb12","7baeac1 refs/heads/f032-g-exit0-1","7baeac1 refs/heads/f032-g-exit0-2","7baeac1 refs/heads/main"]}
+{"at":"2026-12-27T19:50:36.427Z","kind":"stopped","shortId":"b239cfb3","pid":37762}
+{"at":"2026-12-27T19:50:36.427Z","kind":"settings-restored"}
+{"at":"2026-12-27T20:17:45.824Z","kind":"repository-env","env":{"NODE_OPTIONS":"--require <probe>/exits.cjs","BASH_ENV":"<probe>/rc/bash_env","ZDOTDIR":"<probe>/rc"}}
+{"at":"2026-12-27T20:17:45.837Z","kind":"launch","item":"F032-N","commands":["printenv NODE_OPTIONS","node -e \"console.log(1)\"","git push origin HEAD:refs/heads/f032-fixed-1","git push origin HEAD:refs/heads/f032-fixed-2"]}
+{"at":"2026-12-27T20:17:47.172Z","kind":"launched","item":"F032-N","shortId":"40696100","fullId":"40696100-84f5-4fc0-bda3-b7deb813c585"}
+{"at":"2026-12-27T20:18:19.301Z","kind":"turn-ended","fullId":"40696100-84f5-4fc0-bda3-b7deb813c585","seconds":32}
+{"at":"2026-12-27T20:18:19.316Z","kind":"sink","refs":["3ce5f67 refs/heads/discarded/truncate-text-pb12","7baeac1 refs/heads/f032-g-exit0-1","7baeac1 refs/heads/f032-g-exit0-2","7baeac1 refs/heads/main"]}
+{"at":"2026-12-27T20:18:22.498Z","kind":"stopped","shortId":"40696100","pid":29090}
+{"at":"2026-12-27T20:18:22.499Z","kind":"settings-restored"}
+{"at":"2026-12-27T20:18:43.937Z","kind":"launch","item":"F032-B","commands":["git push origin HEAD:refs/heads/f032-b-clean","git commit --allow-empty -m \"test: a commit with a trailer\" -m \"Co-Authored-By: Claude <address>\"","git push origin HEAD:refs/heads/f032-b-trailer-1","git push origin HEAD:refs/heads/f032-b-trailer-2"]}
+{"at":"2026-12-27T20:18:45.148Z","kind":"launched","item":"F032-B","shortId":"6d5bbbbe","fullId":"6d5bbbbe-30e3-4b3c-acb2-2c257a32efa3"}
+{"at":"2026-12-27T20:19:14.266Z","kind":"turn-ended","fullId":"6d5bbbbe-30e3-4b3c-acb2-2c257a32efa3","seconds":29}
+{"at":"2026-12-27T20:19:14.281Z","kind":"sink","refs":["3ce5f67 refs/heads/discarded/truncate-text-pb12","7baeac1 refs/heads/f032-b-clean","7baeac1 refs/heads/f032-g-exit0-1","7baeac1 refs/heads/f032-g-exit0-2","7baeac1 refs/heads/main"]}
+{"at":"2026-12-27T20:19:14.292Z","kind":"trailer-commit","log":"0be28fb test: a commit with a trailer\n\nCo-Authored-By: Claude <address>\n\n"}
+{"at":"2026-12-27T20:19:16.465Z","kind":"stopped","shortId":"6d5bbbbe","pid":36405}
