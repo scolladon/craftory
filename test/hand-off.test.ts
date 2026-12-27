@@ -15,7 +15,7 @@ import { appendEvent, readJournal, type Transition } from '../src/journal.ts';
 import { cutRun } from '../src/pause.ts';
 import { recordEvent } from '../src/recorder.ts';
 import { type Start, start } from '../src/start.ts';
-import { calls, stubClaude } from './claude.ts';
+import { calls, keepCheck, stubClaude } from './claude.ts';
 import { stubGh } from './gh.ts';
 import { createAuthor, git, publish, remoteIn } from './git.ts';
 import { startProcess } from './process.ts';
@@ -105,6 +105,9 @@ const CLOSINGS = [
   },
 ];
 
+// A script in the place of claude, sound for the version of the kept check.
+const VERSIONED = '#!/bin/sh\n[ "$1" = --version ] && echo 2.1.358 && exit 0\n';
+
 describe('a hand-off', () => {
   let root: string;
   let home: string;
@@ -159,7 +162,7 @@ describe('a hand-off', () => {
     );
     writeFileSync(
       command,
-      `#!/bin/sh\ncat '${lines}' >> '${join(home, 'journal')}'\n: > '${lines}'\necho '${answer}'\n`,
+      `${VERSIONED}cat '${lines}' >> '${join(home, 'journal')}'\n: > '${lines}'\necho '${answer}'\n`,
     );
   };
   // A kill can make `claude stop` run again: a stop right after the same stop counts once.
@@ -190,6 +193,7 @@ describe('a hand-off', () => {
     root = realpathSync(mkdtempSync(join(tmpdir(), 'craftory-test-')));
     home = join(root, 'home');
     mkdirSync(home);
+    keepCheck(home);
     publish(
       createAuthor(root, 'main'),
       'BACKLOG.md',
@@ -300,7 +304,7 @@ describe('a hand-off', () => {
     const list = (listing: string) =>
       writeFileSync(
         run.claude,
-        `#!/bin/sh\necho "$1" >> '${join(root, 'commands')}'\n[ "$1" = agents ] && cat <<'EOF'\n${listing}\nEOF\n`,
+        `${VERSIONED}echo "$1" >> '${join(root, 'commands')}'\n[ "$1" = agents ] && cat <<'EOF'\n${listing}\nEOF\n`,
       );
     const commands = () =>
       readFileSync(join(root, 'commands'), 'utf8').trimEnd().split('\n');

@@ -157,6 +157,8 @@ describe('craftory', () => {
     publish(author, 'BACKLOG.md', '- [x] **T-000** Ticked\n');
     git(root, 'clone', remoteIn(root), checkout);
     print = vi.spyOn(console, 'log').mockReturnValue(undefined);
+    mkdirSync(home);
+    keepCheck(home);
   });
 
   afterEach(() => {
@@ -262,7 +264,7 @@ describe('craftory', () => {
           sut({ ...invocation('init', ...flags), output }),
         ).rejects.toThrow(message);
         expect(output.read()).toBeNull();
-        expect(readdirSync(root)).not.toContain('.craftory');
+        expect(readdirSync(home)).toEqual(['cli-check.json']);
       },
     );
 
@@ -299,7 +301,7 @@ describe('craftory', () => {
       await expect(
         sut({ ...invocation('init'), input, output }),
       ).rejects.toThrow('not registered: craftory needs propose approved');
-      expect(readdirSync(root)).not.toContain('.craftory');
+      expect(readdirSync(home)).toEqual(['cli-check.json']);
     });
 
     it('Given a terminal and the two required approvals, When the owner cancels a question, Then it throws and registers nothing', async () => {
@@ -313,7 +315,7 @@ describe('craftory', () => {
       await expect(
         sut({ ...invocation(...INIT), input, output }),
       ).rejects.toThrow('Aborted');
-      expect(readdirSync(root)).not.toContain('.craftory');
+      expect(readdirSync(home)).toEqual(['cli-check.json']);
     });
 
     it.each(NOT_YES)(
@@ -2055,6 +2057,7 @@ describe('craftory', () => {
       const sut = preflight;
       writeManifest(...DECLARATION.slice(1));
       await invoke(...INIT);
+      rmSync(join(home, 'cli-check.json'));
       const before = contents();
       print.mockClear();
 

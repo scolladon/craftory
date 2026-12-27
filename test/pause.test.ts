@@ -18,7 +18,7 @@ import { cutRun } from '../src/pause.ts';
 import type { Project } from '../src/registry.ts';
 import { start } from '../src/start.ts';
 import { createStateDir } from '../src/state-dir.ts';
-import { calls, stubClaude } from './claude.ts';
+import { calls, keepCheck, stubClaude } from './claude.ts';
 import { stubGh } from './gh.ts';
 import { createAuthor, git, publish, remoteIn } from './git.ts';
 import { endProcess, startProcess } from './process.ts';
@@ -65,6 +65,7 @@ describe('cutRun', () => {
     root = realpathSync(mkdtempSync(join(tmpdir(), 'craftory-test-')));
     home = join(root, 'home');
     mkdirSync(home);
+    keepCheck(home);
     mkdirSync(runsPath(home));
     project = projectIn('toy');
     vi.spyOn(console, 'log').mockReturnValue();

@@ -13,6 +13,12 @@ import {
   tellKept,
   tellKeptByDiscard,
 } from './cleanup.ts';
+import {
+  checkCli,
+  hasPassed,
+  lastCheck,
+  untestedWarning,
+} from './cli-check.ts';
 import { launchCraft, recordRunId } from './craft.ts';
 import { GRACE_PERIOD_MS, resumeCrashed } from './crash.ts';
 import { fetchDefaultBranch, readFromDefaultBranch } from './default-branch.ts';
@@ -245,6 +251,27 @@ const refuseReplaced = (run: Ordered): void => {
     throw new Error(`a newer craftory start took over ${run.project.name}`);
 };
 
+// It takes seconds: each reading of the journal that a launch needs comes after it.
+const refuseFailingCli = async ({
+  claude,
+  home,
+  project,
+}: Start): Promise<void> => {
+  if (hasPassed(claude, home)) return;
+  await checkCli({ claude, home, project });
+  const checked = lastCheck(home);
+  if (checked?.failure === undefined) return;
+  const { problem, fix } = checked.failure;
+  const reason = `claude ${checked.version}: ${problem}`;
+  tell(home, project, { state: 'halted', reason, endedBy: fix });
+  throw new Error(`${project.name} is halted: ${reason}`);
+};
+
+const tellUntested = ({ claude }: Start): void => {
+  const warning = untestedWarning(claude);
+  if (warning !== undefined) console.log(warning);
+};
+
 const silentRun = (run: Ordered, stateDir: string): Run | undefined => {
   refuseReplaced(run);
   if (holdsStatus(stateDir)) return undefined;
@@ -417,6 +444,7 @@ const build = async (
   stateDir: string,
 ): Promise<void> => {
   tellKeptByDiscard(run.home, run.project.path, item);
+  tellUntested(run);
   launchCraft({ ...run, item, stateDir });
   await handedOff(run, stateDir);
   await recordEnd(run);
@@ -477,6 +505,7 @@ const buildFrom = async (
   let scope = fetched;
   let item = first;
   while (item !== undefined) {
+    await refuseFailingCli(run);
     const offer = offerOf(run.home, run.project, scope.items, item);
     refuseToLaunch(run, scope, item);
     if (offer !== undefined) recordOffer(run.home, run.project, offer);

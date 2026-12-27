@@ -18,9 +18,18 @@ import {
   untestedWarning,
   versionOf,
 } from '../src/cli-check.ts';
+import { start } from '../src/start.ts';
 import { calls, stubClaude } from './claude.ts';
 import { endProcess, startProcess } from './process.ts';
-import { nextPolls, toEnd } from './scene.ts';
+import {
+  nextPolls,
+  openScene,
+  PULL_REQUEST,
+  type Scene,
+  sessionIdOf,
+  toEnd,
+} from './scene.ts';
+import { endTurn, writeStatus } from './session.ts';
 
 const FULL_ID = '92888960-5d0c-4b7e-9f43-0c7a3f1f5b11';
 // The ids that the stub gives to its first session.
@@ -45,6 +54,20 @@ const LOST = {
 const UNLISTED =
   'claude agents does not show the name, sessionId and pid of a session';
 
+// Forty looks at the listing are forty processes: a shell answers them faster than the stub.
+const answerListing = (root: string, claude: string, text: string): void => {
+  const answer = join(root, 'listing');
+  writeFileSync(answer, text);
+  const stub = readFileSync(claude, 'utf8');
+  writeFileSync(
+    claude,
+    stub.replace(
+      'exec',
+      () => `[ "$1" = agents ] && cat '${answer}' && exit 0\nexec`,
+    ),
+  );
+};
+
 describe('the check of a CLI', () => {
   let root: string;
   let home: string;
@@ -62,19 +85,9 @@ describe('the check of a CLI', () => {
       policy: {},
     },
   });
-  // Forty looks at the listing are forty processes: a shell answers them faster than the stub.
   const listing = (text: string): Cli => {
     const cli = cliOn('faithful');
-    const answer = join(root, 'listing');
-    writeFileSync(answer, text);
-    const stub = readFileSync(cli.claude, 'utf8');
-    writeFileSync(
-      cli.claude,
-      stub.replace(
-        'exec',
-        () => `[ "$1" = agents ] && cat '${answer}' && exit 0\nexec`,
-      ),
-    );
+    answerListing(root, cli.claude, text);
     return cli;
   };
   const commands = () =>
@@ -286,4 +299,192 @@ describe('the check of a CLI', () => {
     // Assert
     expect(version).toBe('unknown');
   });
+});
+
+describe('a start that checks its CLI', () => {
+  const NEXT_VERSION = '2.1.359';
+  const UNTESTED =
+    'claude 2.1.359 is not a version craftory was tested on: 2.1.356, 2.1.358';
+  let scene: Scene;
+
+  afterEach(() => {
+    scene.close();
+  });
+
+  const openUnchecked = (mode: string): void => {
+    scene = openScene(mode);
+    rmSync(join(scene.home, 'cli-check.json'));
+  };
+  const checks = () =>
+    calls(scene.root).filter(({ args }) => args[2] === 'toy-check').length;
+  const launches = () =>
+    ['T-001', 'T-002', 'T-003'].map((item) => scene.launchesOf(item).length);
+  const warnings = () => scene.printed().filter((line) => line === UNTESTED);
+
+  it.each([
+    {
+      fault: 'launches no session',
+      mode: 'untrusted',
+      problem: 'claude starts no background session: Command failed: ',
+      fix: `do what this text says, or ${INSTALL}`,
+    },
+    {
+      fault: 'lists no session',
+      mode: 'faithful',
+      listed: '[]',
+      problem: `${UNLISTED}: none`,
+      fix: INSTALL,
+    },
+    { fault: 'runs no hook', mode: 'hookless', ...NO_HOOK },
+    { fault: 'gives no env to a hook', mode: 'envless', ...NO_ENV },
+    { fault: 'resumes a session as a copy', mode: 'copying', ...LOST },
+  ])(
+    'Given a CLI that $fault, When start is called, Then it throws the problem, tells the project as halted with the fix and launches no item',
+    async ({ mode, listed, problem, fix }) => {
+      // Arrange
+      const sut = start;
+      openUnchecked(mode);
+      if (listed) answerListing(scene.root, scene.run.claude, listed);
+
+      // Act
+      const end = await toEnd(sut(scene.run));
+
+      // Assert
+      const failure = lastCheck(scene.home)?.failure;
+      const reason = `claude 2.1.358: ${failure?.problem}`;
+      expect(failure?.problem).toContain(problem);
+      expect(end).toBe(`toy is halted: ${reason}`);
+      expect(scene.kinds().slice(3)).toEqual(['start', 'state']);
+      expect(scene.journal().at(-1)).toMatchObject({
+        state: 'halted',
+        reason,
+        endedBy: fix,
+      });
+      expect(scene.printed()).toEqual([
+        `toy is halted: ${reason}\n  ends with: ${fix}`,
+      ]);
+      expect(launches()).toEqual([0, 0, 0]);
+    },
+  );
+
+  it('Given a sound CLI whose version is not a tested one, When start builds three items, Then it is checked once, and a warning comes before each launch', async () => {
+    // Arrange
+    const sut = start;
+    openUnchecked('faithful');
+    scene.answerAs('faithful', NEXT_VERSION);
+
+    // Act
+    const end = await toEnd(sut(scene.run));
+
+    // Assert
+    expect(end).toBe('ended');
+    expect(launches()).toEqual([1, 1, 1]);
+    expect(checks()).toBe(1);
+    expect(warnings()).toHaveLength(3);
+  });
+
+  it('Given a sound CLI whose version is a tested one, When start is called twice, Then the second start checks nothing and no warning is printed', async () => {
+    // Arrange
+    const sut = start;
+    openUnchecked('faithful');
+    await toEnd(sut(scene.run));
+
+    // Act
+    const end = await toEnd(sut({ ...scene.run, item: 'T-001' }));
+
+    // Assert
+    expect(end).toBe('ended');
+    expect(launches()).toEqual([2, 1, 1]);
+    expect(checks()).toBe(1);
+    expect(scene.printed()).not.toContainEqual(
+      expect.stringContaining('is not a version'),
+    );
+  });
+
+  it('Given a CLI whose version cannot be read and a pass kept for such a CLI, When start builds three items, Then the CLI is checked again before each launch', async () => {
+    // Arrange
+    const sut = start;
+    scene = openScene('faithful');
+    writeFileSync(
+      join(scene.home, 'cli-check.json'),
+      JSON.stringify({ version: 'unknown' }),
+    );
+    scene.answerAs('faithful', 'a CLI');
+
+    // Act
+    const end = await toEnd(sut(scene.run));
+
+    // Assert
+    expect(end).toBe('ended');
+    expect(launches()).toEqual([1, 1, 1]);
+    expect(checks()).toBe(3);
+  });
+
+  it('Given a start refused by a failed check, When the CLI is sound at the next start, Then it is checked again and the items are built', async () => {
+    // Arrange
+    const sut = start;
+    openUnchecked('hookless');
+    const refused = await toEnd(sut(scene.run));
+    scene.answerAs('faithful');
+
+    // Act
+    const end = await toEnd(sut(scene.run));
+
+    // Assert
+    expect(refused).toContain('toy is halted');
+    expect(end).toBe('ended');
+    expect(checks()).toBe(2);
+    expect(launches()).toEqual([1, 1, 1]);
+  });
+
+  it('Given a CLI that updates itself while an item is built and runs no hook any more, When the item ends, Then it is done and the next item is not launched', async () => {
+    // Arrange
+    const sut = start;
+    scene = openScene('working');
+    const started = sut(scene.run);
+    started.catch(() => undefined);
+    await nextPolls(1);
+    const launch = scene.launchesOf('T-001')[0] ?? [];
+    scene.answerAs('hookless', NEXT_VERSION);
+
+    // Act
+    endTurn(launch, sessionIdOf(1));
+    writeStatus(launch, `FINISHED ${PULL_REQUEST}\n`);
+    const end = await toEnd(started);
+
+    // Assert
+    expect(end).toBe(
+      'toy is halted: claude 2.1.359: no hook ran in a background session',
+    );
+    expect(scene.kinds()).toContain('done');
+    expect(launches()).toEqual([1, 0, 0]);
+  });
+
+  it.each([
+    {
+      event: 'a newer start',
+      kind: 'start' as const,
+      end: 'a newer craftory start took over toy',
+    },
+    {
+      event: 'a pause',
+      kind: 'pause' as const,
+      end: 'craftory pause came before the launch of T-001: craftory start goes on',
+    },
+  ])(
+    'Given $event that comes during the check, When the check has passed, Then the item is not launched',
+    async ({ kind, end }) => {
+      // Arrange
+      const sut = start;
+      openUnchecked('faithful');
+      scene.meanwhile('stop', { kind, path: scene.path, origin: 'cli' });
+
+      // Act
+      const result = await toEnd(sut(scene.run));
+
+      // Assert
+      expect(result).toBe(end);
+      expect(launches()).toEqual([0, 0, 0]);
+    },
+  );
 });

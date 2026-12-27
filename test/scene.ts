@@ -13,7 +13,7 @@ import { vi } from 'vitest';
 import type * as Journal from '../src/journal.ts';
 import type { JournalEvent, Transition } from '../src/journal.ts';
 import type { Start } from '../src/start.ts';
-import { type Call, calls, stubClaude } from './claude.ts';
+import { type Call, calls, keepCheck, stubClaude } from './claude.ts';
 import { stubGh } from './gh.ts';
 import { createAuthor, git, publish, remoteIn } from './git.ts';
 import { endProcess, startProcess } from './process.ts';
@@ -90,7 +90,9 @@ export const withCuts = (real: typeof Journal): typeof Journal => ({
 });
 
 const isCleanup = ({ args }: Call): boolean =>
-  args[1] === '--name' && !args.at(-1)?.startsWith(CRAFT_COMMAND);
+  args[1] === '--name' &&
+  args.at(-2) !== '--settings' &&
+  !args.at(-1)?.startsWith(CRAFT_COMMAND);
 
 // Three accepted items, a checkout, and what the first run leaves: a worktree and a branch.
 export const openScene = (
@@ -103,6 +105,7 @@ export const openScene = (
   const path = join(root, 'toy');
   const journalFile = join(home, 'journal');
   mkdirSync(home);
+  keepCheck(home);
   publish(createAuthor(root, 'main'), 'BACKLOG.md', backlog);
   git(root, 'clone', remoteIn(root), path);
   git(path, 'worktree', 'add', `../toy-${RUN_ID}`, '-b', `feat/${RUN_ID}`);
@@ -190,7 +193,8 @@ export const openScene = (
     attach,
     kinds: () => journal().map(({ kind }) => kind),
     printed: () => vi.mocked(console.log).mock.calls.flat(),
-    answerAs: (next: string) => stubClaude(root, next, FULL_ID),
+    answerAs: (next: string, version?: string) =>
+      stubClaude(root, next, FULL_ID, undefined, version),
     decide: (next: string) => stubGh(root, { state: next, url: PULL_REQUEST }),
     cleanups: () =>
       calls(root)

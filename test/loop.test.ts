@@ -11,7 +11,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { appendEvent, readJournal } from '../src/journal.ts';
 import { cutRun } from '../src/pause.ts';
 import { type Start, start } from '../src/start.ts';
-import { calls, stubClaude } from './claude.ts';
+import { calls, keepCheck, stubClaude } from './claude.ts';
 import { breakGh, ghCalls, stubGh } from './gh.ts';
 import { createAuthor, git, publish, remoteIn } from './git.ts';
 import { endProcess, startProcess } from './process.ts';
@@ -116,6 +116,7 @@ describe('the loop', () => {
     root = realpathSync(mkdtempSync(join(tmpdir(), 'craftory-test-')));
     home = join(root, 'home');
     mkdirSync(home);
+    keepCheck(home);
     author = createAuthor(root, 'main');
     publishTicked();
     const path = join(root, 'toy');

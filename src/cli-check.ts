@@ -68,6 +68,14 @@ export const lastCheck = (home: string): CliCheck | undefined => {
   return existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : undefined;
 };
 
+// An unreadable version names no CLI: a pass kept for it is no proof for the next launch.
+export const hasPassed = (claude: string, home: string): boolean => {
+  const version = versionOf(claude);
+  const kept = lastCheck(home);
+  if (version === UNKNOWN_VERSION || kept?.version !== version) return false;
+  return kept.failure === undefined;
+};
+
 const lookUntil = async <Seen>(
   look: () => Seen,
   isEnough: (seen: Seen) => boolean,

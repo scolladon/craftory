@@ -27,7 +27,7 @@ import { appendEvent, readJournal } from '../src/journal.ts';
 import { readEvents, recordEvent } from '../src/recorder.ts';
 import { type Start, start } from '../src/start.ts';
 import { createStateDir } from '../src/state-dir.ts';
-import { calls, stubClaude } from './claude.ts';
+import { calls, keepCheck, stubClaude } from './claude.ts';
 import { ghCalls, stubGh } from './gh.ts';
 import { createAuthor, git, publish, remoteIn } from './git.ts';
 import { endProcess, startProcess } from './process.ts';
@@ -97,6 +97,7 @@ describe('start', () => {
     home = join(root, 'home');
     const checkout = join(root, 'checkout');
     mkdirSync(home);
+    keepCheck(home);
     cpSync(join(template, 'checkout'), checkout, { recursive: true });
     vi.useFakeTimers({ toFake: ['Date', 'setTimeout'] });
     vi.spyOn(console, 'log').mockReturnValue();
