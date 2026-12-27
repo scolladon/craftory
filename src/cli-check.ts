@@ -28,7 +28,7 @@ type Launched = { readonly fullId: string; readonly pid: number };
 const LAST_TESTED = '2.1.358';
 // On each one, a session was seen to launch, to be listed, to run its hooks with its settings, and to keep them over a resume.
 export const TESTED_VERSIONS: readonly string[] = ['2.1.356', LAST_TESTED];
-const VERSION = /^\d+\.\d+\.\d+/;
+const VERSION = /^\d+\.\d+\.\d+(?=\s|$)/;
 const UNKNOWN_VERSION = 'unknown';
 const CHECK_FILE = 'cli-check.json';
 const SEEN_FILE = 'seen';
@@ -51,8 +51,11 @@ const LOST_BY_RESUME: Failure = {
 };
 
 export const versionOf = (claude: string): string => {
-  const { stdout } = spawnSync(claude, ['--version'], { encoding: 'utf8' });
-  return VERSION.exec(stdout ?? '')?.[0] ?? UNKNOWN_VERSION;
+  const { status, stdout } = spawnSync(claude, ['--version'], {
+    encoding: 'utf8',
+  });
+  if (status !== 0) return UNKNOWN_VERSION;
+  return VERSION.exec(stdout)?.[0] ?? UNKNOWN_VERSION;
 };
 
 export const untestedWarning = (claude: string): string | undefined => {
@@ -145,6 +148,14 @@ const lookAtResume = async (
   return second === directory ? undefined : LOST_BY_RESUME;
 };
 
+const thrownFailure = (what: string, error: unknown): Failure => {
+  const { message } = error as Error;
+  return {
+    problem: `${what}: ${printable(message)}`,
+    fix: `do what this text says, or ${INSTALL}`,
+  };
+};
+
 const launch = (
   { claude, project }: Cli,
   directory: string,
@@ -156,9 +167,7 @@ const launch = (
   try {
     return background(claude, project.path, args);
   } catch (error) {
-    const { message } = error as Error;
-    const problem = `claude starts no background session: ${printable(message)}`;
-    return { problem, fix: `do what this text says, or ${INSTALL}` };
+    return thrownFailure('claude starts no background session', error);
   }
 };
 
@@ -193,11 +202,20 @@ const probe = async (
   );
 };
 
+// Thrown, an error would leave the pass of an older check for the next launch.
+const failureOf = async (cli: Cli): Promise<Failure | undefined> => {
+  try {
+    return await probe(cli, newStateDir(cli.home));
+  } catch (error) {
+    return thrownFailure('the check of the CLI ended with an error', error);
+  }
+};
+
 export const checkCli = async (cli: Cli): Promise<void> => {
   const { claude, home } = cli;
   // Read first: an update during the check is then seen at the next launch.
   const version = versionOf(claude);
-  const failure = await probe(cli, newStateDir(home));
+  const failure = await failureOf(cli);
   const check: CliCheck = { version, ...(failure && { failure }) };
   writeFileSync(checkPath(home), JSON.stringify(check));
 };

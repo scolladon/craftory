@@ -104,6 +104,7 @@ Each wait looks at once, then 250 ms apart, 40 looks at most. The first check th
 install a tested version: claude install 2.1.358, or npm install -g @anthropic-ai/claude-code@2.1.358 when npm installed it; DISABLE_AUTOUPDATER=1 in the env of ~/.claude/settings.json keeps it
 ```
 
+- Any other error of the probe is a failure too: `the check of the CLI ended with an error: <its text>`, with the fix of check 1. A `claude --resume` or a `claude stop` that exits with an error gives it.
 - `<its text>` is the message of the error: the command line, then the stderr of `claude`. It goes through `printable`.
 - Check 2 needs only what craftory reads: `id`, `name`, `sessionId`, `pid`. `status` and `state` decide nothing (R-128). A listing that prints nothing (E21) is looked at again.
 - With no `env`, the hook still writes a line, an empty one. So 3 passes and 4 fails.
@@ -147,6 +148,7 @@ So an untested version that breaks `PreToolUse` alone, or changes what a hook re
 
 - The probe writes no journal line. The sequence numbers, `lastHandOff` and `spendOf` see nothing.
 - The directory stays, as the one of a run does. After a failure it is the evidence.
+- Each check that ends, by an answer or by an error, writes its result. An older pass never outlives it.
 - `cli-check.json` holds the last check only. A pass on the installed version is used again. A failure is replaced by the next check.
 
 ### Which versions are declared
@@ -187,6 +189,8 @@ export const checkCli = async (cli: Cli): Promise<void>         // a command: th
 ```
 
 `checkCli` reads the version first. An update during the probe is then seen at the next launch.
+A version is the whole first word of a `claude --version` that exited 0, when it is three numbers. Anything else, as `2.1.358-beta.1`, is `unknown`.
+One catch around the probe turns an error into a failure, so `cli-check.json` is always written.
 
 ```ts
 const probe = async (cli: Cli, directory: string): Promise<Failure | undefined> => {
@@ -265,7 +269,7 @@ A version that cannot be read names no CLI. A pass kept for `unknown` is never u
 ### In `preflight`
 
 - It runs the probe each time, even with a pass in `cli-check.json`. It is the way to ask for a new check, for instance after a change of the managed settings. Its failure replaces the pass, so the next `start` checks again.
-- The warning and the other rows are printed before the probe. An error there hides none of them.
+- The warning and the other rows are printed before the probe. An error of the probe is one more row.
 - A failure of the probe is one row and counts as one.
 - A sound project on an undeclared version prints the warning alone and exits 0.
 - It now starts a session and writes in the home. R6 of the design of F-030 no longer holds.
@@ -284,7 +288,7 @@ Two starts of two projects, or a `start` and a `preflight`, can check the same n
 - The launch with no prompt was measured on 2.1.358 only. A CLI that refuses it fails check 1, even if it launches a prompt well.
 - A session that takes over 10 s to run its hook fails check 3. The next `start` tries again.
 - `exited` has no limit, as for a run: a session that never exits keeps the probe waiting.
-- A `claude --resume` or a `claude stop` that exits with an error throws its own error, not a row. Nothing is launched, and `cli-check.json` stays as it was.
+- When `claude stop` fails, its error is the failure that is kept, even when a check had failed before it.
 - During the check before a resume, the supervisor may restart the dead session. The resume is then a copy, which is stopped (R-140).
 - Each probe leaves one stopped session, `<project>-check`, in `claude agents`, and one directory. A copy leaves a second session.
 - A write of `cli-check.json` cut in the middle makes the next read throw. Removing the file is enough.

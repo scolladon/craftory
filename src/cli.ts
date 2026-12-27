@@ -251,7 +251,7 @@ const runPreflight = async (
   if (warning !== undefined) console.log(warning);
   const failures = failuresOf({ claude, gh, node, project });
   for (const failure of failures) showFailure(failure);
-  // Last: it takes seconds, and an error there hides none of the rows above.
+  // Last: it takes seconds, and the rows above are printed before it starts.
   await checkCli({ claude, home, project });
   const failure = lastCheck(home)?.failure;
   if (failure !== undefined) showFailure(failure);

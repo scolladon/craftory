@@ -19,7 +19,7 @@ import {
   versionOf,
 } from '../src/cli-check.ts';
 import { start } from '../src/start.ts';
-import { calls, stubClaude } from './claude.ts';
+import { answerClaude, calls, keepCheck, stubClaude } from './claude.ts';
 import { endProcess, startProcess } from './process.ts';
 import {
   nextPolls,
@@ -53,6 +53,29 @@ const LOST = {
 };
 const UNLISTED =
   'claude agents does not show the name, sessionId and pid of a session';
+
+const NUMBERS = ['2.1.358', '1.0.0', '10.20.30', '2.1', ''];
+const GLUED = ['', '', '-', '-beta.1', '+build.7', '.4', 'x', '\u00e9'];
+const TAILS = ['', '\n', ' (Claude Code)\n', '\t2.1.358', '\n2.1.358\n'];
+const PREFIXES = ['', '', '', 'v', ' ', 'claude '];
+const STATUSES = [0, 0, 0, 1];
+const SEED = 20_261_227;
+const DRAWS = 100;
+
+// The same draws on each run: a failure can be read again.
+const drawFrom = (seed: number) => {
+  let state = seed;
+  return <Value>(values: readonly Value[]): Value => {
+    state = (state * 48_271) % 2_147_483_647;
+    return values[state % values.length] as Value;
+  };
+};
+
+// Written with no pattern of src: three numbers and nothing else.
+const isPlainVersion = (word: string): boolean => {
+  const parts = word.split('.');
+  return parts.length === 3 && parts.every((part) => /^[0-9]+$/.test(part));
+};
 
 // Forty looks at the listing are forty processes: a shell answers them faster than the stub.
 const answerListing = (root: string, claude: string, text: string): void => {
@@ -250,6 +273,51 @@ describe('the check of a CLI', () => {
     expect(readdirSync(join(root, 'home-runs'))).toHaveLength(2);
   });
 
+  it.each([
+    {
+      fault: 'a resume that fails',
+      when: '[ "$2" = --resume ] && exit 1',
+      told: (claude: string) =>
+        `Command failed: ${claude} --bg --resume ${SESSION_ID}`,
+    },
+    {
+      fault: 'a resume that answers no short id',
+      when: '[ "$2" = --resume ] && exit 0',
+      told: () => 'no short id in the launch output:',
+    },
+    {
+      fault: 'a stop that fails',
+      when: '[ "$1" = stop ] && exit 1',
+      told: (claude: string) => `Command failed: ${claude} stop ${SHORT_ID}`,
+    },
+  ])(
+    'Given a kept pass and $fault, When the CLI is checked, Then a failure that holds the error replaces the pass',
+    async ({ when, told }) => {
+      // Arrange
+      const sut = checkCli;
+      const cli = cliOn('faithful');
+      const stub = readFileSync(cli.claude, 'utf8');
+      writeFileSync(
+        cli.claude,
+        stub.replace('exec', () => `${when}\nexec`),
+      );
+      keepCheck(home);
+
+      // Act
+      const end = await toEnd(sut(cli));
+
+      // Assert
+      expect(end).toBe('ended');
+      expect(lastCheck(home)).toEqual({
+        version: VERSION,
+        failure: {
+          problem: `the check of the CLI ended with an error: ${told(cli.claude)}`,
+          fix: `do what this text says, or ${INSTALL}`,
+        },
+      });
+    },
+  );
+
   it('Given a home with no kept result, When the last check is read, Then there is none', () => {
     // Arrange
     const sut = lastCheck;
@@ -288,6 +356,56 @@ describe('the check of a CLI', () => {
       expect(result).toBe(warning);
     },
   );
+
+  it.each([
+    { text: '2.1.358 (Claude Code)\n', status: 0, version: '2.1.358' },
+    { text: '2.1.358', status: 0, version: '2.1.358' },
+    { text: '2.1.358-beta.1 (Claude Code)\n', status: 0, version: 'unknown' },
+    { text: '2.1.358+build.7\n', status: 0, version: 'unknown' },
+    { text: '2.1.358.4\n', status: 0, version: 'unknown' },
+    { text: '1.0.0-', status: 0, version: 'unknown' },
+    { text: '2.1.358 (Claude Code)\n', status: 1, version: 'unknown' },
+  ])(
+    'Given a claude --version that prints $text and exits $status, When its version is read, Then it is $version',
+    ({ text, status, version }) => {
+      // Arrange
+      const sut = versionOf;
+      const claude = answerClaude(root, { '--version': { text, status } });
+
+      // Act
+      const result = sut(claude);
+
+      // Assert
+      expect(result).toBe(version);
+    },
+  );
+
+  it('Given drawn outputs and exit codes of claude --version, When each version is read, Then it is the whole first word of a success, else unknown', () => {
+    // Arrange
+    const sut = versionOf;
+    const draw = drawFrom(SEED);
+    const outputs = Array.from({ length: DRAWS }, () => ({
+      text: [PREFIXES, NUMBERS, GLUED, TAILS].map(draw).join(''),
+      status: draw(STATUSES),
+    }));
+    const expected = outputs.map(({ text, status }) => {
+      const [word = ''] = text.split(/\s/);
+      const isRead = status === 0 && isPlainVersion(word);
+      return { text, status, version: isRead ? word : 'unknown' };
+    });
+
+    // Act
+    const result = outputs.map(({ text, status }) => {
+      const claude = answerClaude(root, { '--version': { text, status } });
+      return { text, status, version: sut(claude) };
+    });
+
+    // Assert
+    expect(result).toEqual(expected);
+    expect(
+      new Set(expected.map(({ version }) => version)).size,
+    ).toBeGreaterThan(2);
+  });
 
   it('Given a missing claude, When its version is read, Then it is unknown', () => {
     // Arrange
