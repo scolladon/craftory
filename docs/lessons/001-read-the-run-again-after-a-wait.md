@@ -17,7 +17,7 @@ evidence:
   - test/hand-off.test.ts
   - test/restart.test.ts
   - test/retry.test.ts
-  - test/cli.test.ts:2058
+  - test/cli.test.ts:2203
   - test/raise.test.ts:143
   - test/estimate.test.ts:574
 source: { run: idempotent-hand-off, phase: review, date: 2026-12-23 }
