@@ -28,7 +28,7 @@ export const stubClaude = (
   const record = join(root, RECORD_FILE);
   writeFileSync(
     claude,
-    `#!/bin/sh\n[ "$1" = --version ] && echo '${version} (Claude Code)' && exit 0\nexec '${process.execPath}' '${STUB}' '${record}' '${mode}' '${fullId}' '${pid}' "$@"\n`,
+    `#!/bin/sh\n[ "$1" = --version ] && echo '${version} (Claude Code)' && exit 0\nexec '${process.execPath}' --no-warnings '${STUB}' '${record}' '${mode}' '${fullId}' '${pid}' "$@"\n`,
     { mode: 0o755 },
   );
   return claude;
