@@ -182,6 +182,7 @@ export const TESTED_VERSIONS: readonly string[];
 export const versionOf = (claude: string): string               // a query: `unknown` when it gives none
 export const untestedWarning = (claude: string): string | undefined
 export const lastCheck = (home: string): CliCheck | undefined   // a query
+export const hasPassed = (claude: string, home: string): boolean // a query: false when the version cannot be read
 export const checkCli = async (cli: Cli): Promise<void>         // a command: the probe, then cli-check.json
 ```
 
@@ -230,8 +231,7 @@ export const endSession = (claude: string, path: string, shortId: string): void 
 
 ```ts
 const refuseFailingCli = async ({ claude, home, project }: Ordered): Promise<void> => {
-  const last = lastCheck(home);
-  if (last?.version === versionOf(claude) && last.failure === undefined) return;
+  if (hasPassed(claude, home)) return;
   await checkCli({ claude, home, project });
   const failure = lastCheck(home)?.failure;
   if (failure === undefined) return;
@@ -239,12 +239,14 @@ const refuseFailingCli = async ({ claude, home, project }: Ordered): Promise<voi
 };
 ```
 
+A version that cannot be read names no CLI. A pass kept for `unknown` is never used again: `start` checks before each launch.
+
 | Launch | Where the check comes | Why there |
 |---|---|---|
 | An item | In `buildFrom`, first in each turn of the loop | `refuseToLaunch` comes after it, and looks again at the other starts and at the orders |
-| A cleanup | In `cleanUp`, when leftovers are found, before the stop of the old session | The leftovers are read again after it, then `refuseBuilding` |
+| A cleanup | In `cleanUp`, when leftovers with a run id are found, before the stop of the old session | The leftovers are read again after it, then `refuseBuilding` |
 | A resume after a crash | In `handedOff`, before `resumeRun` | `resumeRun` reads the run again |
-| The resume of a retry | First in `carryOutRetry`, then `refuseReplaced` | The status of the run is not removed yet. A newer start may have resumed the run during the probe |
+| The resume of a retry | First in `carryOutRetry`, then `refuseReplaced` and `openRun` | The status of the run is not removed yet. A newer start may have resumed the run during the probe, or a `pause --now` cut it |
 
 **An open run.** `start` adopts a live run before any check, and watches it with its cap. A check comes only when a session must be launched:
 
