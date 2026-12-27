@@ -7,7 +7,7 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { failuresOf, type Preflight } from '../src/preflight.ts';
 import type { Project } from '../src/registry.ts';
 import { type Answers, answerClaude, calls } from './claude.ts';
@@ -24,7 +24,7 @@ const SOUND_MANIFEST = ['---', ...KEY, '---', ''].join('\n');
 const PROBLEM = `the manifest ${MANIFEST} has no backlog: key`;
 const KEY_MISSING = {
   problem: PROBLEM,
-  fix: 'add these lines between its first two --- lines, then commit it',
+  fix: 'add these lines under its first --- line, then commit it',
   lines: KEY,
 };
 const FRONT_MATTER_MISSING = {
@@ -91,6 +91,7 @@ describe('failuresOf', () => {
   });
 
   afterEach(() => {
+    vi.unstubAllEnvs();
     rmSync(root, { recursive: true, force: true });
   });
 
@@ -241,7 +242,7 @@ describe('failuresOf', () => {
       expect(failures).toEqual([
         {
           problem: `craft@scolladon has no driver contract: ${folder('old')}/scripts/driver-state.sh is missing`,
-          fix: `git -C ${folder('old')} pull`,
+          fix: `git -C '${folder('old')}' pull`,
         },
       ]);
     });
@@ -278,16 +279,111 @@ describe('failuresOf', () => {
       expect(calls(root).map(({ args }) => args)).toEqual([[TRUST, '--json']]);
     });
 
-    it('Given a claude that cannot list its plugins, When the project is checked, Then it throws the text of the CLI', () => {
+    const listedBy = (answered: Answers): Preflight => ({
+      ...asked(),
+      claude: answerClaude(root, { [TRUST]: { text: TRUSTED }, ...answered }),
+      project: project({ policy: {} }),
+    });
+
+    it.each([
+      {
+        given: 'an unknown command',
+        answered: {},
+        text: "error: unknown command 'plugin'\n",
+      },
+      {
+        given: 'a listing with a failed exit',
+        answered: { plugin: { text: '[]', status: 1 } },
+        text: '[]',
+      },
+      {
+        given: 'a text that is not JSON',
+        answered: { plugin: { text: 'none' } },
+        text: 'none',
+      },
+      {
+        given: 'a JSON that is no list',
+        answered: { plugin: { text: '{}' } },
+        text: '{}',
+      },
+    ])(
+      'Given a claude that answers the plugin listing with $given, When the project is checked, Then its text is one failure among the others',
+      ({ answered, text }) => {
+        // Arrange
+        const sut = failuresOf;
+
+        // Act
+        const failures = sut(listedBy(answered));
+
+        // Assert
+        expect(failures).toEqual([
+          {
+            problem: `claude cannot list its plugins: ${text}`,
+            fix: 'claude update, then craftory preflight',
+          },
+          expect.objectContaining({
+            problem:
+              'craftory needs push and propose approved, or no pull request can exist',
+          }),
+        ]);
+      },
+    );
+
+    it('Given no claude on the machine, When the project is checked, Then each failure of claude says to install it', () => {
       // Arrange
       const sut = failuresOf;
-      const order = asked();
-      const claude = answerClaude(root, { [TRUST]: { text: TRUSTED } });
+      const claude = join(root, 'nowhere');
 
-      // Act / Assert
-      expect(() => sut({ ...order, claude })).toThrow(
-        "error: unknown command 'plugin'",
-      );
+      // Act
+      const failures = sut({ ...asked(), claude });
+
+      // Assert
+      expect(failures.map(({ fix }) => fix)).toEqual([
+        'install claude',
+        'install claude',
+      ]);
+    });
+
+    it('Given a disabled craft of another marketplace before an enabled one, When the project is checked, Then there is no failure', () => {
+      // Arrange
+      const sut = failuresOf;
+      const fork = plugin({ id: 'craft@fork', enabled: false });
+
+      // Act
+      const failures = sut(checkedWith(fork, plugin()));
+
+      // Assert
+      expect(failures).toEqual([]);
+    });
+
+    it('Given an old craft installed for another project before the one of the user, When the project is checked, Then there is no failure', () => {
+      // Arrange
+      const sut = failuresOf;
+      const elsewhere = plugin({
+        scope: 'project',
+        projectPath: folder('other'),
+        installPath: folder('old'),
+      });
+
+      // Act
+      const failures = sut(checkedWith(elsewhere, plugin()));
+
+      // Assert
+      expect(failures).toEqual([]);
+    });
+
+    it('Given a craft installed for this project only, When it is disabled, Then the fix enables it', () => {
+      // Arrange
+      const sut = failuresOf;
+      const own = { scope: 'project', projectPath: checkout, enabled: false };
+
+      // Act
+      const failures = sut(checkedWith(plugin(own)));
+
+      // Assert
+      expect(failures.map(({ fix }) => fix)).toEqual([
+        'claude plugin enable craft@scolladon',
+      ]);
     });
   });
 
@@ -309,7 +405,7 @@ describe('failuresOf', () => {
       expect(failures).toEqual([
         {
           problem: `Claude Code does not trust ${checkout}`,
-          fix: `run \`claude\` in ${checkout} once and accept the trust prompt`,
+          fix: `run \`claude\` in '${checkout}' once and accept the trust prompt`,
         },
       ]);
     });
@@ -378,8 +474,9 @@ describe('failuresOf', () => {
       // Assert
       expect(failures).toEqual([
         {
-          problem: 'no git remote is named origin',
-          fix: 'git remote add origin <url>',
+          problem:
+            "git gives no remote origin: error: No such remote 'origin'\n",
+          fix: 'git remote add origin <url>, after git init if this is not a repository',
         },
       ]);
       expect(() => ghCalls(root)).toThrow('ENOENT');
@@ -418,18 +515,49 @@ describe('failuresOf', () => {
       },
     );
 
-    it('Given no gh on the machine, When the project is checked, Then the failure says that it cannot be run', () => {
+    it('Given a directory that is no repository, When the project is checked, Then the failure shows the text of git', () => {
+      // Arrange
+      const sut = failuresOf;
+      rmSync(join(checkout, '.git'), { recursive: true });
+
+      // Act
+      const [failure] = sut(asked());
+
+      // Assert
+      expect(failure?.problem).toContain('fatal: not a git repository');
+    });
+
+    it('Given no gh on the machine, When the project is checked, Then the fix installs it', () => {
       // Arrange
       const sut = failuresOf;
       const gh = join(root, 'nowhere');
 
       // Act
-      const [failure] = sut({ ...asked(), gh });
+      const failures = sut({ ...asked(), gh });
 
       // Assert
-      expect(failure?.problem).toBe(
-        `gh cannot read the repository: spawnSync ${gh} ENOENT`,
-      );
+      expect(failures).toEqual([
+        {
+          problem: `gh cannot read the repository: spawnSync ${gh} ENOENT`,
+          fix: 'install gh',
+        },
+      ]);
+    });
+
+    it('Given no git on the machine, When the project is checked, Then the fix installs it', () => {
+      // Arrange
+      const sut = failuresOf;
+      const order = asked();
+      vi.stubEnv('PATH', folder('nowhere'));
+
+      // Act
+      const failures = sut(order);
+
+      // Assert
+      expect(failures).toContainEqual({
+        problem: 'git gives no remote origin: spawnSync git ENOENT',
+        fix: 'install git',
+      });
     });
   });
 

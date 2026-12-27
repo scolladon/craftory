@@ -2017,13 +2017,11 @@ describe('craftory', () => {
 
       // Act / Assert
       await expect(sut()).rejects.toThrow(
-        new Error('preflight: 2 checks failed'),
+        new Error('preflight: failed checks: 2'),
       );
       expect(print.mock.calls).toEqual([
         ['the manifest .claude/workflow.md has no backlog: key'],
-        [
-          '  fix: add these lines between its first two --- lines, then commit it',
-        ],
+        ['  fix: add these lines under its first --- line, then commit it'],
         ['backlog:'],
         ['  source: file'],
         ['  ref: BACKLOG.md'],
@@ -2057,7 +2055,7 @@ describe('craftory', () => {
       const order = { ...ready(), gh: refuseGh(root, 1, `${RAW}\nagain\n`) };
 
       // Act / Assert
-      await expect(sut(order)).rejects.toThrow('preflight: 1 checks failed');
+      await expect(sut(order)).rejects.toThrow('preflight: failed checks: 1');
       expect(print.mock.calls).toEqual([
         [`gh cannot read the repository: ${SHOWN} again`],
         [

@@ -45,13 +45,13 @@ A project where `policy push=never` was given, with a manifest that has no `back
 
 ```
 the manifest .claude/workflow.md has no backlog: key
-  fix: add these lines between its first two --- lines, then commit it
+  fix: add these lines under its first --- line, then commit it
 backlog:
   source: file
   ref: BACKLOG.md
 craftory needs push approved, or no pull request can exist
   fix: craftory policy push=always, and answer yes at a terminal
-Error: preflight: 2 checks failed
+Error: preflight: failed checks: 2
 ```
 
 ### The checks and their fixes
@@ -59,19 +59,21 @@ Error: preflight: 2 checks failed
 | State | Problem printed | Fix printed |
 |---|---|---|
 | Node out of the range | `Node 24.1.0 is not in ^22.18 \|\| >=24.2` | `install Node 24.2 or later` |
-| Not trusted | `Claude Code does not trust <path>` | ``run `claude` in <path> once and accept the trust prompt`` |
+| Not trusted | `Claude Code does not trust <path>` | ``run `claude` in '<path>' once and accept the trust prompt`` |
 | Trust not known (C3) | `claude does not say whether it trusts <path>: <its text>` | `claude update, then craftory preflight` |
-| No `origin` | `no git remote is named origin` | `git remote add origin <url>` |
+| No `origin` from git | `git gives no remote origin: <its text>` | `git remote add origin <url>, after git init if this is not a repository` |
 | `gh repo view` fails | `gh cannot read the repository: <its text>` | `gh auth login, or git remote set-url origin <url> when the login is good` |
 | `engine` of the record is not `craft` | `craftory cannot run the engine plain` | `craftory init --engine craft, with your other flags given again: it replaces the record` |
+| `claude plugin list --json` fails, or gives no list | `claude cannot list its plugins: <its text>` | `claude update, then craftory preflight` |
+| `git`, `gh` or `claude` cannot be started | The one of its check | `install git`, `install gh`, `install claude` |
 | craft not installed | `the plugin craft is not installed` | `claude plugin install craft@scolladon, after claude plugin marketplace add scolladon/craft if the marketplace is unknown` |
 | craft disabled for the project | `craft@scolladon is disabled in this project` | `claude plugin enable craft@scolladon` |
-| No driver contract | `craft@scolladon has no driver contract: <folder>/scripts/driver-state.sh is missing` | `claude plugin update craft@scolladon`. Read from its folder: `git -C <folder> pull` |
-| Manifest with a front matter and no key | `the manifest <file> has no backlog: key` | `add these lines between its first two --- lines, then commit it`, then the 3 lines |
+| No driver contract | `craft@scolladon has no driver contract: <folder>/scripts/driver-state.sh is missing` | `claude plugin update craft@scolladon`. Read from its folder: `git -C '<folder>' pull` |
+| Manifest with a front matter and no key | `the manifest <file> has no backlog: key` | `add these lines under its first --- line, then commit it`, then the 3 lines |
 | Manifest absent, or with no front matter | The same | `put these lines at the top of <file>, then commit it`, then the 5 lines of `init` |
 | `push`, `propose` or both not `always` | `craftory needs push and propose approved, or no pull request can exist` | `craftory policy push=always propose=always, and answer yes at a terminal` |
 
-Each fix is run in the directory of the project, where `preflight` was run. The text of `gh` and of `claude` goes through `printable`: another program writes it.
+Each fix is run in the directory of the project, where `preflight` was run. The text of `git`, `gh` and `claude` goes through `printable`: another program writes it.
 The manifest lines do not: `printable` trims, and the indentation is part of the YAML.
 
 ### The code
@@ -95,7 +97,7 @@ const runPreflight = (invocation: Invocation): void => { … };        // prints
 
 - One private function for each check. Each gives a `Failure` or nothing, and `failuresOf` keeps the failures in the order of the figure. There is no list to register a check in: F-031 and F-034 add a line.
 - `Invocation` gets `node`, given by `craftory.ts`, as `gh` and `claude` are (D-3).
-- `git`, `gh` and `workspace-trust` run with `spawnSync` in the checkout: a failure is an answer there. `claude plugin list` runs with `execFileSync`: its failure throws, with the text of the CLI.
+- `git`, `gh` and `claude` run with `spawnSync` in the checkout: a failure is an answer there, so it hides no other one.
 - `preflight` takes no argument. With one, the usage is thrown, as for `backlog lint`.
 
 **What moves in the reused code**
@@ -103,7 +105,7 @@ const runPreflight = (invocation: Invocation): void => { … };        // prints
 | File | Change |
 |---|---|
 | `src/init.ts` | `manifestOf` is exported. `backlogKey(backlog)` gives the 3 lines, and `backlogDeclaration` is built on it. What `linesToCommit` returns does not change |
-| `src/approvals.ts` | `missingApprovals(policy)` is taken out of `refuseUnpublishable`, which calls it. Its text says "not registered", which is false here |
+| `src/approvals.ts` | `missingApprovals(policy)` and `unpublishable(missing)` are taken out of `refuseUnpublishable`, which calls them. Only `init` says "not registered", which is false here |
 | `src/cli.ts`, `craftory.ts` | The command, `USAGE`, `node` |
 
 `start.ts`, `retry.ts`, `session-host.ts`, `vcs-host.ts` and `default-branch.ts` do not change.
@@ -136,7 +138,7 @@ Below 22.18 Node does not strip types: `craftory.ts` does not load, and Node's o
 
 ### The engine, measured on CLI 2.1.358
 
-In a throwaway `CLAUDE_CONFIG_DIR` and a throwaway repository. `claude plugin list --json` answers in 0.45 s and starts no session. The entry of craft is the first one whose `id` starts with `craft@`.
+In a throwaway `CLAUDE_CONFIG_DIR` and a throwaway repository. `claude plugin list --json` answers in 0.45 s and starts no session. An entry of craft has an `id` that starts with `craft@`. The listing holds the installs of other projects too: kept are the entries with no `projectPath` or with the path of this project, and among them the first enabled one, else the first.
 
 | State | What the listing says | Fix tried | Result |
 |---|---|---|---|
@@ -157,7 +159,7 @@ In a throwaway `CLAUDE_CONFIG_DIR` and a throwaway repository. `claude plugin li
 
 ### The remote and the login, measured on gh 2.108.0
 
-`git remote get-url origin` comes first: `start` fetches from `origin`, and `gh` accepts a remote of any name. When it fails, `gh` is not called.
+`git remote get-url origin` comes first: `start` fetches from `origin`, and `gh` accepts a remote of any name. When it fails, `gh` is not called, and the text of git is shown.
 Then `gh repo view --json url` proves the login and the repository in one call of 0.5 s.
 
 | State | exit | Text of `gh` | Which part of the fix |
@@ -186,7 +188,7 @@ Compared with craft's own functions (`extractFrontmatter` and `parseManifestCont
 
 | Forms | Manifests both can read | Differences |
 |---|---|---|
-| Block, flow, quoted key, `backlog :`, a comment, an anchor, a nested `backlog`, block texts, keys that hold the word, the key in the body, no front matter, no closing fence | 229515 | 0 |
+| Block, flow, quoted key, `backlog :`, a comment, an anchor, a nested `backlog`, block texts, keys that hold the word, the key in the body, no closing fence | 229515 | 0 |
 | The same, with a reader broken on purpose (`backlog:{…}` taken as a key) | 229684 | 6860: the search does find a fault |
 | The unusual forms below added | 232441 | Only in them |
 
@@ -194,6 +196,7 @@ Compared with craft's own functions (`extractFrontmatter` and `parseManifestCont
 |---|---|---|
 | A root that is indented or written `{backlog: …}`, `? backlog`, `!!str backlog:` | Said missing | A false failure |
 | A quoted text or a flow value that goes on at column 0 with `backlog:` | Said there | A false pass |
+| No `---`, the whole file being YAML with `backlog:` | Said missing | A false failure |
 
 None was seen in a manifest. They wait (D-1).
 
@@ -201,8 +204,10 @@ None was seen in a manifest. They wait (D-1).
 
 - `backlog:` with nothing under it passes. craft's manifest lint refuses it.
 - The `ref` of a manifest is not compared with the backlog of the record.
-- When `claude` cannot be run at all, `claude plugin list` throws, and the other failures are not shown.
-- With several entries for craft, the folder of the first one is looked at. `enabled` is the same on each.
+- With several enabled entries for craft, the folder of the first one is looked at.
+- `projectPath` is compared as text. How the CLI writes it through a symlink was not measured.
+- `gh repo view` chooses its repository among the remotes: with a remote named `upstream`, a bad `origin` passes. Giving it the url would lose the ssh host aliases that `gh` resolves from remotes.
+- craft reads a manifest with no `---` whole, as YAML. `preflight` says that its key is missing, and the front matter of the fix would then hide its other keys.
 - What a CLI with no `workspace-trust` command answers was not measured. `--json` is not an option of `claude` itself, so an error is expected, and it falls in "trust not known".
 - `claude update` does not help if a newer CLI removed the command. F-031 declares the versions.
 - A project that is not registered gets the error of the other commands.
@@ -237,7 +242,7 @@ A stub `claude` for this file answers `plugin list --json` and `workspace-trust 
 | `test/preflight.test.ts`, new | **The evidence.** One fixture for each row of "The checks and their fixes", with the exact problem and fix. A sound project gives no failure |
 | | Two faults at once give two failures, in order. With no `origin`, `gh` is not called |
 | | Trust: `true`, `false`, exit 1, a text that is not JSON, no `trusted` field |
-| | Engine: a folder without the script beside an `installPath` that has it, and the reverse; `enabled: false` with an entry of another plugin that is enabled; another engine makes no call to the plugin listing |
+| | Engine: a folder without the script beside an `installPath` that has it, and the reverse; `enabled: false` with an entry of another plugin that is enabled; another engine makes no call to the plugin listing; a listing that fails or is no list; a program that cannot be started; the entry of another project or of another marketplace |
 | | Manifest: each usual form of the comparison; CRLF; a comment; a nested key; the key after the closing `---`; no front matter; an empty file; no file; a config name; another backlog path |
 | | Node: 22.17, 22.18, 23.11, 24.1, 24.2, 25.0 |
 | | The calls recorded by the stub hold no `--bg`, and `git status` is clean after |

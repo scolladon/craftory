@@ -1,7 +1,7 @@
-import { execFileSync, spawnSync } from 'node:child_process';
+import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { LIST_SEPARATOR, missingApprovals } from './approvals.ts';
+import { missingApprovals, unpublishable } from './approvals.ts';
 import { backlogKey, manifestOf } from './init.ts';
 import type { Project } from './registry.ts';
 
@@ -20,6 +20,7 @@ export type Failure = {
 };
 
 type Answer = {
+  readonly started: boolean;
   readonly succeeded: boolean;
   readonly stdout: string;
   readonly text: string;
@@ -29,6 +30,8 @@ type Plugin = {
   readonly id: string;
   readonly enabled: boolean;
   readonly installPath: string;
+  // There for an install of one project only.
+  readonly projectPath?: string;
   // There for a plugin read from its own folder: its installPath is then stale.
   readonly readFromFolder?: string;
 };
@@ -39,8 +42,8 @@ const PLUGIN = `${ENGINE}@scolladon`;
 const DRIVER_CONTRACT = 'scripts/driver-state.sh';
 const FENCE = '---';
 const BACKLOG_KEY = /^(["']?)backlog\1\s*:(\s|$)/;
-const ADD_KEY =
-  'add these lines between its first two --- lines, then commit it';
+const ADD_KEY = 'add these lines under its first --- line, then commit it';
+const UPDATE_CLAUDE = 'claude update, then craftory preflight';
 
 const isSupported = (version: string): boolean => {
   const [major = 0, minor = 0] = version.split('.').map(Number);
@@ -67,15 +70,19 @@ const answerOf = (
     encoding: 'utf8',
   });
   const text = error?.message ?? `${stdout}${stderr}`;
-  return { succeeded: status === 0, stdout, text };
+  const started = error === undefined;
+  return { started, succeeded: status === 0, stdout, text };
 };
 
-const trustIn = ({ succeeded, stdout }: Answer): unknown => {
+const fixOf = ({ started }: Answer, program: string, fix: string): string =>
+  started ? fix : `install ${program}`;
+
+const jsonIn = ({ succeeded, stdout }: Answer): unknown => {
   if (!succeeded) return undefined;
   try {
-    return JSON.parse(stdout).trusted;
+    return JSON.parse(stdout);
   } catch {
-    // Not JSON is no verdict: the failure shows the text of the CLI.
+    // Not JSON is no answer: the failure shows the text of the CLI.
     return undefined;
   }
 };
@@ -83,16 +90,17 @@ const trustIn = ({ succeeded, stdout }: Answer): unknown => {
 const trustFailure = ({ claude, project }: Preflight): Failure | undefined => {
   const { path } = project;
   const answer = answerOf(claude, ['workspace-trust', '--json'], path);
-  const trusted = trustIn(answer);
+  const verdict = jsonIn(answer) as { trusted?: unknown } | null | undefined;
+  const trusted = verdict?.trusted;
   if (trusted === true) return undefined;
   if (trusted === false)
     return {
       problem: `Claude Code does not trust ${path}`,
-      fix: `run \`claude\` in ${path} once and accept the trust prompt`,
+      fix: `run \`claude\` in '${path}' once and accept the trust prompt`,
     };
   return {
     problem: `claude does not say whether it trusts ${path}: ${answer.text}`,
-    fix: 'claude update, then craftory preflight',
+    fix: fixOf(answer, 'claude', UPDATE_CLAUDE),
   };
 };
 
@@ -101,25 +109,35 @@ const remoteFailure = ({ gh, project }: Preflight): Failure | undefined => {
   const origin = answerOf('git', ['remote', 'get-url', 'origin'], path);
   if (!origin.succeeded)
     return {
-      problem: 'no git remote is named origin',
-      fix: 'git remote add origin <url>',
+      problem: `git gives no remote origin: ${origin.text}`,
+      fix: fixOf(
+        origin,
+        'git',
+        'git remote add origin <url>, after git init if this is not a repository',
+      ),
     };
   const repository = answerOf(gh, ['repo', 'view', '--json', 'url'], path);
   if (repository.succeeded) return undefined;
   return {
     problem: `gh cannot read the repository: ${repository.text}`,
-    fix: 'gh auth login, or git remote set-url origin <url> when the login is good',
+    fix: fixOf(
+      repository,
+      'gh',
+      'gh auth login, or git remote set-url origin <url> when the login is good',
+    ),
   };
 };
 
-const pluginIn = (claude: string, checkout: string): Plugin | undefined => {
-  const listing: readonly Plugin[] = JSON.parse(
-    execFileSync(claude, ['plugin', 'list', '--json'], {
-      cwd: checkout,
-      encoding: 'utf8',
-    }),
+// The listing holds the installs of other projects too, and one for each marketplace.
+const craftIn = (
+  listing: readonly Plugin[],
+  checkout: string,
+): Plugin | undefined => {
+  const here = listing.filter(
+    ({ id, projectPath = checkout }) =>
+      id.startsWith(`${ENGINE}@`) && projectPath === checkout,
   );
-  return listing.find(({ id }) => id.startsWith(`${ENGINE}@`));
+  return here.find(({ enabled }) => enabled) ?? here[0];
 };
 
 const contractFailure = (plugin: Plugin): Failure | undefined => {
@@ -131,7 +149,7 @@ const contractFailure = (plugin: Plugin): Failure | undefined => {
     fix:
       readFromFolder === undefined
         ? `claude plugin update ${id}`
-        : `git -C ${readFromFolder} pull`,
+        : `git -C '${readFromFolder}' pull`,
   };
 };
 
@@ -151,10 +169,17 @@ const pluginFailure = (plugin: Plugin | undefined): Failure | undefined => {
 
 const engineFailure = ({ claude, project }: Preflight): Failure | undefined => {
   const { engine, path } = project;
-  if (engine === ENGINE) return pluginFailure(pluginIn(claude, path));
+  if (engine !== ENGINE)
+    return {
+      problem: `craftory cannot run the engine ${engine}`,
+      fix: `craftory init --engine ${ENGINE}, with your other flags given again: it replaces the record`,
+    };
+  const answer = answerOf(claude, ['plugin', 'list', '--json'], path);
+  const listing = jsonIn(answer);
+  if (Array.isArray(listing)) return pluginFailure(craftIn(listing, path));
   return {
-    problem: `craftory cannot run the engine ${engine}`,
-    fix: `craftory init --engine ${ENGINE}, with your other flags given again: it replaces the record`,
+    problem: `claude cannot list its plugins: ${answer.text}`,
+    fix: fixOf(answer, 'claude', UPDATE_CLAUDE),
   };
 };
 
@@ -187,7 +212,7 @@ const approvalsFailure = ({ project }: Preflight): Failure | undefined => {
   if (missing.length === 0) return undefined;
   const entries = missing.map((action) => `${action}=always`).join(' ');
   return {
-    problem: `craftory needs ${missing.join(LIST_SEPARATOR)} approved, or no pull request can exist`,
+    problem: unpublishable(missing),
     fix: `craftory policy ${entries}, and answer yes at a terminal`,
   };
 };

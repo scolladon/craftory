@@ -64,12 +64,13 @@ export const isYes = (answer: string): boolean => YES.test(answer);
 export const missingApprovals = (policy: Approvals): readonly string[] =>
   REQUIRED.filter((action) => policy[action] !== APPROVED);
 
+export const unpublishable = (missing: readonly string[]): string =>
+  `craftory needs ${missing.join(LIST_SEPARATOR)} approved, or no pull request can exist`;
+
 export const refuseUnpublishable = (policy: Approvals): void => {
   const missing = missingApprovals(policy);
   if (missing.length > 0)
-    throw new Error(
-      `not registered: craftory needs ${missing.join(LIST_SEPARATOR)} approved, or no pull request can exist`,
-    );
+    throw new Error(`not registered: ${unpublishable(missing)}`);
 };
 
 export const askMissing = async (

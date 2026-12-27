@@ -248,7 +248,7 @@ const runPreflight = (
   const failures = failuresOf({ claude, gh, node, project });
   for (const failure of failures) showFailure(failure);
   if (failures.length > 0)
-    throw new Error(`preflight: ${failures.length} checks failed`);
+    throw new Error(`preflight: failed checks: ${failures.length}`);
 };
 
 const homeOf = ({ userHome }: Invocation): string =>
