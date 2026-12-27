@@ -40,7 +40,7 @@ const DECLARATION = [
 const LIMIT =
   'limit: a session runs as your user. It can change the hooks of craftory between two looks, write in its home, or answer its questions. Only a sandbox of the system prevents it.';
 const CAP_LIMIT =
-  'limit: a cap is compared with what the transcripts hold: 1.8 % under the bill on 21 sessions, 20.8 % on the worst one. The turn in flight is not seen, nor a session with no transcript.';
+  'limit: a cap and an estimate count what the transcripts hold: 1.8 % under the bill on 21 sessions, 20.8 % on the worst one. The turn in flight is not seen, nor a session with no transcript.';
 const REQUIRED = ['--policy', 'push=always', '--policy', 'propose=always'];
 const CAPS = { item: 20_000_000, system: 1_000_000 };
 const CAP_ENTRIES = ['item-cap=20000000', 'system-cap=1000000'];
@@ -174,6 +174,7 @@ describe('craftory', () => {
           channel: 'remote-control',
           policy: APPROVALS,
           caps: CAPS,
+          estimates: {},
         },
       ]);
       expect(print.mock.calls).toEqual(
@@ -211,6 +212,7 @@ describe('craftory', () => {
             'backlog-write': 'never',
           },
           caps: {},
+          estimates: {},
         },
       ]);
     });
@@ -223,6 +225,10 @@ describe('craftory', () => {
       {
         flags: [...REQUIRED, '--policy', 'item-cap=20M'],
         message: 'not a number of tokens: 20M',
+      },
+      {
+        flags: [...REQUIRED, '--policy', 'estimate-XL=5'],
+        message: 'not an estimate: estimate-XL=5;',
       },
       {
         flags: [...REQUIRED, '--config', 'toy --policy integrate=always'],
@@ -446,6 +452,25 @@ describe('craftory', () => {
         ...CAPS,
         item: 30_000_000,
       });
+    });
+
+    it('Given a registered path with an approval of the estimates, When it is initialised again without it, Then one question names it and the yes registers the record', async () => {
+      // Arrange
+      const sut = craftory;
+      const flags = ['--policy', 'estimate-S=5', '--policy'];
+      await invoke(...INIT, ...flags, 'estimate-approval=always');
+      const before = readProjects(home)[0]?.estimates;
+      const { input, output, questions } = terminal('y');
+
+      // Act
+      await sut({ ...invocation(...INIT, ...AS_BEFORE), input, output });
+
+      // Assert
+      expect(before).toEqual({ S: 5, approval: 'always' });
+      expect(questions).toEqual([
+        'approve estimate-approval=never in toy? [y/N] ',
+      ]);
+      expect(readProjects(home)[0]?.estimates).toEqual({});
     });
 
     it('Given a name registered at another path and a path registered under another name, When one init takes the name and widens the path, Then one question names both changes', async () => {
@@ -1507,6 +1532,7 @@ describe('craftory', () => {
           path: checkout,
           approvals,
           caps: CAPS,
+          estimates: {},
           origin: 'cli',
           at,
         })),
@@ -1587,6 +1613,7 @@ describe('craftory', () => {
           path: checkout,
           approvals: APPROVALS,
           caps: CAPS,
+          estimates: {},
           origin: 'cli',
           at,
         },
@@ -1616,6 +1643,72 @@ describe('craftory', () => {
 
       // Assert
       expect(recordOf('toy')?.caps).toEqual({ ...CAPS, item: 5_000_000 });
+    });
+
+    it('Given a project whose record has no estimates and no terminal, When they are set in two orders, Then both hold, are printed after the caps, and are journaled', async () => {
+      // Arrange
+      const sut = invoke;
+      await sut(...INIT);
+      const [record] = readProjects(home);
+      if (record === undefined) throw new Error('no record');
+      const { estimates: _, ...old } = record;
+      registerProject(home, old);
+      await sut('policy', 'estimate-approval=always', 'estimate-M=12000000');
+      print.mockClear();
+
+      // Act
+      await sut('policy', 'estimate-S=8000000');
+
+      // Assert
+      const first = { M: 12_000_000, approval: 'always' };
+      const second = { ...first, S: 8_000_000 };
+      expect(recordOf('toy')).toMatchObject({ caps: CAPS, estimates: second });
+      expect(readJournal(journalFile())).toMatchObject([
+        { kind: 'policy', caps: CAPS, estimates: first },
+        { kind: 'policy', caps: CAPS, estimates: second },
+      ]);
+      expect(print.mock.calls.flat().slice(SIX_LINES.length)).toEqual([
+        ...CAP_ENTRIES,
+        'estimate-S=8000000',
+        'estimate-M=12000000',
+        'estimate-approval=always',
+        LIMIT,
+        CAP_LIMIT,
+        'applies from the next craftory start',
+      ]);
+    });
+
+    it.each(NOT_YES)(
+      'Given estimates approved from a threshold and $given, When a default passes under it, Then it throws and nothing changes',
+      async ({ answer }) => {
+        // Arrange
+        const sut = answered;
+        await invoke(...INIT, '--policy', 'estimate-approval=10000000');
+        const before = readProjects(home);
+
+        // Act / Assert
+        await expect(
+          sut(answer, 'policy', 'estimate-M=5000000'),
+        ).rejects.toThrow(
+          new Error(
+            'nothing changed: approve estimate-M=5000000 in toy needs your yes at a terminal',
+          ),
+        );
+        expect(readProjects(home)).toEqual(before);
+        expect(readdirSync(home)).not.toContain('journal');
+      },
+    );
+
+    it('Given a project with estimates, When an item is started, Then its prompt holds none', async () => {
+      // Arrange
+      const sut = invoke;
+      await sut(...INIT, '--policy', 'estimate-S=8000000');
+
+      // Act
+      await sut('start', 'T-001');
+
+      // Assert
+      expect(calls(root)[0]?.args.at(-1)).toBe(promptOf('T-001'));
     });
 
     it('Given a refused backlog-write and no terminal, When the policy narrows push, Then both are refused', async () => {
@@ -1871,7 +1964,7 @@ describe('craftory', () => {
 
       // Act / Assert
       await expect(sut(...args)).rejects.toThrow(
-        /^usage: craftory init [^\n]+\n {21}\[--engine <engine>\] \[--config <name>\] \[--channel <channel>\]\n {21}\[--policy <action>=<verdict>\|item-cap=<tokens>\|system-cap=<tokens>\]\.\.\.\n {7}craftory start \[<item>\]\n {7}craftory accept <item>\n {7}craftory park <item>\n {7}craftory skip <item>\n {7}craftory retry \[--fresh\] \[--cap <tokens>\] <item> \[<message>\]\n {7}craftory pause \[--now\]\n {7}craftory policy \[<action>=<verdict>\|item-cap=<tokens>\|system-cap=<tokens>\]\.\.\.\n {7}craftory backlog lint$/,
+        /^usage: craftory init [^\n]+\n {21}\[--engine <engine>\] \[--config <name>\] \[--channel <channel>\]\n {21}\[--policy <action>=<verdict>\|item-cap=<tokens>\|system-cap=<tokens>\|\n {31}estimate-<size>=<tokens>\|estimate-approval=always\|never\|<tokens>\]\.\.\.\n {7}craftory start \[<item>\]\n {7}craftory accept <item>\n {7}craftory park <item>\n {7}craftory skip <item>\n {7}craftory retry \[--fresh\] \[--cap <tokens>\] <item> \[<message>\]\n {7}craftory pause \[--now\]\n {7}craftory policy \[<action>=<verdict>\|item-cap=<tokens>\|system-cap=<tokens>\|\n {24}estimate-<size>=<tokens>\|estimate-approval=always\|never\|<tokens>\]\.\.\.\n {7}craftory backlog lint$/,
       );
     },
   );

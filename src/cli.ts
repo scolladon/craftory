@@ -23,6 +23,13 @@ import {
   widenedCaps,
 } from './caps.ts';
 import { fetchDefaultBranch, readFromDefaultBranch } from './default-branch.ts';
+import {
+  type EstimateSettings,
+  estimateEntriesOf,
+  estimatesFrom,
+  isEstimateEntry,
+  widenedEstimates,
+} from './estimate-settings.ts';
 import { journalPath } from './home.ts';
 import { init, linesToCommit } from './init.ts';
 import { appendEvent } from './journal.ts';
@@ -49,14 +56,16 @@ const LINE_END = '\n';
 const USAGE = [
   'usage: craftory init [--name <name>] [--path <dir>] [--backlog <file>] [--prd <file>]',
   '                     [--engine <engine>] [--config <name>] [--channel <channel>]',
-  '                     [--policy <action>=<verdict>|item-cap=<tokens>|system-cap=<tokens>]...',
+  '                     [--policy <action>=<verdict>|item-cap=<tokens>|system-cap=<tokens>|',
+  '                               estimate-<size>=<tokens>|estimate-approval=always|never|<tokens>]...',
   '       craftory start [<item>]',
   '       craftory accept <item>',
   '       craftory park <item>',
   '       craftory skip <item>',
   '       craftory retry [--fresh] [--cap <tokens>] <item> [<message>]',
   '       craftory pause [--now]',
-  '       craftory policy [<action>=<verdict>|item-cap=<tokens>|system-cap=<tokens>]...',
+  '       craftory policy [<action>=<verdict>|item-cap=<tokens>|system-cap=<tokens>|',
+  '                        estimate-<size>=<tokens>|estimate-approval=always|never|<tokens>]...',
   '       craftory backlog lint',
 ].join(LINE_END);
 const PROJECT_OPTIONS = {
@@ -76,17 +85,24 @@ const RETRY_OPTIONS = {
 const LIMIT =
   'limit: a session runs as your user. It can change the hooks of craftory between two looks, write in its home, or answer its questions. Only a sandbox of the system prevents it.';
 const CAP_LIMIT =
-  'limit: a cap is compared with what the transcripts hold: 1.8 % under the bill on 21 sessions, 20.8 % on the worst one. The turn in flight is not seen, nor a session with no transcript.';
+  'limit: a cap and an estimate count what the transcripts hold: 1.8 % under the bill on 21 sessions, 20.8 % on the worst one. The turn in flight is not seen, nor a session with no transcript.';
 const NEXT_START = 'applies from the next craftory start';
 // The item and the config name are parts of the launched prompt: a space in one would add a flag.
 const PROMPT_WORD = /^\w[\w-]*$/;
 
-type Settings = Pick<Project, 'policy' | 'caps'>;
-type CappedProject = Project & { readonly caps: Partial<Caps> };
+type Settings = Pick<Project, 'policy' | 'caps' | 'estimates'>;
+type SettledProject = Project & {
+  readonly caps: Partial<Caps>;
+  readonly estimates: EstimateSettings;
+};
+
+const isApprovalEntry = (entry: string): boolean =>
+  !isCapEntry(entry) && !isEstimateEntry(entry);
 
 const settingsFrom = (entries: readonly string[]): Settings => ({
-  policy: approvalsFrom(entries.filter((entry) => !isCapEntry(entry))),
+  policy: approvalsFrom(entries.filter(isApprovalEntry)),
   caps: capsFrom(entries.filter(isCapEntry)),
+  estimates: estimatesFrom(entries.filter(isEstimateEntry)),
 });
 
 const projectFrom = (args: readonly string[], directory: string): Project => {
@@ -162,12 +178,13 @@ const confirmChanges = async (
 };
 
 const wideningOf = (
-  { name, policy, caps }: Project,
+  { name, policy, caps, estimates }: Project,
   after: Settings,
 ): readonly string[] => {
   const widened = [
     ...widenedBy(policy, after.policy),
     ...widenedCaps(caps, after.caps),
+    ...widenedEstimates(estimates, after.estimates),
   ];
   if (widened.length === 0) return [];
   return [`approve ${widened.join(LIST_SEPARATOR)} in ${name}`];
@@ -289,22 +306,24 @@ const orderPause = async (
   if (now) await cutRun(invocation.claude, home, project);
 };
 
-const writePolicy = (home: string, project: CappedProject): void => {
-  const { path, policy, caps } = project;
+const writePolicy = (home: string, project: SettledProject): void => {
+  const { path, policy, caps, estimates } = project;
   registerProject(home, project);
   appendEvent(journalPath(home), {
     kind: 'policy',
     path,
     approvals: policy,
     caps,
+    estimates,
     origin: 'cli',
   });
 };
 
-const settledBy = (project: Project, given: Settings): CappedProject => ({
+const settledBy = (project: Project, given: Settings): SettledProject => ({
   ...project,
   policy: approvalsOf({ ...project.policy, ...given.policy }),
   caps: { ...project.caps, ...given.caps },
+  estimates: { ...project.estimates, ...given.estimates },
 });
 
 const setPolicy = async (
@@ -327,9 +346,13 @@ const runPolicy = async (
 ): Promise<void> => {
   if (entries.length > 0) await setPolicy(invocation, entries);
   const project = projectAt(homeOf(invocation), invocation.directory);
-  const { policy, caps } = project;
-  for (const entry of [...entriesOf(policy), ...capEntriesOf(caps)])
-    console.log(entry);
+  const { policy, caps, estimates } = project;
+  const shown = [
+    ...entriesOf(policy),
+    ...capEntriesOf(caps),
+    ...estimateEntriesOf(estimates),
+  ];
+  for (const entry of shown) console.log(entry);
   console.log(LIMIT);
   console.log(CAP_LIMIT);
   if (entries.length > 0) console.log(NEXT_START);

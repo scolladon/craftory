@@ -8,6 +8,9 @@ export type Item = {
   readonly doneCheck?: string | undefined;
 };
 
+export const SIZES = ['S', 'M', 'L'] as const;
+export type Size = (typeof SIZES)[number];
+
 export type Fault = { readonly line: number; readonly reason: string };
 
 const LINE_END = '\n';
@@ -24,8 +27,10 @@ const ENGINE = fieldNamed('engine');
 const DONE_CHECK = fieldNamed('Evidence');
 const NO_DEPENDENCY = 'none';
 const DEPENDENCY_SEPARATOR = ',';
-const SIZES = ['S', 'M', 'L'];
 const ENGINES = ['craft', 'plain'];
+
+export const isSize = (text: string | undefined): text is Size =>
+  SIZES.some((size) => size === text);
 
 const idOf = (line: string): string | undefined => ITEM.exec(line)?.[1];
 

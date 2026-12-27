@@ -1,6 +1,7 @@
 import { lstatSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Caps } from './caps.ts';
+import type { EstimateSettings } from './estimate-settings.ts';
 
 export type Project = {
   readonly name: string;
@@ -13,6 +14,8 @@ export type Project = {
   readonly policy: Readonly<Record<string, string>>;
   // The records written before there were caps have none.
   readonly caps?: Partial<Caps>;
+  // The records written before there were estimates have none.
+  readonly estimates?: EstimateSettings;
 };
 
 type Registry = Readonly<Record<string, Project>>;
