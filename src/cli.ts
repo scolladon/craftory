@@ -35,6 +35,7 @@ import { journalPath } from './home.ts';
 import { init, linesToCommit } from './init.ts';
 import { appendEvent, readJournalSoFar } from './journal.ts';
 import { cutRun } from './pause.ts';
+import { type Failure, failuresOf } from './preflight.ts';
 import { printable } from './printable.ts';
 import { type Project, readProjects, registerProject } from './registry.ts';
 import { type Host, orderRetry, type RetryOrder } from './retry.ts';
@@ -46,12 +47,14 @@ export type Invocation = {
   readonly directory: string;
   readonly gh: string;
   readonly input: Readable & { readonly isTTY?: boolean };
+  readonly node: string;
   readonly output: Writable;
   readonly userHome: string;
 };
 
 const HOME_DIRECTORY = '.craftory';
 const BACKLOG_LINT = 'backlog lint';
+const PREFLIGHT = 'preflight';
 const WORD_SEPARATOR = ' ';
 const LINE_END = '\n';
 const USAGE = [
@@ -68,6 +71,7 @@ const USAGE = [
   '       craftory policy [<action>=<verdict>|item-cap=<tokens>|system-cap=<tokens>|',
   '                        estimate-<size>=<tokens>|estimate-approval=always|never|<tokens>]...',
   '       craftory backlog lint',
+  '       craftory preflight',
 ].join(LINE_END);
 const PROJECT_OPTIONS = {
   name: { type: 'string' },
@@ -231,6 +235,22 @@ const lintBacklog = ({ path, backlog }: Project): void => {
   if (faults.length > 0) throw new Error(`${backlog} has faulty lines`);
 };
 
+const showFailure = ({ problem, fix, lines = [] }: Failure): void => {
+  console.log(printable(problem));
+  console.log(`  fix: ${printable(fix)}`);
+  for (const line of lines) console.log(line);
+};
+
+const runPreflight = (
+  { claude, gh, node }: Invocation,
+  project: Project,
+): void => {
+  const failures = failuresOf({ claude, gh, node, project });
+  for (const failure of failures) showFailure(failure);
+  if (failures.length > 0)
+    throw new Error(`preflight: failed checks: ${failures.length}`);
+};
+
 const homeOf = ({ userHome }: Invocation): string =>
   join(userHome, HOME_DIRECTORY);
 
@@ -389,5 +409,7 @@ export const craftory = async (invocation: Invocation): Promise<void> => {
   if (command === 'pause') return orderPause(invocation, args);
   if (words.join(WORD_SEPARATOR) === BACKLOG_LINT)
     return lintBacklog(projectAt(home, directory));
+  if (words.join(WORD_SEPARATOR) === PREFLIGHT)
+    return runPreflight(invocation, projectAt(home, directory));
   throw new Error(USAGE);
 };

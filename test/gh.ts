@@ -3,6 +3,7 @@ import { join } from 'node:path';
 
 const RECORD_FILE = 'gh-calls';
 const LISTING_FILE = 'pull-requests';
+const REFUSAL_FILE = 'gh-refusal';
 
 export type PullRequest = { readonly state: string; readonly url: string };
 
@@ -18,6 +19,20 @@ export const stubGh = (
     `#!/bin/sh\necho "$PWD $*" >> '${join(root, RECORD_FILE)}'\nexec cat '${listing}'\n`,
     { mode: 0o755 },
   );
+  return gh;
+};
+
+export const refuseGh = (
+  root: string,
+  status: number,
+  refusal: string,
+): string => {
+  const gh = join(root, 'gh');
+  const text = join(root, REFUSAL_FILE);
+  writeFileSync(text, refusal);
+  writeFileSync(gh, `#!/bin/sh\ncat '${text}' >&2\nexit ${status}\n`, {
+    mode: 0o755,
+  });
   return gh;
 };
 

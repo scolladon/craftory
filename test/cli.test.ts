@@ -6,6 +6,7 @@ import {
   readFileSync,
   realpathSync,
   rmSync,
+  statSync,
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -19,8 +20,8 @@ import { appendEvent, readJournal } from '../src/journal.ts';
 import { recordEvent } from '../src/recorder.ts';
 import { readProjects, registerProject } from '../src/registry.ts';
 import { createStateDir } from '../src/state-dir.ts';
-import { calls, stubClaude } from './claude.ts';
-import { stubGh } from './gh.ts';
+import { type Answers, answerClaude, calls, stubClaude } from './claude.ts';
+import { refuseGh, stubGh } from './gh.ts';
 import { createAuthor, git, publish, remoteIn } from './git.ts';
 import { APPROVALS, promptOf } from './scene.ts';
 import { OPENED_AT } from './session.ts';
@@ -77,6 +78,7 @@ describe('craftory', () => {
     directory: checkout,
     gh: stubGh(root, MERGED),
     input: new PassThrough(),
+    node: '24.2.0',
     output: new PassThrough(),
     userHome: root,
   });
@@ -1978,6 +1980,149 @@ describe('craftory', () => {
     });
   });
 
+  describe('preflight', () => {
+    const answers = (): Answers => {
+      const craft = join(root, 'craft');
+      mkdirSync(join(craft, 'scripts'), { recursive: true });
+      writeFileSync(join(craft, 'scripts/driver-state.sh'), '');
+      const entry = {
+        id: 'craft@scolladon',
+        enabled: true,
+        installPath: craft,
+      };
+      return {
+        'workspace-trust': { text: '{"trusted":true}' },
+        plugin: { text: JSON.stringify([entry]) },
+      };
+    };
+
+    const ready = (): Invocation => ({
+      ...invocation('preflight'),
+      claude: answerClaude(root, answers()),
+    });
+
+    const preflight = (): Promise<void> => craftory(ready());
+
+    const writeManifest = (...lines: readonly string[]): void => {
+      mkdirSync(join(checkout, '.claude'));
+      writeFileSync(join(checkout, '.claude/workflow.md'), lines.join('\n'));
+    };
+
+    it('Given a refused push and a manifest with no backlog key, When preflight runs, Then each problem, its fix and the lines to add are printed and it throws the count', async () => {
+      // Arrange
+      const sut = preflight;
+      writeManifest('---', 'phases:', '---');
+      await invoke(...INIT);
+      await invoke('policy', 'push=never');
+      print.mockClear();
+
+      // Act / Assert
+      await expect(sut()).rejects.toThrow(
+        new Error('preflight: failed checks: 2'),
+      );
+      expect(print.mock.calls).toEqual([
+        ['the manifest .claude/workflow.md has no backlog: key'],
+        ['  fix: add these lines under its first --- line, then commit it'],
+        ['backlog:'],
+        ['  source: file'],
+        ['  ref: BACKLOG.md'],
+        ['craftory needs push approved, or no pull request can exist'],
+        ['  fix: craftory policy push=always, and answer yes at a terminal'],
+      ]);
+    });
+
+    it('Given a sound project, When preflight runs, Then nothing is printed and nothing is written in the home', async () => {
+      // Arrange
+      const sut = preflight;
+      writeManifest(...DECLARATION.slice(1));
+      await invoke(...INIT);
+      const contents = () =>
+        readdirSync(home, { recursive: true, encoding: 'utf8' })
+          .map((name) => join(home, name))
+          .filter((file) => statSync(file).isFile())
+          .map((file) => [file, readFileSync(file, 'utf8')]);
+      const before = contents();
+      print.mockClear();
+
+      // Act
+      await sut();
+
+      // Assert
+      expect(print).not.toHaveBeenCalled();
+      expect(contents()).toEqual(before);
+    });
+
+    it('Given a refusal of gh that holds control characters, When preflight runs, Then the problem is printed on one line with none', async () => {
+      // Arrange
+      const sut = craftory;
+      writeManifest(...DECLARATION.slice(1));
+      await invoke(...INIT);
+      print.mockClear();
+      const order = { ...ready(), gh: refuseGh(root, 1, `${RAW}\nagain\n`) };
+
+      // Act / Assert
+      await expect(sut(order)).rejects.toThrow('preflight: failed checks: 1');
+      expect(print.mock.calls).toEqual([
+        [`gh cannot read the repository: ${SHOWN} again`],
+        [
+          '  fix: gh auth login, or git remote set-url origin <url> when the login is good',
+        ],
+      ]);
+    });
+
+    it('Given a plugin folder whose name holds control characters, When preflight runs, Then the fix is printed with none', async () => {
+      // Arrange
+      const sut = craftory;
+      writeManifest(...DECLARATION.slice(1));
+      await invoke(...INIT);
+      print.mockClear();
+      const entry = {
+        id: 'craft@scolladon',
+        enabled: true,
+        installPath: root,
+        readFromFolder: `/${RAW}`,
+      };
+      const sound = ready();
+      const claude = answerClaude(root, {
+        ...answers(),
+        plugin: { text: JSON.stringify([entry]) },
+      });
+
+      // Act / Assert
+      await expect(sut({ ...sound, claude })).rejects.toThrow(
+        'preflight: failed checks: 1',
+      );
+      expect(print.mock.calls.at(-1)).toEqual([
+        `  fix: git -C '/${SHOWN}' pull`,
+      ]);
+    });
+
+    it('Given a shell and a sound project, When the entry runs preflight, Then nothing is printed', () => {
+      // Arrange
+      const sut = runEntry;
+      writeManifest(...DECLARATION.slice(1));
+      sut(...INIT);
+      answerClaude(root, answers());
+      stubGh(root);
+
+      // Act
+      const printed = sut('preflight');
+
+      // Assert
+      expect(printed).toBe('');
+    });
+
+    it('Given a directory that is not registered, When preflight runs, Then it throws', async () => {
+      // Arrange
+      const sut = preflight;
+
+      // Act / Assert
+      await expect(sut()).rejects.toThrow(
+        `no project is registered at ${checkout}`,
+      );
+    });
+  });
+
   it.each([
     {
       order: 'an accept in a project',
@@ -2101,6 +2246,7 @@ describe('craftory', () => {
     [['backlog']],
     [['backlog', 'show']],
     [['backlog', 'lint', 'extra']],
+    [['preflight', 'extra']],
   ])(
     'Given the arguments %j, When craftory runs, Then it throws its usage',
     async (args) => {
@@ -2109,7 +2255,7 @@ describe('craftory', () => {
 
       // Act / Assert
       await expect(sut(...args)).rejects.toThrow(
-        /^usage: craftory init [^\n]+\n {21}\[--engine <engine>\] \[--config <name>\] \[--channel <channel>\]\n {21}\[--policy <action>=<verdict>\|item-cap=<tokens>\|system-cap=<tokens>\|\n {31}estimate-<size>=<tokens>\|estimate-approval=always\|never\|<tokens>\]\.\.\.\n {7}craftory start \[<item>\]\n {7}craftory accept <item>\n {7}craftory park <item>\n {7}craftory skip <item>\n {7}craftory retry \[--fresh\] \[--cap <tokens>\] <item> \[<message>\]\n {7}craftory pause \[--now\]\n {7}craftory policy \[<action>=<verdict>\|item-cap=<tokens>\|system-cap=<tokens>\|\n {24}estimate-<size>=<tokens>\|estimate-approval=always\|never\|<tokens>\]\.\.\.\n {7}craftory backlog lint$/,
+        /^usage: craftory init [^\n]+\n {21}\[--engine <engine>\] \[--config <name>\] \[--channel <channel>\]\n {21}\[--policy <action>=<verdict>\|item-cap=<tokens>\|system-cap=<tokens>\|\n {31}estimate-<size>=<tokens>\|estimate-approval=always\|never\|<tokens>\]\.\.\.\n {7}craftory start \[<item>\]\n {7}craftory accept <item>\n {7}craftory park <item>\n {7}craftory skip <item>\n {7}craftory retry \[--fresh\] \[--cap <tokens>\] <item> \[<message>\]\n {7}craftory pause \[--now\]\n {7}craftory policy \[<action>=<verdict>\|item-cap=<tokens>\|system-cap=<tokens>\|\n {24}estimate-<size>=<tokens>\|estimate-approval=always\|never\|<tokens>\]\.\.\.\n {7}craftory backlog lint\n {7}craftory preflight$/,
       );
     },
   );

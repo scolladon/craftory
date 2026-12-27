@@ -320,7 +320,7 @@
   - engine: craft
   - Delivers: before an item starts craftory records an estimate and a cap. The estimate is the median spend of the project's finished items of the same size; with none, a default per size from the settings. It is shown with the past error of estimates. A policy says when the owner must approve it first: always, above a threshold, never.
   - Evidence: tests: with three finished items of a size the estimate is their median; with none it is the default; the past error is shown; under `always` no item starts before the approval.
-- [ ] **F-030** `preflight`: each failure names its fix; an untrusted directory is refused
+- [x] **F-030** `preflight`: each failure names its fix; an untrusted directory is refused — [design](docs/design/preflight-names-each-fix.md)
   - covers: PRJ-4, PRJ-5
   - size: M
   - deps: F-009, F-022

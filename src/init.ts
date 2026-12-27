@@ -6,7 +6,7 @@ import { type Project, registerProject } from './registry.ts';
 
 const DEFAULT_MANIFEST = '.claude/workflow.md';
 
-const manifestOf = (project: Project): string =>
+export const manifestOf = (project: Project): string =>
   project.config === undefined
     ? DEFAULT_MANIFEST
     : `.claude/craft-${project.config}.md`;
@@ -15,12 +15,16 @@ const holdsManifest = (repository: string, manifest: string): boolean =>
   lstatSync(join(repository, manifest), { throwIfNoEntry: false }) !==
   undefined;
 
-const backlogDeclaration = (manifest: string, backlog: string): string[] => [
-  manifest,
-  '---',
+export const backlogKey = (backlog: string): readonly string[] => [
   'backlog:',
   '  source: file',
   `  ref: ${backlog}`,
+];
+
+const backlogDeclaration = (manifest: string, backlog: string): string[] => [
+  manifest,
+  '---',
+  ...backlogKey(backlog),
   '---',
 ];
 
