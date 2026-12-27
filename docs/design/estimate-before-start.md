@@ -42,7 +42,7 @@
                                                           │
                                  craftory accept T-007 ─► one question with both figures ─► y ─► accept line
                                                           │
-                                                craftory start ─► build
+                                                craftory start T-007 ─► build
 ```
 
 ### An example
@@ -213,10 +213,11 @@ The state, told by `tell`, journaled once by `isTold`:
 
 ```
 toy is waiting: T-007 has an estimate to approve: estimate 6927507 tokens (median of size S, finished items: 3); cap 20000000 tokens; no past error yet
-  ends with: craftory accept T-007 then craftory start, or craftory skip or park T-007
+  ends with: craftory accept T-007 then craftory start T-007, or craftory skip or park T-007
 ```
 
 `start` ends there with exit 0, elected or named. It does not pass over the item: the owner decides first (R-116). `start T-008` still builds another one.
+The order names the item, because a bare `start` elects: the item may have been named, and another one be the first ready.
 
 ### The approval (C5)
 
