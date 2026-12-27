@@ -5,6 +5,7 @@ const STUB = join(import.meta.dirname, 'claude-stub.ts');
 const RECORD_FILE = 'calls';
 // Over the highest pid of macOS and of Linux: no process can have it.
 const NO_PROCESS = 99_999_999;
+const TESTED_VERSION = '2.1.358';
 
 export type Call = {
   readonly args: readonly string[];
@@ -21,13 +22,43 @@ export const stubClaude = (
   mode: string,
   fullId: string,
   pid = NO_PROCESS,
+  version = TESTED_VERSION,
 ): string => {
   const claude = join(root, 'claude');
   const record = join(root, RECORD_FILE);
   writeFileSync(
     claude,
-    `#!/bin/sh\nexec '${process.execPath}' '${STUB}' '${record}' '${mode}' '${fullId}' '${pid}' "$@"\n`,
+    `#!/bin/sh\n[ "$1" = --version ] && echo '${version} (Claude Code)' && exit 0\nexec '${process.execPath}' '${STUB}' '${record}' '${mode}' '${fullId}' '${pid}' "$@"\n`,
     { mode: 0o755 },
+  );
+  return claude;
+};
+
+// The result of a check that passed on the version of the stub: nothing is checked then.
+export const keepCheck = (home: string): void =>
+  writeFileSync(
+    join(home, 'cli-check.json'),
+    JSON.stringify({ version: TESTED_VERSION }),
+  );
+
+const clausesOf = (root: string, answers: Answers): readonly string[] =>
+  Object.entries(answers).map(([command, { text, status = 0 }]) => {
+    const answer = join(root, `${command}.answer`);
+    writeFileSync(answer, text);
+    return `${command}) cat '${answer}'; exit ${status};;`;
+  });
+
+// The commands of the answers print their text, the others go on to the stub.
+export const answerBefore = (
+  claude: string,
+  root: string,
+  answers: Answers,
+): string => {
+  const stub = readFileSync(claude, 'utf8');
+  const clauses = ['case "$1" in', ...clausesOf(root, answers), 'esac', 'exec'];
+  writeFileSync(
+    claude,
+    stub.replace('exec', () => clauses.join('\n')),
   );
   return claude;
 };
@@ -35,19 +66,12 @@ export const stubClaude = (
 // Each command prints the text given for it. One with no text fails, as a command that the CLI does not know.
 export const answerClaude = (root: string, answers: Answers): string => {
   const claude = join(root, 'claude');
-  const clauses = Object.entries(answers).map(
-    ([command, { text, status = 0 }]) => {
-      const answer = join(root, `${command}.answer`);
-      writeFileSync(answer, text);
-      return `${command}) cat '${answer}'; exit ${status};;`;
-    },
-  );
   const script = [
     '#!/bin/sh',
     `args=$(printf '"%s",' "$@")`,
     `printf '{"args":[%s],"cwd":"%s"}\\n' "\${args%,}" "$PWD" >> '${join(root, RECORD_FILE)}'`,
     'case "$1" in',
-    ...clauses,
+    ...clausesOf(root, answers),
     'esac',
     `echo "error: unknown command '$1'" >&2`,
     'exit 1',

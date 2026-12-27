@@ -1,6 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { appendFileSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import type { SessionSettings } from '../src/session-settings.ts';
 import { endTurn, stateDirIn, writeElection, writeStatus } from './session.ts';
 
 const [record = '', mode = '', fullId = '', pid = '', ...args] =
@@ -46,6 +47,19 @@ appendFileSync(
 // Modes `dirty`, `lost` and `crashed`: the same as `unmerged`, but a cleanup ends blocked, writes nothing, or dies.
 // Mode `refused`: the same as `unmerged`, for each session of an item.
 // Mode `forgotten`: the same as `faithful`, but the first session is no longer listed, and a stop of it fails.
+// The other modes are the same as `faithful`, but for a check session, which has no prompt.
+// Modes `hookless` and `envless`: its hooks do not run, or get no env. With `resumed-`, at its resume only.
+// Mode `late`: its first listing has no pid.
+// Mode `copying`: its resume starts a copy.
+const RESUMED = 'resumed-';
+const CHECKED = [
+  'hookless',
+  'envless',
+  'resumed-hookless',
+  'resumed-envless',
+  'late',
+  'copying',
+];
 const UNMERGED = ['unmerged', 'dirty', 'lost', 'crashed', 'refused'];
 const recorded = (): readonly (readonly string[])[] =>
   readFileSync(record, 'utf8')
@@ -70,7 +84,14 @@ const isStopped = (id: string): boolean => {
 const isCleanup = (launch: readonly string[]): boolean =>
   !launch.at(-1)?.startsWith(CRAFT_COMMAND);
 
+const isCheck = (launch: readonly string[]): boolean =>
+  launch.at(-2) === '--settings';
+
+const listings = (): number =>
+  recorded().filter(([command]) => command === 'agents').length;
+
 const hasProcess = (launch: readonly string[], id: string): boolean => {
+  if (mode === 'late' && listings() === 1) return false;
   if (mode === 'crashed' && isCleanup(launch)) return false;
   return !isStopped(id);
 };
@@ -82,6 +103,21 @@ const report = (launch: readonly string[]): void => {
   execFileSync('/bin/sh', ['-c', mode === 'dirty' ? blocked : cleaned], {
     env: { PATH: process.env.PATH, CRAFT_DRIVER_STATE: stateDirIn(launch) },
   });
+};
+
+const startCheck = (launch: readonly string[], moment = ''): void => {
+  if (mode === `${moment}hookless`) return;
+  const { env, hooks }: SessionSettings = JSON.parse(launch.at(-1) ?? '');
+  for (const { command } of hooks.SessionStart?.[0]?.hooks ?? [])
+    execFileSync('/bin/sh', ['-c', command], {
+      env: mode === `${moment}envless` ? {} : env,
+    });
+};
+
+const resumeCheck = (launch: readonly string[], id: string): void => {
+  const isCopy = mode === 'copying';
+  process.stdout.write(`backgrounded · ${isCopy ? COPY_ID : id} · resumed\n`);
+  if (!isCopy) startCheck(launch, RESUMED);
 };
 
 const sessionAt = (launch: readonly string[], index: number): object => ({
@@ -96,8 +132,12 @@ const sessionAt = (launch: readonly string[], index: number): object => ({
 const endResumed = (launches: readonly (readonly string[])[]): void => {
   const [, , resumedId = ''] = args;
   const id = resumedId.slice(0, SHORT_ID_LENGTH);
-  process.stdout.write(`backgrounded · ${id} · resumed\n`);
   const launch = launches.find((_, index) => idAt(index) === id) ?? [];
+  if (isCheck(launch)) {
+    resumeCheck(launch, id);
+    return;
+  }
+  process.stdout.write(`backgrounded · ${id} · resumed\n`);
   endTurn(launch, resumedId);
   if (isCleanup(launch)) report(launch);
   else
@@ -106,6 +146,10 @@ const endResumed = (launches: readonly (readonly string[])[]): void => {
 
 const endRunAt = (index: number): void => {
   process.stdout.write(`backgrounded · ${idAt(index)} · ${args[2]}\n`);
+  if (isCheck(args)) {
+    startCheck(args);
+    return;
+  }
   if (mode === 'working' && index === 0) return;
   endTurn(args, fullIdAt(index));
   if (isCleanup(args)) {
@@ -144,7 +188,14 @@ const faithful = (): void => {
 };
 
 if (
-  ['faithful', 'working', 'blocked', 'forgotten', ...UNMERGED].includes(mode)
+  [
+    'faithful',
+    'working',
+    'blocked',
+    'forgotten',
+    ...UNMERGED,
+    ...CHECKED,
+  ].includes(mode)
 ) {
   faithful();
   process.exit(0);
