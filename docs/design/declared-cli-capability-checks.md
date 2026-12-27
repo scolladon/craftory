@@ -32,7 +32,7 @@
  passed before, on this version? ──yes──► launch         │
         │ no                                             │
         ▼                                                ▼
- ┌───────── one background session with no prompt, about 6 s, 0 tokens ──────┐
+ ┌───────── one background session with no prompt, about 8 s, 0 tokens ──────┐
  │ --bg ─► listed ─► SessionStart hook ─► stop, exit ─► --bg --resume        │
  │  (1)     (2)       (3) ran  (4) env                   (5) the hook again  │
  └───────────────────────────────────┬───────────────────────────────────────┘
@@ -83,7 +83,7 @@ Measured on 2026-12-27 in the toy checkout. A session with no prompt waits for o
 
 - The same resume was seen three more times on sessions launched with a prompt that a hook blocked.
 - The first `pid` comes late. The probe waits for it, and keeps it for the wait of the exit. Without it, `exited(undefined)` returns at once, and the resume starts a copy.
-- The time of a whole round is the sum of these steps. It was not measured.
+- A whole `craftory preflight`, this round and its six other rows, took 9.4 and 9.0 s in the toy checkout. Both passed and exited 0, both sessions were stopped, and no transcript was written.
 - `claude --version` prints `2.1.358 (Claude Code)`. Three calls took 0.10, 0.01 and 0.00 s.
 
 ### The checks and their fixes
@@ -299,9 +299,9 @@ Two starts of two projects, or a `start` and a `preflight`, can check the same n
 
 | # | Choice | Alternatives (≤3) | Recommendation | Why |
 |---|---|---|---|---|
-| C1 | What `start` runs of preflight | (a) The checks of the CLI only, before each launch · (b) The whole preflight · (c) Nothing: it reads the result of the command | (a) | The brief says that a failed check refuses the start. That supersedes R-252 for these checks alone: the six others stay a command. (b) reopens R-050 and adds 1.5 s. With (c) nobody checks a CLI that updated itself in the loop. The cost: 10 ms for each launch, and about 6 s once for each version. Trade-off: preflight-at-start -> cli-checks-only. Basis: BRIEF(A failed check refuses to start), R-050 |
+| C1 | What `start` runs of preflight | (a) The checks of the CLI only, before each launch · (b) The whole preflight · (c) Nothing: it reads the result of the command | (a) | The brief says that a failed check refuses the start. That supersedes R-252 for these checks alone: the six others stay a command. (b) reopens R-050 and adds 1.5 s. With (c) nobody checks a CLI that updated itself in the loop. The cost: 10 ms for each launch, and about 8 s once for each version. Trade-off: preflight-at-start -> cli-checks-only. Basis: BRIEF(A failed check refuses to start), R-050 |
 | C2 | Where in `start` | (a) Before each launch: item, cleanup, resume, retry · (b) Once, before the open run is adopted · (c) Once, after it is settled | (a) | (b) leaves a live run with no watcher and no cap when the check fails. (c) misses an update in the loop, as those of PB3 and PB7, and a resume by a new CLI, where a lost setting means no guard. The cost: a failure can stop a loop between two items. Trade-off: check-of-the-cli -> before-each-launch. Basis: R-149, LESSON(001), PROBE(PB3, PB7) |
-| C3 | When the real session runs | (a) Once for each version in `start`, each time in `preflight` · (b) Before each launch · (c) In `preflight` only | (a) | (b) adds about 6 s and a stopped session to each item, for a CLI that did not change. With (c) a new version seen by `start` alone is never checked. The cost: a change of the machine under the same version is seen by `preflight` only. Trade-off: rate-of-the-cli-probe -> once-per-version. Basis: BRIEF(Preflight runs the capability checks), DOCTRINE(D-1) |
+| C3 | When the real session runs | (a) Once for each version in `start`, each time in `preflight` · (b) Before each launch · (c) In `preflight` only | (a) | (b) adds about 8 s and a stopped session to each item, for a CLI that did not change. With (c) a new version seen by `start` alone is never checked. The cost: a change of the machine under the same version is seen by `preflight` only. Trade-off: rate-of-the-cli-probe -> once-per-version. Basis: BRIEF(Preflight runs the capability checks), DOCTRINE(D-1) |
 | C4 | Where the result is kept | (a) A file in the home, `cli-check.json`, with the last check only · (b) A journal event · (c) The directory of the probe | (a) | It is a fact of the machine that a few seconds find again, not the state of a project. Lost, it costs one check. (b) keeps a history that no code reads, on a line that belongs to no project. The cost: one more file in the home. Trade-off: result-of-the-cli-probe -> file-in-the-home. Basis: PRECEDENT(trace-patterns-setting, R-204), PRECEDENT(field-no-code-reads, R-113) |
 | C5 | A failed check, next time | (a) Tried again · (b) Refused from the file until the version changes | (a) | The cause may be a managed setting, trust or a slow machine, and the version does not change when these are fixed. (b) would need a command to forget it. The cost: a wait of 10 s or more for each new try, and no token. Trade-off: failed-cli-probe -> tried-again. Basis: LESSON(002), DOCTRINE(D-1) |
 | C6 | Which cap holds the probe | (a) None: a session with no prompt, 0 tokens, nothing for a cap to see · (b) A prompt that a hook blocks · (c) No real session | (a) | BUD-5 says that craftory starts no session its caps do not see. A cap counts tokens, and this session has none, on a pass or on a failure. With (b), broken hooks, the fault looked for, let the prompt reach the model: one turn that no cap sees. (c) cannot prove hooks nor a resume, which SES-7 asks for. The cost: nothing sent to the model is proven, which the brief does not ask. Trade-off: cap-of-the-cli-probe -> no-prompt-no-spend. Basis: PRD(BUD-5, SES-7), the measurement above |
@@ -369,7 +369,7 @@ One fault for each check goes through `start`. The other faults of checks 2 and 
 | `test/cli.test.ts` | `preflight`: a sound project prints nothing and exits 0; an undeclared version prints one line and exits 0; a failed check is one row beside the others; the probe runs even with a kept pass, and its failure replaces it |
 | | The test that says "nothing is written in the home" changes: `cli-check.json` is |
 
-Before the merge, one live `craftory preflight` in the toy checkout would prove the whole round, whose steps were measured one by one. It costs 0 tokens, and needs the owner's yes.
+The whole round was proven by two live runs of `craftory preflight` in the toy checkout, on 2.1.358, with a home of their own. They cost 0 tokens.
 
 ## Out of scope
 
