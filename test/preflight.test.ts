@@ -80,6 +80,7 @@ describe('failuresOf', () => {
     writeFileSync(join(checkout, manifest), text);
 
   beforeEach(() => {
+    vi.stubEnv('LC_ALL', 'C');
     root = realpathSync(mkdtempSync(join(tmpdir(), 'craftory-test-')));
     checkout = join(root, 'toy');
     mkdirSync(join(checkout, '.claude'), { recursive: true });
