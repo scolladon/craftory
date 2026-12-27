@@ -553,7 +553,7 @@ describe('the estimate of an item', () => {
     expect(launched()).toEqual(['T-002']);
   });
 
-  // The line lands each time that setting is read.
+  // The line lands at the first read of that setting that follows the line of this start.
   const startedWhileRead = (
     read: 'estimates' | 'caps',
     line: Transition,
@@ -562,7 +562,7 @@ describe('the estimate of an item', () => {
     const project = {
       ...settings,
       get [read]() {
-        scene.append(line);
+        if (scene.kinds().at(-1) === 'start') scene.append(line);
         return settings[read];
       },
     };
@@ -647,23 +647,74 @@ describe('the estimate of an item', () => {
     },
   );
 
-  it.each([
-    { given: 'a park of another item', item: 'T-002', isHere: true },
-    { given: 'a park in another project', item: 'T-001', isHere: false },
-  ])(
-    'Given $given while the estimates are read for the launch, When an item is started, Then it is launched',
-    async ({ item, isHere }) => {
+  it.each(ORDERS)(
+    'Given an approved estimate and a $kind given while the spend is read, When the item is started, Then it is not launched and the order is named',
+    async ({ next: _, ...order }) => {
       // Arrange
       const sut = startedWhileRead;
-      const path = isHere ? scene.path : '/elsewhere';
+      estimated('T-001', 5);
+      accept('T-001');
 
       // Act
-      await sut('estimates', { kind: 'park', path, item, origin: 'cli' });
+      const end = await sut('caps', {
+        ...order,
+        path: scene.path,
+        origin: 'cli',
+      });
+
+      // Assert
+      expect(end).toBe(
+        `craftory ${order.kind} came before the launch of T-001: craftory start goes on`,
+      );
+      expect(launched()).toEqual([]);
+    },
+  );
+
+  it.each([
+    { given: 'a park of another item', kind: 'park', item: 'T-002' },
+    { given: 'a skip of another item', kind: 'skip', item: 'T-002' },
+    {
+      given: 'a park in another project',
+      kind: 'park',
+      item: 'T-001',
+      path: '/elsewhere',
+    },
+    {
+      given: 'a pause in another project',
+      kind: 'pause',
+      path: '/elsewhere',
+    },
+  ] as const)(
+    'Given $given while the estimates are read for the launch, When an item is started, Then it is launched',
+    async ({ given: _, ...order }) => {
+      // Arrange
+      const sut = startedWhileRead;
+
+      // Act
+      await sut('estimates', { path: scene.path, ...order, origin: 'cli' });
 
       // Assert
       expect(launched()).toEqual(['T-001']);
     },
   );
+
+  it('Given an item parked then accepted again while another one builds, When its turn comes, Then it is launched', async () => {
+    // Arrange
+    const sut = startWith;
+    const order = { path: scene.path, item: 'T-003', origin: 'cli' } as const;
+    scene.answerAs('faithful');
+    vi.mocked(console.log).mockImplementation((line) => {
+      if (!String(line).startsWith('T-001: estimate')) return;
+      scene.append({ kind: 'park', ...order });
+      scene.append({ kind: 'accept', ...order });
+    });
+
+    // Act
+    await sut({ S: 5 });
+
+    // Assert
+    expect(launched().slice(0, 2)).toEqual(['T-001', 'T-003']);
+  });
 
   it('Given an events file that is broken and no finished item, When an item is started, Then its default is recorded', async () => {
     // Arrange
