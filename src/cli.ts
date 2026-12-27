@@ -240,8 +240,8 @@ const showFailure = ({ problem, fix, lines = [] }: Failure): void => {
   for (const line of lines) console.log(line);
 };
 
-const runPreflight = (project: Project): void => {
-  const failures = failuresOf({ project });
+const runPreflight = ({ claude, gh }: Invocation, project: Project): void => {
+  const failures = failuresOf({ claude, gh, project });
   for (const failure of failures) showFailure(failure);
   if (failures.length > 0)
     throw new Error(`preflight: ${failures.length} checks failed`);
@@ -406,6 +406,6 @@ export const craftory = async (invocation: Invocation): Promise<void> => {
   if (words.join(WORD_SEPARATOR) === BACKLOG_LINT)
     return lintBacklog(projectAt(home, directory));
   if (words.join(WORD_SEPARATOR) === PREFLIGHT)
-    return runPreflight(projectAt(home, directory));
+    return runPreflight(invocation, projectAt(home, directory));
   throw new Error(USAGE);
 };

@@ -10,8 +10,13 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { failuresOf, type Preflight } from '../src/preflight.ts';
 import type { Project } from '../src/registry.ts';
+import { type Answers, answerClaude, calls } from './claude.ts';
+import { ghCalls, refuseGh, stubGh } from './gh.ts';
 import { git } from './git.ts';
 
+const TRUST = 'workspace-trust';
+const TRUSTED = '{"trusted":true,"directory":"/toy","root":"/toy"}\n';
+const ANSWERS = { [TRUST]: { text: TRUSTED } };
 const MANIFEST = '.claude/workflow.md';
 const KEY = ['backlog:', '  source: file', '  ref: BACKLOG.md'];
 const SOUND_MANIFEST = ['---', ...KEY, '---', ''].join('\n');
@@ -42,6 +47,8 @@ describe('failuresOf', () => {
   });
 
   const asked = (changed: Partial<Preflight> = {}): Preflight => ({
+    claude: answerClaude(root, ANSWERS),
+    gh: stubGh(root),
     project: project(),
     ...changed,
   });
@@ -54,6 +61,7 @@ describe('failuresOf', () => {
     checkout = join(root, 'toy');
     mkdirSync(join(checkout, '.claude'), { recursive: true });
     git(checkout, 'init');
+    git(checkout, 'remote', 'add', 'origin', 'https://example.test/toy.git');
     writeManifest(SOUND_MANIFEST);
   });
 
@@ -85,6 +93,162 @@ describe('failuresOf', () => {
       PROBLEM,
       'craftory needs push and propose approved, or no pull request can exist',
     ]);
+  });
+
+  it('Given a sound project, When it is checked, Then claude is asked in the checkout, no session starts and nothing is written there', () => {
+    // Arrange
+    const sut = failuresOf;
+    git(checkout, 'add', '.');
+    git(checkout, 'commit', '--message', 'fixture');
+
+    // Act
+    sut(asked());
+
+    // Assert
+    expect(calls(root)).toEqual([{ args: [TRUST, '--json'], cwd: checkout }]);
+    expect(git(checkout, 'status', '--porcelain', '--ignored')).toBe('');
+  });
+
+  describe('trust', () => {
+    const answeredBy = (answers: Answers): Preflight => ({
+      ...asked(),
+      claude: answerClaude(root, answers),
+    });
+
+    it('Given a directory that Claude Code does not trust, When it is checked, Then the fix is to run claude there once', () => {
+      // Arrange
+      const sut = failuresOf;
+      const untrusted = { [TRUST]: { text: '{"trusted":false}' } };
+
+      // Act
+      const failures = sut(answeredBy(untrusted));
+
+      // Assert
+      expect(failures).toEqual([
+        {
+          problem: `Claude Code does not trust ${checkout}`,
+          fix: `run \`claude\` in ${checkout} once and accept the trust prompt`,
+        },
+      ]);
+    });
+
+    it.each([
+      {
+        given: 'an unknown command',
+        answers: {},
+        text: "error: unknown command 'workspace-trust'\n",
+      },
+      {
+        given: 'a verdict with a failed exit',
+        answers: { [TRUST]: { text: TRUSTED, status: 1 } },
+        text: TRUSTED,
+      },
+      ...[
+        { given: 'a text that is not JSON', text: 'trusted' },
+        { given: 'no verdict', text: '{"directory":"/toy"}' },
+        { given: 'a verdict that is a text', text: '{"trusted":"true"}' },
+      ].map(({ given, text }) => ({
+        given,
+        answers: { [TRUST]: { text } },
+        text,
+      })),
+    ])(
+      'Given a claude that answers $given, When the trust is checked, Then the failure shows its text and does not say untrusted',
+      ({ answers, text }) => {
+        // Arrange
+        const sut = failuresOf;
+
+        // Act
+        const failures = sut(answeredBy(answers));
+
+        // Assert
+        expect(failures).toEqual([
+          {
+            problem: `claude does not say whether it trusts ${checkout}: ${text}`,
+            fix: 'claude update, then craftory preflight',
+          },
+        ]);
+      },
+    );
+  });
+
+  describe('remote', () => {
+    it('Given a remote and a login, When the project is checked, Then gh reads the repository of the checkout', () => {
+      // Arrange
+      const sut = failuresOf;
+
+      // Act
+      const failures = sut(asked());
+
+      // Assert
+      expect(failures).toEqual([]);
+      expect(ghCalls(root)).toEqual([`${checkout} repo view --json url`]);
+    });
+
+    it('Given a remote of another name only, When the project is checked, Then the fix adds origin and gh is not called', () => {
+      // Arrange
+      const sut = failuresOf;
+      git(checkout, 'remote', 'rename', 'origin', 'upstream');
+
+      // Act
+      const failures = sut(asked());
+
+      // Assert
+      expect(failures).toEqual([
+        {
+          problem: 'no git remote is named origin',
+          fix: 'git remote add origin <url>',
+        },
+      ]);
+      expect(() => ghCalls(root)).toThrow('ENOENT');
+    });
+
+    it.each([
+      {
+        given: 'no login',
+        status: 4,
+        text: 'To get started with GitHub CLI, please run: gh auth login\n',
+      },
+      { given: 'a bad token', status: 1, text: 'HTTP 401: Bad credentials\n' },
+      {
+        given: 'an unknown repository',
+        status: 1,
+        text: "GraphQL: Could not resolve to a Repository with the name 'toy'.\n",
+      },
+    ])(
+      'Given a gh that exits $status on $given, When the project is checked, Then the failure shows that text before its fix',
+      ({ status, text }) => {
+        // Arrange
+        const sut = failuresOf;
+        const order = asked();
+        const gh = refuseGh(root, status, text);
+
+        // Act
+        const failures = sut({ ...order, gh });
+
+        // Assert
+        expect(failures).toEqual([
+          {
+            problem: `gh cannot read the repository: ${text}`,
+            fix: 'gh auth login, or git remote set-url origin <url> when the login is good',
+          },
+        ]);
+      },
+    );
+
+    it('Given no gh on the machine, When the project is checked, Then the failure says that it cannot be run', () => {
+      // Arrange
+      const sut = failuresOf;
+      const gh = join(root, 'nowhere');
+
+      // Act
+      const [failure] = sut({ ...asked(), gh });
+
+      // Assert
+      expect(failure?.problem).toBe(
+        `gh cannot read the repository: spawnSync ${gh} ENOENT`,
+      );
+    });
   });
 
   describe('manifest', () => {

@@ -1,10 +1,15 @@
+import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { LIST_SEPARATOR, missingApprovals } from './approvals.ts';
 import { backlogKey, manifestOf } from './init.ts';
 import type { Project } from './registry.ts';
 
-export type Preflight = { readonly project: Project };
+export type Preflight = {
+  readonly claude: string;
+  readonly gh: string;
+  readonly project: Project;
+};
 
 export type Failure = {
   readonly problem: string;
@@ -13,10 +18,71 @@ export type Failure = {
   readonly lines?: readonly string[];
 };
 
+type Answer = {
+  readonly succeeded: boolean;
+  readonly stdout: string;
+  readonly text: string;
+};
+
 const FENCE = '---';
 const BACKLOG_KEY = /^(["']?)backlog\1\s*:(\s|$)/;
 const ADD_KEY =
   'add these lines between its first two --- lines, then commit it';
+
+const answerOf = (
+  program: string,
+  args: readonly string[],
+  checkout: string,
+): Answer => {
+  const { error, status, stdout, stderr } = spawnSync(program, args, {
+    cwd: checkout,
+    encoding: 'utf8',
+  });
+  const text = error?.message ?? `${stdout}${stderr}`;
+  return { succeeded: status === 0, stdout, text };
+};
+
+const trustIn = ({ succeeded, stdout }: Answer): unknown => {
+  if (!succeeded) return undefined;
+  try {
+    return JSON.parse(stdout).trusted;
+  } catch {
+    // Not JSON is no verdict: the failure shows the text of the CLI.
+    return undefined;
+  }
+};
+
+const trustFailure = ({ claude, project }: Preflight): Failure | undefined => {
+  const { path } = project;
+  const answer = answerOf(claude, ['workspace-trust', '--json'], path);
+  const trusted = trustIn(answer);
+  if (trusted === true) return undefined;
+  if (trusted === false)
+    return {
+      problem: `Claude Code does not trust ${path}`,
+      fix: `run \`claude\` in ${path} once and accept the trust prompt`,
+    };
+  return {
+    problem: `claude does not say whether it trusts ${path}: ${answer.text}`,
+    fix: 'claude update, then craftory preflight',
+  };
+};
+
+const remoteFailure = ({ gh, project }: Preflight): Failure | undefined => {
+  const { path } = project;
+  const origin = answerOf('git', ['remote', 'get-url', 'origin'], path);
+  if (!origin.succeeded)
+    return {
+      problem: 'no git remote is named origin',
+      fix: 'git remote add origin <url>',
+    };
+  const repository = answerOf(gh, ['repo', 'view', '--json', 'url'], path);
+  if (repository.succeeded) return undefined;
+  return {
+    problem: `gh cannot read the repository: ${repository.text}`,
+    fix: 'gh auth login, or git remote set-url origin <url> when the login is good',
+  };
+};
 
 const frontMatterOf = (text: string): readonly string[] | undefined => {
   const [first = '', ...lines] = text.split('\n');
@@ -53,6 +119,9 @@ const approvalsFailure = ({ project }: Preflight): Failure | undefined => {
 };
 
 export const failuresOf = (asked: Preflight): readonly Failure[] =>
-  [manifestFailure(asked), approvalsFailure(asked)].filter(
-    (failure) => failure !== undefined,
-  );
+  [
+    trustFailure(asked),
+    remoteFailure(asked),
+    manifestFailure(asked),
+    approvalsFailure(asked),
+  ].filter((failure) => failure !== undefined);

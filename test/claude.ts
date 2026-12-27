@@ -12,6 +12,10 @@ export type Call = {
   readonly env: readonly string[];
 };
 
+export type Answers = Readonly<
+  Record<string, { readonly text: string; readonly status?: number }>
+>;
+
 export const stubClaude = (
   root: string,
   mode: string,
@@ -25,6 +29,30 @@ export const stubClaude = (
     `#!/bin/sh\nexec '${process.execPath}' '${STUB}' '${record}' '${mode}' '${fullId}' '${pid}' "$@"\n`,
     { mode: 0o755 },
   );
+  return claude;
+};
+
+// Each command prints the text given for it. One with no text fails, as a command that the CLI does not know.
+export const answerClaude = (root: string, answers: Answers): string => {
+  const claude = join(root, 'claude');
+  const clauses = Object.entries(answers).map(
+    ([command, { text, status = 0 }]) => {
+      const answer = join(root, `${command}.answer`);
+      writeFileSync(answer, text);
+      return `${command}) cat '${answer}'; exit ${status};;`;
+    },
+  );
+  const script = [
+    '#!/bin/sh',
+    `args=$(printf '"%s",' "$@")`,
+    `printf '{"args":[%s],"cwd":"%s"}\\n' "\${args%,}" "$PWD" >> '${join(root, RECORD_FILE)}'`,
+    'case "$1" in',
+    ...clauses,
+    'esac',
+    `echo "error: unknown command '$1'" >&2`,
+    'exit 1',
+  ];
+  writeFileSync(claude, `${script.join('\n')}\n`, { mode: 0o755 });
   return claude;
 };
 

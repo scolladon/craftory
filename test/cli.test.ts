@@ -19,8 +19,8 @@ import { appendEvent, readJournal } from '../src/journal.ts';
 import { recordEvent } from '../src/recorder.ts';
 import { readProjects, registerProject } from '../src/registry.ts';
 import { createStateDir } from '../src/state-dir.ts';
-import { calls, stubClaude } from './claude.ts';
-import { stubGh } from './gh.ts';
+import { answerClaude, calls, stubClaude } from './claude.ts';
+import { refuseGh, stubGh } from './gh.ts';
 import { createAuthor, git, publish, remoteIn } from './git.ts';
 import { APPROVALS, promptOf } from './scene.ts';
 import { OPENED_AT } from './session.ts';
@@ -1979,7 +1979,14 @@ describe('craftory', () => {
   });
 
   describe('preflight', () => {
-    const preflight = (): Promise<void> => craftory(invocation('preflight'));
+    const ready = (): Invocation => ({
+      ...invocation('preflight'),
+      claude: answerClaude(root, {
+        'workspace-trust': { text: '{"trusted":true}' },
+      }),
+    });
+
+    const preflight = (): Promise<void> => craftory(ready());
 
     const writeManifest = (...lines: readonly string[]): void => {
       mkdirSync(join(checkout, '.claude'));
@@ -2025,6 +2032,24 @@ describe('craftory', () => {
       // Assert
       expect(print).not.toHaveBeenCalled();
       expect(readdirSync(home)).toEqual(before);
+    });
+
+    it('Given a refusal of gh that holds control characters, When preflight runs, Then the problem is printed on one line with none', async () => {
+      // Arrange
+      const sut = craftory;
+      writeManifest(...DECLARATION.slice(1));
+      await invoke(...INIT);
+      print.mockClear();
+      const order = { ...ready(), gh: refuseGh(root, 1, `${RAW}\nagain\n`) };
+
+      // Act / Assert
+      await expect(sut(order)).rejects.toThrow('preflight: 1 checks failed');
+      expect(print.mock.calls).toEqual([
+        [`gh cannot read the repository: ${SHOWN} again`],
+        [
+          '  fix: gh auth login, or git remote set-url origin <url> when the login is good',
+        ],
+      ]);
     });
 
     it('Given a directory that is not registered, When preflight runs, Then it throws', async () => {
