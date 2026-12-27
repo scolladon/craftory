@@ -328,7 +328,7 @@
   - Delivers: `craftory preflight` checks the git remote and the VCS host login, the engine enabled for the project with its driver contract, the manifest's `backlog:` key, the Node version, and the approval of `push` and `propose`. It names the fix for each failure. A directory Claude Code does not trust is refused, with the command that trusts it.
   - Evidence: tests: one fixture per failure, each output holding its fix; a manifest with no `backlog:` key fails with the lines to add.
   - Not here: the CLI version and its capability checks (F-031); the channel check (F-034).
-- [ ] **F-031** Capability checks and declared CLI versions
+- [x] **F-031** Capability checks and declared CLI versions — [design](docs/design/declared-cli-capability-checks.md)
   - covers: SES-7
   - size: M
   - deps: F-005, F-030
