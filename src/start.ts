@@ -1,4 +1,3 @@
-import { mkdirSync } from 'node:fs';
 import { readItems } from './backlog.ts';
 import { cappedOutcome, excessOf, itemBudget, refuseSpent } from './budget.ts';
 import { capsOf } from './caps.ts';
@@ -32,7 +31,7 @@ import {
   unsettledHandOff,
   unsettledRun,
 } from './hand-off.ts';
-import { journalPath, runsPath } from './home.ts';
+import { journalPath } from './home.ts';
 import { changedCopyHalt, isHookCopyChanged } from './hook-copy.ts';
 import {
   appendEvent,
@@ -58,9 +57,9 @@ import { type AwaitingMerge, awaitedMerge, standingEvent } from './scope.ts';
 import { isUnlisted, livenessOf, pidOf, stopSession } from './session-host.ts';
 import { silenceOf } from './silence.ts';
 import {
-  createStateDir,
   type Election,
   holdsStatus,
+  newStateDir,
   readElection,
   readStatus,
   removeStatus,
@@ -233,12 +232,6 @@ const mergeDecided = async (run: Start): Promise<void> => {
     await lookAtMerge(run, merge);
     merge = awaitedIn(run);
   }
-};
-
-const newStateDir = (home: string): string => {
-  const runs = runsPath(home);
-  mkdirSync(runs, { recursive: true });
-  return createStateDir(runs);
 };
 
 const startsOf = ({ home, project }: Start): number =>

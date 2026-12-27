@@ -12,6 +12,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { copyHooks } from '../src/hook-copy.ts';
 import { readEvents } from '../src/recorder.ts';
 import {
+  probeSettings,
   type SessionSettings,
   sessionSettings,
 } from '../src/session-settings.ts';
@@ -388,5 +389,62 @@ describe('the guard command', () => {
 
     // Assert
     expect(result).toMatchObject({ status: 1, stdout: '' });
+  });
+});
+
+describe('probeSettings', () => {
+  const DIRECTORY = '/h-runs/run-a1';
+  let root: string;
+
+  beforeEach(() => {
+    root = mkdtempSync(join(tmpdir(), 'craftory-test-'));
+  });
+
+  afterEach(() => {
+    rmSync(root, { recursive: true, force: true });
+  });
+
+  it('Given a directory, When the settings of a check session are built, Then they hold its env and one hook, on SessionStart', () => {
+    // Arrange
+    const sut = probeSettings;
+
+    // Act
+    const settings = sut(DIRECTORY, '/h-runs/run-a1/seen');
+
+    // Assert
+    expect(settings).toEqual({
+      env: { CRAFT_DRIVER_STATE: DIRECTORY },
+      disableAllHooks: false,
+      hooks: {
+        SessionStart: [
+          {
+            hooks: [
+              {
+                type: 'command',
+                command: `printf '%s\\n' "$CRAFT_DRIVER_STATE" >> '/h-runs/run-a1/seen'`,
+                timeout: 10,
+              },
+            ],
+          },
+        ],
+      },
+    });
+  });
+
+  it('Given a directory whose name holds a quote and a space, When a shell runs the hook with the env, then with none, Then the file holds the directory, then an empty line', () => {
+    // Arrange
+    const sut = probeSettings;
+    const directory = join(root, "my run's");
+    const seen = join(directory, 'seen');
+    mkdirSync(directory);
+
+    // Act
+    const { env, hooks } = sut(directory, seen);
+    const command = hooks.SessionStart?.[0]?.hooks[0]?.command ?? '';
+    for (const given of [env, {}])
+      spawnSync('/bin/sh', ['-c', command], { env: given });
+
+    // Assert
+    expect(readFileSync(seen, 'utf8')).toBe(`${directory}\n\n`);
   });
 });

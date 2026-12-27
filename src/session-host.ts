@@ -25,7 +25,7 @@ type StoppedSession = { readonly path: string; readonly shortId: string };
 type Resume = { readonly cause: ResumeCause; readonly message: string };
 type DeadSession = StoppedSession & { readonly fullId: string };
 
-type ListedSession = {
+export type ListedSession = {
   readonly id?: string;
   readonly name?: string;
   readonly sessionId?: string;
@@ -64,6 +64,21 @@ const shortIdOf = (output: string): string => {
   if (shortId === undefined)
     throw new Error(`no short id in the launch output: ${output}`);
   return shortId;
+};
+
+// Answers the short id of the session it started.
+export const background = (
+  claude: string,
+  path: string,
+  args: readonly string[],
+): string => shortIdOf(runClaude(claude, path, ['--bg', ...args]));
+
+export const endSession = (
+  claude: string,
+  path: string,
+  shortId: string,
+): void => {
+  runClaude(claude, path, ['stop', shortId]);
 };
 
 // Throws when the listing prints nothing: that says nothing of a session.
@@ -107,6 +122,13 @@ const listedSession = (
 ): ListedSession | undefined =>
   listedSessions(claude)?.find(({ sessionId }) => sessionId === fullId);
 
+// Unlike the listing of a launch, one that prints nothing gives no entry.
+export const listedAs = (
+  claude: string,
+  shortId: string,
+): ListedSession | undefined =>
+  listedSessions(claude)?.find(({ id }) => id === shortId);
+
 // Claude Code forgets an old session: `claude stop` fails on it.
 export const isUnlisted = (claude: string, fullId: string): boolean => {
   const listed = listedSessions(claude);
@@ -131,7 +153,7 @@ export const stopSession = (
   { path, shortId }: StoppedSession,
   cause: StopCause,
 ): void => {
-  runClaude(claude, path, ['stop', shortId]);
+  endSession(claude, path, shortId);
   appendEvent(journalPath(home), { kind: 'stop', path, shortId, cause });
 };
 
@@ -142,8 +164,7 @@ export const resumeSession = (
   { cause, message }: Resume,
 ): void => {
   appendEvent(journalPath(home), { kind: 'resume', path, fullId, cause });
-  const resume = ['--bg', '--resume', fullId, message];
-  const answered = shortIdOf(runClaude(claude, path, resume));
+  const answered = background(claude, path, ['--resume', fullId, message]);
   if (answered === shortId) return;
   // Another id is a copy of the session, which runs beside it with no guard.
   stopSession(claude, home, { path, shortId: answered }, 'copy');
@@ -153,8 +174,8 @@ export const launchSession = (launch: Launch): void => {
   const { claude, home, name, prompt } = launch;
   const { path } = launch.project;
   const settings = JSON.stringify(launch.settings);
-  const args = ['--bg', '--name', name, '--settings', settings, prompt];
-  const shortId = shortIdOf(runClaude(claude, path, args));
+  const args = ['--name', name, '--settings', settings, prompt];
+  const shortId = background(claude, path, args);
   const fullId = fullIdOf(launch, shortId);
   const journal = journalPath(home);
   appendEvent(journal, { kind: 'session', path, name, shortId, fullId });

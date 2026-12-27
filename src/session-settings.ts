@@ -58,6 +58,22 @@ const guardGroup = (entry: string, args: readonly string[]): HookGroup => ({
   hooks: [{ ...hookOf(entry, args), onFailure: 'block' }],
 });
 
+// Each start of the session adds one line to this file: what its environment holds as the state directory.
+const lineTo = (file: string): CommandHook => ({
+  type: 'command',
+  command: `printf '%s\\n' "$${STATE_DIR_VARIABLE}" >> ${shellWord(file)}`,
+  timeout: HOOK_TIMEOUT_SECONDS,
+});
+
+export const probeSettings = (
+  directory: string,
+  seen: string,
+): SessionSettings => ({
+  env: { [STATE_DIR_VARIABLE]: directory },
+  disableAllHooks: false,
+  hooks: { SessionStart: [{ hooks: [lineTo(seen)] }] },
+});
+
 export const sessionSettings = (
   home: string,
   stateDir: string,
