@@ -338,23 +338,37 @@ const stopAndExit = async (
   await exited(pid);
 };
 
+type Read = Pick<Scope, 'events' | 'path'>;
+
+const isPause = ({ kind }: JournalEvent): boolean => kind === 'pause';
+
 const holdsBack = (event: JournalEvent, item: string): boolean =>
-  event.kind === 'pause' ||
+  isPause(event) ||
   ((event.kind === 'park' || event.kind === 'skip') && event.item === item);
 
-// The item was picked from these events: an order given since is not in them.
-const refuseHeldBack = (
+// An order given since these events were read is not in them.
+const orderSince = (
   { home }: Start,
-  { events, path }: Pick<Scope, 'events' | 'path'>,
-  item: string,
-): void => {
-  const since = readJournalSoFar(journalPath(home)).slice(events.length);
-  const order = since.find(
-    (event) => 'path' in event && event.path === path && holdsBack(event, item),
-  );
+  { events, path }: Read,
+  isOrder: (event: JournalEvent) => boolean,
+): JournalEvent | undefined =>
+  readJournalSoFar(journalPath(home))
+    .slice(events.length)
+    .find((event) => 'path' in event && event.path === path && isOrder(event));
+
+const refuseHeldBack = (run: Start, scope: Read, item: string): void => {
+  const order = orderSince(run, scope, (event) => holdsBack(event, item));
   if (order !== undefined)
     throw new Error(
       `craftory ${order.kind} came before the launch of ${item}: craftory start goes on`,
+    );
+};
+
+// A park or a skip of the item stops no retry: given before the start, it does not either.
+const refusePaused = (run: Start, read: Read, item: string): void => {
+  if (orderSince(run, read, isPause) !== undefined)
+    throw new Error(
+      `craftory pause came before the resume of ${item}: craftory start goes on`,
     );
 };
 
@@ -367,7 +381,7 @@ const carryOutRetry = async (run: Ordered, open: Run): Promise<void> => {
   // `craftory pause --now` may have cut the run during the check.
   if (openRun(run.home, path) === undefined) return;
   // It cuts no run that still holds a status: its order is then the only sign.
-  refuseHeldBack(run, { events, path }, item);
+  refusePaused(run, { events, path }, item);
   removeStatus(open.stateDir);
   await stopAndExit(run, open, 'retry');
   resumeRun(run, open, resumeRetried);

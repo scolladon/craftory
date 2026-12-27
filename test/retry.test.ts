@@ -360,12 +360,34 @@ describe('a retry', () => {
 
     // Assert
     expect(paused).toBe(
-      'craftory pause came before the launch of T-001: craftory start goes on',
+      'craftory pause came before the resume of T-001: craftory start goes on',
     );
     expect(whilePaused).toBe(0);
     expect(end).toBe('ended');
     expect(resumesOfRetry()).toBe(1);
   });
+
+  it.each(['park', 'skip'] as const)(
+    'Given a %s of the item that comes while the CLI is checked, When the check has passed, Then the retry is carried out',
+    async (kind) => {
+      // Arrange
+      const sut = start;
+      const { path } = run.project;
+      retry();
+      stubClaude(root, 'faithful', FULL_ID, undefined, NEXT_VERSION);
+      meanwhile('stop', { kind, path, item: 'T-001', origin: 'cli' });
+
+      // Act
+      const result = await toEnd(sut(run));
+
+      // Assert
+      expect(result).toBe('ended');
+      expect(kinds()).toContain(kind);
+      expect(
+        resumeCalls().filter(([, , fullId]) => fullId === BLOCKED_ID),
+      ).toHaveLength(1);
+    },
+  );
 
   it('Given an old session that Claude Code no longer lists, When its item is retried, Then start says that the stop failed and resumes nothing', async () => {
     // Arrange

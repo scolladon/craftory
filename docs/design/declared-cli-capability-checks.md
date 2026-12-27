@@ -250,7 +250,7 @@ A version that cannot be read names no CLI. A pass kept for `unknown` is never u
 | An item | In `buildFrom`, first in each turn of the loop | `refuseToLaunch` comes after it, and looks again at the other starts and at the orders |
 | A cleanup | In `cleanUp`, when leftovers with a run id are found, before the stop of the old session | The leftovers are read again after it, then `refuseBuilding` |
 | A resume after a crash | In `handedOff`, before `resumeRun`, and only when a resume is left (two at most) | `resumeRun` reads the run again |
-| The resume of a retry | First in `carryOutRetry`, then `refuseReplaced`, `openRun` and `refuseHeldBack` | The status of the run is not removed yet. A newer start may have resumed the run during the probe, or a `pause --now` cut it. A pause that finds the status cuts nothing: its line refuses the resume, and the retry waits for the next `start` |
+| The resume of a retry | First in `carryOutRetry`, then `refuseReplaced`, `openRun` and `refusePaused` | The status of the run is not removed yet. A newer start may have resumed the run during the probe, or a `pause --now` cut it. A pause that finds the status cuts nothing: its line refuses the resume, and the retry waits for the next `start`. A `park` or a `skip` of the item leaves the retry as it is, as before the start |
 
 **An open run.** `start` adopts a live run before any check, and watches it with its cap. A check comes only when a session must be launched:
 
