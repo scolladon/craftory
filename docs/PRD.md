@@ -732,7 +732,7 @@ CLI.
 
 | # | Risk | Answer |
 |---|---|---|
-| R1 | Claude Code changes under it. craftory needs behaviours the docs do not describe (PB1, PB2, PB10). | ports, capability checks at preflight, a declared version range |
+| R1 | Claude Code changes under it. craftory needs behaviours the docs do not describe (PB1, PB2, PB10). | ports, capability checks at preflight, a declared list of tested versions |
 | R2 | The owner stays the bottleneck (E3). Autonomy without fast answers changes little. | phone push; `on-blocked: next`; parallel work is a later decision (§17) |
 | R3 | Unattended runs burn tens of millions of tokens, and an estimate missed by 70 % (E13). | caps checked on every poll; estimate approval |
 | R4 | A session tampers with its guard, with the craftory home, or with the answers (E20, SAF-6). | read-only copy, hash check, the guard's deny over a repository hook (PB14), widening orders confirmed in a session that loads the owner's settings only (D9); the limits of SAF-6 and SAF-7 are stated |
