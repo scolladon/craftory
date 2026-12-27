@@ -1,9 +1,10 @@
 import { rmSync } from 'node:fs';
+import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { EstimateSettings } from '../src/estimate-settings.ts';
 import type * as Journal from '../src/journal.ts';
 import { start } from '../src/start.ts';
-import { remoteIn } from './git.ts';
+import { publish, remoteIn } from './git.ts';
 import { type Cut, cutAt, openScene, type Scene, toEnd } from './scene.ts';
 import { recordFinished, recordSpend } from './spend.ts';
 
@@ -22,12 +23,11 @@ const SIZES = {
   'T-002': 'M',
   'T-004': 'XL',
 };
-const BACKLOG = [
-  ...Object.entries(SIZES).map(
-    ([id, size]) => `- [ ] **${id}** Item\n  - size: ${size}\n`,
-  ),
-  '- [ ] **T-003** Item\n',
-].join('');
+const sized = (sizes: Readonly<Record<string, string>>): string =>
+  Object.entries(sizes)
+    .map(([id, size]) => `- [ ] **${id}** Item\n  - size: ${size}\n`)
+    .join('');
+const BACKLOG = `${sized(SIZES)}- [ ] **T-003** Item\n`;
 const CAP = 20_000_000;
 const CAPPED = `cap ${CAP} tokens`;
 const NO_ERROR = 'no past error yet';
@@ -151,6 +151,54 @@ describe('the estimate of an item', () => {
     );
   });
 
+  it('Given an item of its size that was launched and is not finished, When the next item is started, Then it leaves the median', async () => {
+    // Arrange
+    const sut = startWith;
+    const { home, path } = scene;
+    const run = { path, item: 'F-001', name: 'open', stateDir: 'open' };
+    scene.append({
+      kind: 'launch',
+      ...run,
+      prompt: 'F-001',
+      flags: [],
+      approvals: {},
+    });
+    scene.append({
+      kind: 'session',
+      path,
+      name: 'open',
+      shortId: 'open',
+      fullId: 'open',
+    });
+    recordSpend(home, 'open', 40);
+    scene.append({ kind: 'blocked', path, item: 'F-001', reason: 'red' });
+    scene.append({ kind: 'settled', path, stateDir: 'open' });
+
+    // Act
+    await sut({ S: 5 }, 'T-001');
+
+    // Assert
+    expect(figures()).toEqual([5]);
+  });
+
+  it.each([
+    { place: 'first', spends: [undefined, 10] },
+    { place: 'last', spends: [10, undefined] },
+  ])(
+    'Given a finished item whose $place launch has an unknown spend, When the next item is started, Then it leaves the median',
+    async ({ spends }) => {
+      // Arrange
+      const sut = startWith;
+      recordFinished(scene, 'F-001', ...spends);
+
+      // Act
+      await sut({ S: 5 });
+
+      // Assert
+      expect(figures()).toEqual([5]);
+    },
+  );
+
   it('Given finished items with a launch whose spend is unknown, When the next item is started, Then they leave the median and the past error', async () => {
     // Arrange
     const sut = startWith;
@@ -235,6 +283,37 @@ describe('the estimate of an item', () => {
     },
   );
 
+  it('Given a finished item of another size, When the next item is started, Then its error counts', async () => {
+    // Arrange
+    const sut = startWith;
+    estimated('F-005', 10);
+    recordFinished(scene, 'F-005', 13);
+
+    // Act
+    await sut({ S: 5 });
+
+    // Assert
+    expect(scene.printed()).toContain(
+      `T-001: estimate 5 tokens (default of size S); ${CAPPED}; past error 30 % (items: 1, worst 30 %)`,
+    );
+  });
+
+  it('Given a finished item estimated twice, When the next item is started, Then its error is the one of the last estimate', async () => {
+    // Arrange
+    const sut = startWith;
+    estimated('F-001', 100);
+    estimated('F-001', 10);
+    finish(13);
+
+    // Act
+    await sut({});
+
+    // Assert
+    expect(scene.printed()).toContainEqual(
+      expect.stringContaining('past error 30 % (items: 1, worst 30 %)'),
+    );
+  });
+
   it('Given an item that was launched, When it is built again, Then no other estimate is recorded nor shown', async () => {
     // Arrange
     const sut = startWith;
@@ -281,7 +360,7 @@ describe('the estimate of an item', () => {
     { changed: 'default', settings: { S: 6 }, cap: CAP, figures: [5, 6] },
     { changed: 'cap', settings: { S: 5 }, cap: 21, figures: [5, 5] },
   ])(
-    'Given an estimate recorded and never launched, When the $changed changed and the item is started, Then a new line holds it',
+    'Given an estimate recorded and never launched, When the $changed changed and the item is started, Then a new line holds it and the cap is shown',
     async ({ settings, cap, figures: expected }) => {
       // Arrange
       const sut = start;
@@ -302,6 +381,9 @@ describe('the estimate of an item', () => {
       // Assert
       expect(figures()).toEqual(expected);
       expect(estimates().at(-1)?.cap).toBe(cap);
+      expect(scene.printed()).toContainEqual(
+        expect.stringContaining(`; cap ${cap} tokens; `),
+      );
     },
   );
 
@@ -412,6 +494,19 @@ describe('the estimate of an item', () => {
     expect(launched()).toEqual(['T-001']);
   });
 
+  it('Given an estimate to approve that changed once, When the item is started again with the same default, Then no other line is recorded', async () => {
+    // Arrange
+    const sut = startWith;
+    await sut({ S: 5, approval: 'always' });
+    await sut({ S: 6, approval: 'always' });
+
+    // Act
+    await sut({ S: 6, approval: 'always' });
+
+    // Assert
+    expect(figures()).toEqual([5, 6]);
+  });
+
   it('Given an estimate to approve, When the item is launched with none, Then a line with no tokens replaces it', async () => {
     // Arrange
     const sut = startWith;
@@ -487,6 +582,27 @@ describe('the estimate of an item', () => {
     expect(end).toBe('ended');
     expect(launched()).toEqual(['T-001']);
     expect(estimates().map(({ item }) => item)).toEqual(['T-001', 'T-003']);
+  });
+
+  it('Given a size published while an item builds, When the next item of the loop comes, Then its estimate follows that size', async () => {
+    // Arrange
+    const sut = startWith;
+    const author = join(scene.root, 'author');
+    const sizes = sized({ ...SIZES, 'T-003': 'L' });
+    scene.answerAs('faithful');
+    vi.mocked(console.log).mockImplementation((line) => {
+      if (String(line).startsWith('T-001: estimate'))
+        publish(author, 'BACKLOG.md', sizes);
+    });
+
+    // Act
+    await sut({ S: 5, L: 9, approval: 9 });
+
+    // Assert
+    expect(estimates()).toMatchObject([
+      { item: 'T-001', tokens: 5 },
+      { item: 'T-003', tokens: 9 },
+    ]);
   });
 
   it.each<Cut>([

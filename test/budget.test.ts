@@ -153,6 +153,25 @@ describe('the budget of an item', () => {
     },
   );
 
+  it.each([{ tokens: 5 }, { tokens: 50_000_000 }])(
+    'Given an item estimated at $tokens tokens, When its budget is read, Then its cap is the one of the project',
+    ({ tokens }) => {
+      // Arrange
+      const sut = itemBudget;
+      const item = 'T-001';
+      openJournal([
+        { kind: 'estimate', path: TOY, item, tokens, cap: 100 },
+        ...launch(item, 'first'),
+      ]);
+
+      // Act
+      const result = sut(home, PROJECT, item);
+
+      // Assert
+      expect(result.cap).toBe(100);
+    },
+  );
+
   it.each([
     { given: 'with no transcript', tokens: undefined, spent: 120 },
     { given: 'that spent more since', tokens: 150, spent: 150 },

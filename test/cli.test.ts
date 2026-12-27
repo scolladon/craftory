@@ -602,10 +602,10 @@ describe('craftory', () => {
       expect(questions).toEqual(['accept T-001 in toy? [y/N] ']);
     });
 
-    const estimateLine = (tokens: number | undefined): void =>
+    const estimateLine = (tokens: number | undefined, path = checkout): void =>
       appendEvent(join(home, 'journal'), {
         kind: 'estimate',
-        path: checkout,
+        path,
         item: 'T-001',
         ...(tokens === undefined ? {} : { tokens }),
         cap: 30,
@@ -645,6 +645,35 @@ describe('craftory', () => {
           { kind: 'accept', item: 'T-001', origin: 'cli' },
           { kind: 'accept', item: 'T-001', origin: 'cli' },
         ]);
+      },
+    );
+
+    it.each([
+      {
+        given: 'an estimate of the same item in another project',
+        arrange: () => estimateLine(7, root),
+      },
+      {
+        given: 'an estimate and the launch that followed it',
+        arrange: () => {
+          estimateLine(7);
+          launchItem('T-001');
+        },
+      },
+    ])(
+      'Given $given, When the item is accepted, Then its question names no estimate',
+      async ({ arrange }) => {
+        // Arrange
+        const sut = craftory;
+        await invoke(...INIT);
+        arrange();
+        const { input, output, questions } = terminal('y');
+
+        // Act
+        await sut({ ...invocation('accept', 'T-001'), input, output });
+
+        // Assert
+        expect(questions).toEqual(['accept T-001 in toy? [y/N] ']);
       },
     );
 

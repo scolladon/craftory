@@ -266,6 +266,12 @@ describe('widenedEstimates', () => {
       after: { approval: 20, M: 15 },
       expected: ['estimate-M=15', 'estimate-approval=20'],
     },
+    {
+      change: 'always to a number and a default under it',
+      before: { approval: 'always', M: 30 },
+      after: { approval: 10, M: 5 },
+      expected: ['estimate-M=5', 'estimate-approval=10'],
+    },
   ])(
     'Given a change of $change, When what widens is asked, Then it is $expected',
     ({ before, after, expected }) => {
