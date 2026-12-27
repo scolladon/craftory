@@ -65,7 +65,13 @@ describe('estimatesFrom', () => {
       entry: 'estimate-approval=maybe',
       message: 'not a number of tokens: maybe',
     },
-    ...['estimate-XL=5', 'estimate-M', 'estimate-=5'].map((entry) => ({
+    ...[
+      'estimate-XL=5',
+      'estimate-M',
+      'estimate-=5',
+      'estimate-estimate-M=5',
+      'estimate-M=5\n',
+    ].map((entry) => ({
       entry,
       message: `not an estimate: ${entry}; give estimate-S, estimate-M or estimate-L=<tokens>, or estimate-approval=always, never or <tokens>`,
     })),

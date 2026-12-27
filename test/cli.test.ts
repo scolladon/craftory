@@ -677,6 +677,23 @@ describe('craftory', () => {
       },
     );
 
+    it('Given an estimate to approve and a park of its item, When the item is accepted, Then the question still names the estimate', async () => {
+      // Arrange
+      const sut = craftory;
+      await invoke(...INIT);
+      estimateLine(7);
+      await invoke('park', 'T-001');
+      const { input, output, questions } = terminal('y');
+
+      // Act
+      await sut({ ...invocation('accept', 'T-001'), input, output });
+
+      // Assert
+      expect(questions).toEqual([
+        'accept T-001 in toy with an estimate of 7 tokens and a cap of 30? [y/N] ',
+      ]);
+    });
+
     it('Given an estimate of T-001 to approve, When T-002 is accepted, Then its question names no estimate', async () => {
       // Arrange
       const sut = craftory;

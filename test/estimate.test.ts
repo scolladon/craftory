@@ -158,7 +158,7 @@ describe('the estimate of an item', () => {
     );
   });
 
-  it('Given an item of its size that was launched and is not finished, When the next item is started, Then it leaves the median', async () => {
+  it('Given a finished item and one that was launched and is not finished, When the next item is started, Then only the finished one is in the median', async () => {
     // Arrange
     const sut = startWith;
     const { home, path } = scene;
@@ -180,12 +180,13 @@ describe('the estimate of an item', () => {
     recordSpend(home, 'open', 40);
     scene.append({ kind: 'blocked', path, item: 'F-001', reason: 'red' });
     scene.append({ kind: 'settled', path, stateDir: 'open' });
+    recordFinished(scene, 'F-002', 10);
 
     // Act
-    await sut({ S: 5 }, 'T-001');
+    await sut({}, 'T-001');
 
     // Assert
-    expect(figures()).toEqual([5]);
+    expect(figures()).toEqual([10]);
   });
 
   it.each([
@@ -673,6 +674,7 @@ describe('the estimate of an item', () => {
   it.each([
     { given: 'a park of another item', kind: 'park', item: 'T-002' },
     { given: 'a skip of another item', kind: 'skip', item: 'T-002' },
+    { given: 'an accept of that item', kind: 'accept', item: 'T-001' },
     {
       given: 'a park in another project',
       kind: 'park',
