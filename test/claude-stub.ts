@@ -50,7 +50,7 @@ appendFileSync(
 // The other modes are the same as `faithful`, but for a check session, which has no prompt.
 // Modes `hookless` and `envless`: its hooks do not run, or get no env. With `resumed-`, at its resume only.
 // Mode `late`: its first listing has no pid.
-// Mode `copying`: its resume starts a copy.
+// Mode `copying`: its resume starts a copy, whose hooks run: only the id tells it.
 const RESUMED = 'resumed-';
 const CHECKED = [
   'hookless',
@@ -115,9 +115,9 @@ const startCheck = (launch: readonly string[], moment = ''): void => {
 };
 
 const resumeCheck = (launch: readonly string[], id: string): void => {
-  const isCopy = mode === 'copying';
-  process.stdout.write(`backgrounded · ${isCopy ? COPY_ID : id} · resumed\n`);
-  if (!isCopy) startCheck(launch, RESUMED);
+  const answered = mode === 'copying' ? COPY_ID : id;
+  process.stdout.write(`backgrounded · ${answered} · resumed\n`);
+  startCheck(launch, RESUMED);
 };
 
 const sessionAt = (launch: readonly string[], index: number): object => ({
