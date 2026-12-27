@@ -49,19 +49,30 @@ export const readEvents = (home: string): readonly RecordedEvent[] => {
     .map(parsedLine<RecordedEvent>(events));
 };
 
+const readEventsSoFar = (home: string): readonly RecordedEvent[] => {
+  const events = join(home, EVENTS_FILE);
+  if (lstatSync(events, { throwIfNoEntry: false }) === undefined) return [];
+  return readEvents(home);
+};
+
 export const eventsOf = (
   home: string,
   fullId: string,
-): readonly RecordedEvent[] => {
-  const events = join(home, EVENTS_FILE);
-  if (lstatSync(events, { throwIfNoEntry: false }) === undefined) return [];
-  return readEvents(home).filter(
-    ({ payload }) => payload.session_id === fullId,
-  );
-};
+): readonly RecordedEvent[] =>
+  readEventsSoFar(home).filter(({ payload }) => payload.session_id === fullId);
 
-// A session that enters a worktree takes its transcript along: only its last event has the path.
+// By session id. A session that enters a worktree takes its transcript along: only its last event has the path.
+export const transcriptsIn = (
+  home: string,
+): ReadonlyMap<unknown, string | undefined> =>
+  new Map(
+    readEventsSoFar(home).map(({ payload }) => [
+      payload.session_id,
+      payload.transcript_path,
+    ]),
+  );
+
 export const transcriptOf = (
   home: string,
   fullId: string,
-): string | undefined => eventsOf(home, fullId).at(-1)?.payload.transcript_path;
+): string | undefined => transcriptsIn(home).get(fullId);

@@ -438,6 +438,30 @@ describe('the estimate of an item', () => {
     expect(launched()).toEqual(['T-002']);
   });
 
+  it.each([{ read: 'estimates' }, { read: 'caps' }] as const)(
+    'Given another start that begins while the $read are read for the launch, When an item is started, Then this start gives way, and records and launches nothing',
+    async ({ read }) => {
+      // Arrange
+      const sut = start;
+      const settings = { ...scene.run.project, estimates: { S: 5 } };
+      const project = {
+        ...settings,
+        get [read]() {
+          scene.append({ kind: 'start', path: scene.path, origin: 'cli' });
+          return settings[read];
+        },
+      };
+
+      // Act
+      const end = await toEnd(sut({ ...scene.run, project }));
+
+      // Assert
+      expect(end).toBe('a newer craftory start took over toy');
+      expect(estimates()).toEqual([]);
+      expect(launched()).toEqual([]);
+    },
+  );
+
   it('Given an item whose estimate needs no approval, When it is done, Then the next one waits for the approval of its own', async () => {
     // Arrange
     const sut = startWith;

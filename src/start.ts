@@ -422,9 +422,11 @@ const build = async (
   await cleanUp(run);
 };
 
+// Another start can launch the item while the transcripts are read: each check comes after.
 const refuseToLaunch = (run: Ordered, item: string): void => {
+  const budget = itemBudget(run.home, run.project, item);
   refuseBuilding(run);
-  refuseSpent(itemBudget(run.home, run.project, item), item);
+  refuseSpent(budget, item);
   refuseOpen(run, item);
 };
 
@@ -436,8 +438,8 @@ const buildFrom = async (
   let scope = fetched;
   let item = first;
   while (item !== undefined) {
-    refuseToLaunch(run, item);
     const offer = offerOf(run.home, run.project, scope.items, item);
+    refuseToLaunch(run, item);
     if (offer !== undefined) recordOffer(run.home, run.project, offer);
     if (offer?.needsApproval) return;
     tellKeptByDiscard(run.home, run.project.path, item);

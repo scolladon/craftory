@@ -51,18 +51,19 @@ export const estimateEntriesOf = (
   );
 
 // With no estimate there is no figure to compare: the owner decides.
+// A value that craftory did not write asks too.
 export const needsApproval = (
   { approval = NEVER }: EstimateSettings = {},
   tokens: number | undefined,
 ): boolean => {
-  if (typeof approval === 'string') return approval === ALWAYS;
+  if (typeof approval !== 'number') return approval !== NEVER;
   return tokens === undefined || tokens >= approval;
 };
 
 // From this many tokens on, the owner approves.
 const thresholdOf = ({ approval = NEVER }: EstimateSettings): number => {
   if (typeof approval === 'number') return approval;
-  return approval === ALWAYS ? 0 : Number.POSITIVE_INFINITY;
+  return approval === NEVER ? Number.POSITIVE_INFINITY : 0;
 };
 
 // A default can take its size under the threshold, and so out of the approval.

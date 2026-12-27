@@ -140,6 +140,40 @@ describe('needsApproval', () => {
   );
 });
 
+// A record of the project that the owner edited by hand.
+const editedApproval = (approval: string): EstimateSettings =>
+  JSON.parse(JSON.stringify({ approval }));
+
+describe('an approval that is no known word nor a number', () => {
+  it.each(['Always', '10000000', ''])(
+    'Given the approval "%s", When it is asked if the owner approves an estimate first, Then the answer is yes',
+    (approval) => {
+      // Arrange
+      const sut = needsApproval;
+
+      // Act
+      const result = sut(editedApproval(approval), 1);
+
+      // Assert
+      expect(result).toBe(true);
+    },
+  );
+
+  it.each(['Always', '10000000', ''])(
+    'Given the approval "%s", When it moves to never, Then that widens',
+    (approval) => {
+      // Arrange
+      const sut = widenedEstimates;
+
+      // Act
+      const result = sut(editedApproval(approval), { approval: 'never' });
+
+      // Assert
+      expect(result).toEqual(['estimate-approval=never']);
+    },
+  );
+});
+
 describe('widenedEstimates', () => {
   it.each<{
     change: string;

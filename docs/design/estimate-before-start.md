@@ -99,6 +99,7 @@ export type Project = { …; readonly estimates?: EstimateSettings };
 | `estimate-approval=never`, or none set | No approval. The estimate is still recorded and shown |
 
 `needsApproval`: `never` or unset gives false. `always` gives true. A number gives true with no tokens, else `tokens >= threshold`, as a cap is reached at its figure.
+Any other value, written by hand in `projects.json`, counts as `always`: only `never` or no value means no approval.
 
 What asks for a yes, compared on the complete settings, in the one question of `confirmChanges`:
 
@@ -175,9 +176,8 @@ No reader of the journal takes `estimate` for a closing, an outcome or a standin
 
 ```ts
 // src/start.ts, in buildFrom, for each item
-refuseBuilding(run);
-refuseSpent(…); refuseOpen(…);                                   // as today
-const offer = offerOf(run.home, run.project, scope.items, item);
+const offer = offerOf(run.home, run.project, scope.items, item); // reads the transcripts: slow
+refuseToLaunch(run, item);                                       // reads the spend, then refuseBuilding, refuseSpent, refuseOpen
 if (offer !== undefined) recordOffer(run.home, run.project, offer);
 if (offer?.needsApproval) return;
 ```
@@ -189,7 +189,10 @@ if (offer?.needsApproval) return;
 | The item has a `launch` line in this project | It started before. Its estimate covers all its launches, as its cap does |
 | An `accept` line of the item comes after its last `estimate` line | It is approved. An `accept` given before there was a figure approves none |
 
-From this read to the launch line there is no call of `claude`, `gh` or `git`. `buildFrom` needs the items of the backlog, so `start` fetches once before it picks the item:
+The transcripts take seconds to read when many items are finished, and another start can launch the item in that time.
+So each check that refuses a launch comes after the last of these reads. From there to the launch line nothing is slow: no transcript is read, and `claude`, `gh` and `git` are not called.
+
+`buildFrom` needs the items of the backlog, so `start` fetches once before it picks the item:
 
 ```ts
 await cleanUp(run);
@@ -267,7 +270,7 @@ await confirmChanges(invocation, () => [acceptanceOf(home, project, item)]);    
 - An item that ran before `always` was set is not asked for when it is started again.
 - Estimates are asked one at a time, when the turn of the item comes. Under `always` each item ends `start` once.
 - An estimate of zero tokens gives a past error that is not a number. It needs finished items that spent nothing. Never seen.
-- Cost: 60 ms for the 4 sessions of the toy project, Node 22.22.3, warm. Once per item, not on each poll. It grows with the finished items and with the events file.
+- Cost: 60 ms for the 4 sessions of the toy project, Node 22.22.3, warm. Once per item, not on each poll. It grows with the finished items and with the events file, which `spendOf` reads once.
 
 ### The files
 
@@ -281,8 +284,9 @@ await confirmChanges(invocation, () => [acceptanceOf(home, project, item)]);    
 | `src/start.ts` | The gate in `buildFrom`; the fetch moved from `buildNext` to `start` |
 | `src/cli.ts` | `Settings`, `settingsFrom`, `wideningOf`, `settledBy`, `writePolicy`, `runPolicy`; `acceptItem`; `USAGE`; `CAP_LIMIT` |
 | `src/approvals.ts` | The message of a bad entry |
+| `src/meter.ts`, `src/recorder.ts` | The events file is read once for all the sessions, no longer once for each |
 
-`budget.ts`, `caps.ts`, `meter.ts`, `retry.ts`, `guard.ts`, `scope.ts`, `scheduler.ts`, `project-state.ts` and `craft.ts` do not change.
+`budget.ts`, `caps.ts`, `retry.ts`, `guard.ts`, `scope.ts`, `scheduler.ts`, `project-state.ts` and `craft.ts` do not change.
 
 This design was not drafted in code. The spends and the 60 ms come from `spendOf` run on the real home, read only.
 

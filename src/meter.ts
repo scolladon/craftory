@@ -1,7 +1,7 @@
 import { existsSync, globSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { isOpening, linesOf } from './hand-off.ts';
-import { parsedLine, transcriptOf } from './recorder.ts';
+import { parsedLine, transcriptsIn } from './recorder.ts';
 
 const USAGE_FIELDS = [
   'input_tokens',
@@ -36,6 +36,7 @@ export type SessionSpend = {
 };
 
 type Session = Pick<SessionSpend, 'kind' | 'item' | 'name'>;
+type Recorded = Session & { readonly fullId: string };
 
 const LINE_END = '\n';
 const TRANSCRIPT_END = '.jsonl';
@@ -94,13 +95,7 @@ const tokensIfAny = (transcript: string | undefined): number | undefined =>
     ? undefined
     : tokensOf(transcript);
 
-// A little under what Claude Code bills: 1.8 % on 21 sessions, 20.8 % on the worst one.
-// Some calls are in no file, and the true total is written only when a session stops.
-export const spendOf = (
-  home: string,
-  path: string,
-  isWanted: (session: Session) => boolean = everySession,
-): readonly SessionSpend[] => {
+const sessionsIn = (home: string, path: string): readonly Recorded[] => {
   const lines = linesOf(home, path);
   const openings = lines.filter(isOpening);
   return lines
@@ -109,10 +104,21 @@ export const spendOf = (
       const opening = openings.find((line) => line.name === name);
       if (opening === undefined) throw new Error(`no launch line for ${name}`);
       return { kind: opening.kind, item: opening.item, name, fullId };
-    })
-    .filter(isWanted)
-    .map(({ fullId, ...session }) => {
-      const tokens = tokensIfAny(transcriptOf(home, fullId));
-      return { ...session, tokens };
     });
+};
+
+// A little under what Claude Code bills: 1.8 % on 21 sessions, 20.8 % on the worst one.
+// Some calls are in no file, and the true total is written only when a session stops.
+export const spendOf = (
+  home: string,
+  path: string,
+  isWanted: (session: Session) => boolean = everySession,
+): readonly SessionSpend[] => {
+  const wanted = sessionsIn(home, path).filter(isWanted);
+  if (wanted.length === 0) return [];
+  const transcripts = transcriptsIn(home);
+  return wanted.map(({ fullId, ...session }) => {
+    const tokens = tokensIfAny(transcripts.get(fullId));
+    return { ...session, tokens };
+  });
 };
