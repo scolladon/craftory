@@ -306,7 +306,7 @@
   - engine: craft
   - Delivers: the Meter port: spend read from the transcripts of every session craftory started, sub-agents included, counted once per billed turn. Item sessions and system sessions are reported apart.
   - Evidence: tests on transcript fixtures taken from the toy runs: the total equals the sum counted by hand; a sub-agent's tokens are in it; a turn that appears twice is counted once.
-- [ ] **F-028** Caps: stop at the cap, a `capped` item, a raise on the same run
+- [x] **F-028** Caps: stop at the cap, a `capped` item, a raise on the same run — [design](docs/design/caps-stop-raise-resume.md)
   - covers: BUD-1, BUD-3, BUD-5
   - size: M
   - deps: F-019, F-020, F-026, F-027

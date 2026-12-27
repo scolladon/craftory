@@ -8,6 +8,7 @@ const STANDINGS = {
   done: 'done',
   'awaiting-merge': 'awaiting-merge',
   blocked: 'blocked',
+  capped: 'capped',
   skip: 'skipped',
   halted: 'halted',
 } as const;

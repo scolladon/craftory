@@ -30,11 +30,24 @@ export const recordEvent = (
   );
 };
 
-export const readEvents = (home: string): readonly RecordedEvent[] =>
-  readFileSync(join(home, EVENTS_FILE), 'utf8')
+// The error of `JSON.parse` holds a piece of the line: a transcript can hold a secret.
+export const parsedLine =
+  <Entry>(file: string) =>
+  (line: string): Entry => {
+    try {
+      return JSON.parse(line);
+    } catch {
+      throw new Error(`a line of ${file} is not JSON`);
+    }
+  };
+
+export const readEvents = (home: string): readonly RecordedEvent[] => {
+  const events = join(home, EVENTS_FILE);
+  return readFileSync(events, 'utf8')
     .split(LINE_END)
     .filter((line) => line !== '')
-    .map((line): RecordedEvent => JSON.parse(line));
+    .map(parsedLine<RecordedEvent>(events));
+};
 
 export const eventsOf = (
   home: string,

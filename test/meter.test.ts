@@ -67,6 +67,51 @@ const CLEANUP_LINES = readFileSync(recorded(CLEANUP_ID), 'utf8').split('\n');
 const HALF_LINE = CLEANUP_LINES[1]?.slice(0, 100);
 const TORN_TRANSCRIPT = `${CLEANUP_LINES[0]}\n${HALF_LINE}`;
 
+const USAGE_FIELDS = [
+  'input_tokens',
+  'output_tokens',
+  'cache_read_input_tokens',
+  'cache_creation_input_tokens',
+];
+const SOUND_VALUES = ['0', '7', '500'];
+// Undefined leaves the field out.
+const BAD_VALUES = [
+  undefined,
+  'null',
+  '"SECRET"',
+  '"7"',
+  '-7',
+  '1.5',
+  '1e999',
+  'true',
+  '{}',
+  '[7]',
+];
+const SEED = 20_261_226;
+const RUNS = 300;
+const MODULUS = 2_147_483_647;
+const MULTIPLIER = 48_271;
+
+// The same numbers on each run: a failure can be read again.
+const seeded = (seed: number) => {
+  let state = seed;
+  return (below: number): number => {
+    state = (state * MULTIPLIER) % MODULUS;
+    return state % below;
+  };
+};
+
+const usageText = (values: readonly (string | undefined)[]): string =>
+  `{${values
+    .flatMap((value, index) =>
+      value === undefined ? [] : [`"${USAGE_FIELDS[index]}":${value}`],
+    )
+    .join(',')}}`;
+const unsoundIn = (home: string): string =>
+  `a line of ${join(home, 'transcript.jsonl')} holds a bad count of tokens`;
+const turnText = (requestId: number, usage: string): string =>
+  `{"requestId":"${requestId}","message":{"usage":${usage}}}\n`;
+
 describe('meter', () => {
   let home: string;
   let journal: string;
@@ -238,12 +283,94 @@ describe('meter', () => {
     });
   });
 
-  it('Given a transcript with a broken line that is ended, When the spend is read, Then it throws', () => {
+  it('Given a transcript with a broken line that is ended, When the spend is read, Then it throws and names the file, not the line', () => {
     // Arrange
     const sut = spendOf;
     writeTranscript(`${TORN_TRANSCRIPT}\n`);
 
     // Act / Assert
-    expect(() => sut(home, TOY)).toThrow(SyntaxError);
+    expect(() => sut(home, TOY)).toThrow(
+      new Error(`a line of ${join(home, 'transcript.jsonl')} is not JSON`),
+    );
+  });
+
+  it.each([
+    { given: 'an empty usage', usage: '{}' },
+    { given: 'a null usage', usage: 'null' },
+    { given: 'a null field', usage: usageText(['7', 'null', '0', '0']) },
+    { given: 'a text field', usage: usageText(['7', '"SECRET"', '0', '0']) },
+    { given: 'a field under zero', usage: usageText(['7', '-7', '0', '0']) },
+    { given: 'an endless field', usage: usageText(['7', '1e999', '0', '0']) },
+  ])(
+    'Given a transcript with $given after a sound turn, When the spend is read, Then it throws and names the file alone',
+    ({ usage }) => {
+      // Arrange
+      const sut = spendOf;
+      const sound = turnText(1, usageText(['500', '0', '0', '0']));
+      writeTranscript(`${sound}${turnText(2, usage)}`);
+
+      // Act / Assert
+      expect(() => sut(home, TOY)).toThrow(new Error(unsoundIn(home)));
+    },
+  );
+
+  it('Given any mix of sound and bad token counts, When the spend is read, Then it is the sum of sound counts, or it throws and names the file alone', () => {
+    // Arrange
+    const sut = spendOf;
+    const below = seeded(SEED);
+    const pick = <Value>(values: readonly Value[]): Value =>
+      values[below(values.length)] as Value;
+    const transcripts = Array.from({ length: RUNS }, () =>
+      Array.from({ length: 1 + below(3) }, () =>
+        USAGE_FIELDS.map(() =>
+          pick(below(8) === 0 ? BAD_VALUES : SOUND_VALUES),
+        ),
+      ),
+    );
+    const isSound = (value: string | undefined): boolean =>
+      value !== undefined && SOUND_VALUES.includes(value);
+    const expected = transcripts.map((turns) =>
+      turns.flat().every(isSound)
+        ? turns.flat().reduce((sum, value) => sum + Number(value), 0)
+        : unsoundIn(home),
+    );
+    const readSpend = (
+      turns: readonly (readonly (string | undefined)[])[],
+    ): number | string | undefined => {
+      writeTranscript(
+        turns.map((turn, id) => turnText(id, usageText(turn))).join(''),
+      );
+      try {
+        return sut(home, TOY, ({ kind }) => kind === 'cleanup')[0]?.tokens;
+      } catch (error) {
+        return (error as Error).message;
+      }
+    };
+
+    // Act
+    const result = transcripts.map(readSpend);
+
+    // Assert
+    expect(result).toEqual(expected);
+  });
+
+  it('Given a broken transcript of another session, When the spend of one session is asked, Then its row alone is given', () => {
+    // Arrange
+    const sut = spendOf;
+    writeTranscript(`${TORN_TRANSCRIPT}\n`);
+    recordTranscript(BUILD_ID, recorded(BUILD_ID));
+
+    // Act
+    const result = sut(
+      home,
+      TOY,
+      ({ kind, item, name }) =>
+        kind === BUILD_ROW.kind &&
+        item === BUILD_ROW.item &&
+        name === BUILD_ROW.name,
+    );
+
+    // Assert
+    expect(result).toEqual([BUILD_ROW]);
   });
 });

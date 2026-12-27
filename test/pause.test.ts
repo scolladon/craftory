@@ -22,6 +22,7 @@ import { calls, stubClaude } from './claude.ts';
 import { stubGh } from './gh.ts';
 import { createAuthor, git, publish, remoteIn } from './git.ts';
 import { endProcess, startProcess } from './process.ts';
+import { CAPS } from './scene.ts';
 import { writeStatus } from './session.ts';
 
 const FULL_ID = '92888960-5d0c-4b7e-9f43-0c7a3f1f5b11';
@@ -43,6 +44,7 @@ describe('cutRun', () => {
       engine: 'craft',
       channel: 'remote-control',
       policy: {},
+      caps: CAPS,
     };
   };
 

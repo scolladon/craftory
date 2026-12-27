@@ -39,8 +39,13 @@ const DECLARATION = [
 ];
 const LIMIT =
   'limit: a session runs as your user. It can change the hooks of craftory between two looks, write in its home, or answer its questions. Only a sandbox of the system prevents it.';
+const CAP_LIMIT =
+  'limit: a cap is compared with what the transcripts hold: 1.8 % under the bill on 21 sessions, 20.8 % on the worst one. The turn in flight is not seen, nor a session with no transcript.';
 const REQUIRED = ['--policy', 'push=always', '--policy', 'propose=always'];
-const INIT = ['init', ...REQUIRED];
+const CAPS = { item: 20_000_000, system: 1_000_000 };
+const CAP_ENTRIES = ['item-cap=20000000', 'system-cap=1000000'];
+const CAP_FLAGS = CAP_ENTRIES.flatMap((entry) => ['--policy', entry]);
+const INIT = ['init', ...REQUIRED, ...CAP_FLAGS];
 // With REQUIRED, no question is left but the one of a wider approval.
 const UNCHANGED = [
   '--policy',
@@ -168,10 +173,11 @@ describe('craftory', () => {
           engine: 'craft',
           channel: 'remote-control',
           policy: APPROVALS,
+          caps: CAPS,
         },
       ]);
       expect(print.mock.calls).toEqual(
-        [LIMIT, ...DECLARATION].map((line) => [line]),
+        [LIMIT, CAP_LIMIT, ...DECLARATION].map((line) => [line]),
       );
     });
 
@@ -204,6 +210,7 @@ describe('craftory', () => {
             teardown: 'always',
             'backlog-write': 'never',
           },
+          caps: {},
         },
       ]);
     });
@@ -212,6 +219,10 @@ describe('craftory', () => {
       {
         flags: ['--policy', 'push=ask'],
         message: 'not an approval: push=ask;',
+      },
+      {
+        flags: [...REQUIRED, '--policy', 'item-cap=20M'],
+        message: 'not a number of tokens: 20M',
       },
       {
         flags: [...REQUIRED, '--config', 'toy --policy integrate=always'],
@@ -417,6 +428,24 @@ describe('craftory', () => {
       // Assert
       expect(questions).toEqual([`replace toy at ${checkout}? [y/N] `]);
       expect(readProjects(home)).toMatchObject([{ name: 'toy', path: root }]);
+    });
+
+    it('Given a registered path and a terminal, When it is initialised again with a higher cap, Then one question names it and the yes registers it', async () => {
+      // Arrange
+      const sut = craftory;
+      await invoke(...INIT);
+      const { input, output, questions } = terminal('y');
+      const higher = ['--policy', 'item-cap=30000000', ...AS_BEFORE];
+
+      // Act
+      await sut({ ...invocation(...INIT, ...higher), input, output });
+
+      // Assert
+      expect(questions).toEqual(['approve item-cap=30000000 in toy? [y/N] ']);
+      expect(readProjects(home)[0]?.caps).toEqual({
+        ...CAPS,
+        item: 30_000_000,
+      });
     });
 
     it('Given a name registered at another path and a path registered under another name, When one init takes the name and widens the path, Then one question names both changes', async () => {
@@ -1011,6 +1040,59 @@ describe('craftory', () => {
       expect(resumes()).toHaveLength(1);
     });
 
+    it('Given a terminal and a blocked item, When it is retried with a higher cap, Then one question names both caps and the same session is resumed', async () => {
+      // Arrange
+      const sut = craftory;
+      await blockFirstItem();
+      const { input, output, questions } = terminal('y');
+      const order = invocation('retry', '--cap', '40000000', 'T-001');
+      const claude = stubClaude(root, 'blocked', FULL_ID);
+
+      // Act
+      await sut({ ...order, claude, input, output });
+
+      // Assert
+      expect(questions).toEqual([
+        'raise the cap of T-001 from 20000000 to 40000000 tokens? [y/N] ',
+      ]);
+      expect(kindsOf('retry')).toMatchObject([{ cap: 40_000_000 }]);
+      expect(resumes().map(({ args }) => args[2])).toEqual([FIRST_ID]);
+    });
+
+    it.each(NOT_YES)(
+      'Given a blocked item and $given, When it is retried with a higher cap, Then it throws and nothing is journaled',
+      async ({ answer }) => {
+        // Arrange
+        const sut = craftory;
+        await blockFirstItem();
+        const journaled = journal();
+        const order = invocation('retry', '--cap', '40000000', 'T-001');
+        const claude = stubClaude(root, 'blocked', FULL_ID);
+        const streams = answer === undefined ? {} : terminal(answer);
+
+        // Act / Assert
+        await expect(sut({ ...order, claude, ...streams })).rejects.toThrow(
+          new Error(
+            'nothing changed: raise the cap of T-001 from 20000000 to 40000000 tokens needs your yes at a terminal',
+          ),
+        );
+        expect(journal()).toEqual(journaled);
+      },
+    );
+
+    it.each(['20M', '0', '-1'])(
+      'Given the cap %s, When a retry is ordered, Then it throws and names it',
+      async (cap) => {
+        // Arrange
+        const sut = invoke;
+
+        // Act / Assert
+        await expect(sut('retry', `--cap=${cap}`, 'T-001')).rejects.toThrow(
+          new Error(`not a number of tokens: ${cap}`),
+        );
+      },
+    );
+
     it.each([
       {
         where: 'the project',
@@ -1389,7 +1471,12 @@ describe('craftory', () => {
       await sut('policy');
 
       // Assert
-      expect(print.mock.calls).toEqual([...SIX_LINES, [LIMIT]]);
+      expect(print.mock.calls).toEqual([
+        ...SIX_LINES,
+        ...CAP_ENTRIES.map((entry) => [entry]),
+        [LIMIT],
+        [CAP_LIMIT],
+      ]);
       expect(readdirSync(home)).not.toContain('journal');
     });
 
@@ -1419,6 +1506,7 @@ describe('craftory', () => {
           kind: 'policy',
           path: checkout,
           approvals,
+          caps: CAPS,
           origin: 'cli',
           at,
         })),
@@ -1430,7 +1518,9 @@ describe('craftory', () => {
         ['teardown=always'],
         ['external-send=always'],
         ['backlog-write=always'],
+        ...CAP_ENTRIES.map((entry) => [entry]),
         [LIMIT],
+        [CAP_LIMIT],
         ['applies from the next craftory start'],
       ]);
     });
@@ -1458,6 +1548,76 @@ describe('craftory', () => {
       },
     );
 
+    it.each(NOT_YES)(
+      'Given a project with no cap and $given, When its caps are set, Then it throws and nothing changes',
+      async ({ answer }) => {
+        // Arrange
+        const sut = answered;
+        await invoke('init', ...REQUIRED);
+        const before = readProjects(home);
+
+        // Act / Assert
+        await expect(sut(answer, 'policy', ...CAP_ENTRIES)).rejects.toThrow(
+          new Error(
+            'nothing changed: approve item-cap=20000000 and system-cap=1000000 in toy needs your yes at a terminal',
+          ),
+        );
+        expect(readProjects(home)).toEqual(before);
+        expect(readdirSync(home)).not.toContain('journal');
+      },
+    );
+
+    it('Given a project with no cap, When its caps are set, Then one yes is asked, its approvals are kept and the change is journaled', async () => {
+      // Arrange
+      const sut = craftory;
+      await invoke('init', ...REQUIRED);
+      const { input, output, questions } = terminal('y');
+
+      // Act
+      await sut({ ...invocation('policy', ...CAP_ENTRIES), input, output });
+
+      // Assert
+      expect(questions).toEqual([
+        'approve item-cap=20000000 and system-cap=1000000 in toy? [y/N] ',
+      ]);
+      expect(recordOf('toy')).toMatchObject({ policy: APPROVALS, caps: CAPS });
+      expect(readJournal(journalFile())).toEqual([
+        {
+          kind: 'policy',
+          path: checkout,
+          approvals: APPROVALS,
+          caps: CAPS,
+          origin: 'cli',
+          at,
+        },
+      ]);
+    });
+
+    it('Given a project with no cap, When policy is given nothing, Then no cap is printed', async () => {
+      // Arrange
+      const sut = invoke;
+      await sut('init', ...REQUIRED);
+      print.mockClear();
+
+      // Act
+      await sut('policy');
+
+      // Assert
+      expect(print.mock.calls).toEqual([...SIX_LINES, [LIMIT], [CAP_LIMIT]]);
+    });
+
+    it('Given a project with both caps and no terminal, When one is lowered, Then it is set and the other one is kept', async () => {
+      // Arrange
+      const sut = invoke;
+      await sut(...INIT);
+
+      // Act
+      await sut('policy', 'item-cap=5000000');
+
+      // Assert
+      expect(recordOf('toy')?.caps).toEqual({ ...CAPS, item: 5_000_000 });
+    });
+
     it('Given a refused backlog-write and no terminal, When the policy narrows push, Then both are refused', async () => {
       // Arrange
       const sut = invoke;
@@ -1474,7 +1634,7 @@ describe('craftory', () => {
       });
     });
 
-    it('Given an approval set by another order during the answer, When the owner says yes to a wider policy, Then one question was asked and both changes are kept', async () => {
+    it('Given an approval and a cap set by another order during the answer, When the owner says yes to a wider policy, Then one question was asked and all the changes are kept', async () => {
       // Arrange
       const sut = craftory;
       await invoke(...INIT);
@@ -1482,12 +1642,18 @@ describe('craftory', () => {
       const [record] = readProjects(home);
       if (record === undefined) throw new Error('no record');
       const policy = { ...APPROVALS, 'backlog-write': 'never' };
+      const caps = { ...CAPS, system: 500_000 };
       output.prependOnceListener('data', () =>
-        registerProject(home, { ...record, policy }),
+        registerProject(home, { ...record, policy, caps }),
       );
 
       // Act
-      await sut({ ...invocation('policy', 'integrate=always'), input, output });
+      const order = invocation(
+        'policy',
+        'integrate=always',
+        'item-cap=5000000',
+      );
+      await sut({ ...order, input, output });
 
       // Assert
       expect(questions).toEqual([
@@ -1498,6 +1664,7 @@ describe('craftory', () => {
         integrate: 'always',
         teardown: 'always',
       });
+      expect(recordOf('toy')?.caps).toEqual({ ...caps, item: 5_000_000 });
     });
 
     it.each(['push=ask', 'nope=always', 'teardown=always'])(
@@ -1704,7 +1871,7 @@ describe('craftory', () => {
 
       // Act / Assert
       await expect(sut(...args)).rejects.toThrow(
-        /^usage: craftory init [^\n]+\n {21}\[--engine <engine>\] \[--config <name>\] \[--channel <channel>\]\n {21}\[--policy <action>=<verdict>\]\.\.\.\n {7}craftory start \[<item>\]\n {7}craftory accept <item>\n {7}craftory park <item>\n {7}craftory skip <item>\n {7}craftory retry \[--fresh\] <item> \[<message>\]\n {7}craftory pause \[--now\]\n {7}craftory policy \[<action>=<verdict>\]\.\.\.\n {7}craftory backlog lint$/,
+        /^usage: craftory init [^\n]+\n {21}\[--engine <engine>\] \[--config <name>\] \[--channel <channel>\]\n {21}\[--policy <action>=<verdict>\|item-cap=<tokens>\|system-cap=<tokens>\]\.\.\.\n {7}craftory start \[<item>\]\n {7}craftory accept <item>\n {7}craftory park <item>\n {7}craftory skip <item>\n {7}craftory retry \[--fresh\] \[--cap <tokens>\] <item> \[<message>\]\n {7}craftory pause \[--now\]\n {7}craftory policy \[<action>=<verdict>\|item-cap=<tokens>\|system-cap=<tokens>\]\.\.\.\n {7}craftory backlog lint$/,
       );
     },
   );
@@ -1720,7 +1887,7 @@ describe('craftory', () => {
     sut('start', 'T-001');
 
     // Assert
-    expect(printed).toBe(`${[LIMIT, ...DECLARATION].join('\n')}\n`);
+    expect(printed).toBe(`${[LIMIT, CAP_LIMIT, ...DECLARATION].join('\n')}\n`);
     expect(readJournal(join(home, 'journal')).map(({ kind }) => kind)).toEqual([
       'start',
       'launch',

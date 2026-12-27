@@ -31,6 +31,7 @@ import { calls, stubClaude } from './claude.ts';
 import { ghCalls, stubGh } from './gh.ts';
 import { createAuthor, git, publish, remoteIn } from './git.ts';
 import { endProcess, startProcess } from './process.ts';
+import { CAPS } from './scene.ts';
 import { endTurn, writeStatus } from './session.ts';
 
 const TOKEN = 'a-token-of-the-owner';
@@ -112,6 +113,7 @@ describe('start', () => {
         engine: 'craft',
         channel: 'remote-control',
         policy: { push: 'always' },
+        caps: CAPS,
       },
       item: 'T-001',
     };

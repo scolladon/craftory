@@ -40,6 +40,14 @@ const awaitingMerge = order('awaiting-merge', 'T-001');
 const blocked = order('blocked', 'T-001');
 const skip = order('skip', 'T-001');
 const halted = order('halted', 'T-001');
+const capped: JournalEvent = {
+  kind: 'capped',
+  path: TOY,
+  item: 'T-001',
+  tokens: 20,
+  reason: '20 of 10 tokens spent',
+  at: '2026-01-01T00:00:00.000Z',
+};
 const launch: JournalEvent = {
   kind: 'launch',
   path: TOY,
@@ -88,6 +96,11 @@ describe('standingOf', () => {
       given: 'an accept then a blocked',
       events: [accept, blocked],
       standing: 'blocked',
+    },
+    {
+      given: 'an accept then a capped',
+      events: [accept, capped],
+      standing: 'capped',
     },
     {
       given: 'an accept then a skip',

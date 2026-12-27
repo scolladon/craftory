@@ -15,7 +15,7 @@ import { calls, stubClaude } from './claude.ts';
 import { breakGh, ghCalls, stubGh } from './gh.ts';
 import { createAuthor, git, publish, remoteIn } from './git.ts';
 import { endProcess, startProcess } from './process.ts';
-import { APPROVALS, promptOf } from './scene.ts';
+import { APPROVALS, CAPS, promptOf } from './scene.ts';
 import { endTurn, writeElection, writeStatus } from './session.ts';
 
 const POLL_MS = 1000;
@@ -133,6 +133,7 @@ describe('the loop', () => {
         engine: 'craft',
         channel: 'remote-control',
         policy: APPROVALS,
+        caps: CAPS,
       },
       item: undefined,
     };

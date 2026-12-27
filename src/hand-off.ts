@@ -28,6 +28,7 @@ export type Run = HandOff & {
 export const isOpening = (event: JournalEvent): event is Opening =>
   event.kind === 'launch' || event.kind === 'cleanup';
 
+const CLOSINGS: readonly string[] = ['status', 'blocked', 'capped', 'halted'];
 const LOOKS = 10;
 const LOOK_INTERVAL_MS = 1000;
 
@@ -124,18 +125,17 @@ export const stillUnsettled = (
   return isSame ? last : undefined;
 };
 
-// `craftory pause --now` blocks no item when it cuts a cleanup: its stop line is the only sign.
+const isCut = (event: JournalEvent): boolean =>
+  event.kind === 'stop' && (event.cause === 'pause' || event.cause === 'cap');
+
+// A cut can block no item when it stops a cleanup: its stop line is the only sign.
 export const isCutCleanup = ({ cleans, since, stateDir }: HandOff): boolean =>
-  cleans !== undefined &&
-  !holdsStatus(stateDir) &&
-  since.some((event) => event.kind === 'stop' && event.cause === 'pause');
+  cleans !== undefined && !holdsStatus(stateDir) && since.some(isCut);
 
 export const openRun = (home: string, path: string): Run | undefined => {
   const run = unsettledRun(home, path);
   if (run === undefined || isCutCleanup(run)) return undefined;
-  const closed = run.since.some(
-    ({ kind }) => kind === 'status' || kind === 'blocked' || kind === 'halted',
-  );
+  const closed = run.since.some(({ kind }) => CLOSINGS.includes(kind));
   return closed ? undefined : run;
 };
 

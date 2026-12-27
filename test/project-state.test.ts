@@ -47,6 +47,14 @@ const skip = (item: string) =>
   at({ kind: 'skip', path: TOY, item, origin: 'cli' });
 const blocked = (item: string) =>
   at({ kind: 'blocked', path: TOY, item, reason: 'tests are red' });
+const capped = (item: string) =>
+  at({
+    kind: 'capped',
+    path: TOY,
+    item,
+    tokens: 20,
+    reason: '20 of 10 tokens spent',
+  });
 const halted = (item: string, path = TOY) =>
   at({ kind: 'halted', path, item, reason: 'its cause' });
 const awaitingMerge = (item: string) =>
@@ -55,6 +63,8 @@ const pause = (path = TOY) => at({ kind: 'pause', path, origin: 'cli' });
 const resume = (path = TOY) => at({ kind: 'start', path, origin: 'cli' });
 
 const ITEM_ORDER = 'craftory retry, accept, skip or park <item>';
+const CAPPED_ORDER = 'craftory retry --cap <tokens>, skip or park <item>';
+const MIXED_ORDER = `${ITEM_ORDER}; for a capped item, ${CAPPED_ORDER}`;
 const HALTED: ProjectState = {
   state: 'halted',
   reason: 'T-001: its cause',
@@ -76,15 +86,15 @@ const DONE: ProjectState = {
   endedBy: 'a new item, accepted',
 };
 
-const blockedOn = (reason: string): ProjectState => ({
+const blockedOn = (reason: string, order = ITEM_ORDER): ProjectState => ({
   state: 'waiting',
   reason,
-  endedBy: ITEM_ORDER,
+  endedBy: order,
 });
-const stalledOn = (reason: string): ProjectState => ({
+const stalledOn = (reason: string, order = ITEM_ORDER): ProjectState => ({
   state: 'stalled',
   reason,
-  endedBy: `the dependency ticked, or ${ITEM_ORDER}`,
+  endedBy: `the dependency ticked, or ${order}`,
 });
 const proposed = (ids: string): ProjectState => ({
   state: 'waiting',
@@ -207,6 +217,30 @@ describe('restingState', () => {
       events: [...allParked, blocked('T-002'), blocked('T-001')],
       expected: blockedOn(
         'T-001 is blocked: tests are red; T-002 is blocked: tests are red',
+      ),
+    },
+    {
+      given: 'all parked, T-001 capped and T-002 blocked',
+      events: [...allParked, capped('T-001'), blocked('T-002')],
+      expected: blockedOn(
+        'T-001 is capped: 20 of 10 tokens spent; T-002 is blocked: tests are red',
+        MIXED_ORDER,
+      ),
+    },
+    {
+      given: 'all parked and T-001 capped',
+      events: [...allParked, capped('T-001')],
+      expected: blockedOn(
+        'T-001 is capped: 20 of 10 tokens spent',
+        CAPPED_ORDER,
+      ),
+    },
+    {
+      given: 'T-001 capped and its dependent accepted',
+      events: [...allParked, capped('T-001'), accept('T-003')],
+      expected: stalledOn(
+        'T-001 is capped: 20 of 10 tokens spent; T-003 depends on T-001 (capped)',
+        MIXED_ORDER,
       ),
     },
     {

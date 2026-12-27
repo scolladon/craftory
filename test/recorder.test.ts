@@ -214,6 +214,17 @@ describe('recorder', () => {
       // Assert
       expect(result).toEqual([]);
     });
+
+    it('Given a line that is not JSON, When the events of a session are read, Then it throws and names the file, not the line', () => {
+      // Arrange
+      const sut = eventsOf;
+      writeFileSync(events, '{"said": SECRET}\n');
+
+      // Act / Assert
+      expect(() => sut(home, 's-1')).toThrow(
+        new Error(`a line of ${events} is not JSON`),
+      );
+    });
   });
 
   describe('transcriptOf', () => {
