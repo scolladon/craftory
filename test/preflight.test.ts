@@ -16,7 +16,8 @@ import { git } from './git.ts';
 
 const TRUST = 'workspace-trust';
 const TRUSTED = '{"trusted":true,"directory":"/toy","root":"/toy"}\n';
-const ANSWERS = { [TRUST]: { text: TRUSTED } };
+const DRIVER_CONTRACT = 'scripts/driver-state.sh';
+const CRAFT = 'craft@scolladon';
 const MANIFEST = '.claude/workflow.md';
 const KEY = ['backlog:', '  source: file', '  ref: BACKLOG.md'];
 const SOUND_MANIFEST = ['---', ...KEY, '---', ''].join('\n');
@@ -46,9 +47,31 @@ describe('failuresOf', () => {
     ...changed,
   });
 
+  const folder = (name: string): string => join(root, name);
+
+  // A plugin named `sound` has the driver contract, any other has not.
+  const plugin = (changed: object = {}): object => ({
+    id: CRAFT,
+    scope: 'user',
+    enabled: true,
+    installPath: folder('sound'),
+    projectEnabled: false,
+    ...changed,
+  });
+
+  const listing = (...plugins: readonly object[]): Answers => ({
+    plugin: { text: JSON.stringify(plugins) },
+  });
+
+  const answers = (...plugins: readonly object[]): Answers => ({
+    [TRUST]: { text: TRUSTED },
+    ...listing(...plugins),
+  });
+
   const asked = (changed: Partial<Preflight> = {}): Preflight => ({
-    claude: answerClaude(root, ANSWERS),
+    claude: answerClaude(root, answers(plugin())),
     gh: stubGh(root),
+    node: '24.2.0',
     project: project(),
     ...changed,
   });
@@ -63,6 +86,8 @@ describe('failuresOf', () => {
     git(checkout, 'init');
     git(checkout, 'remote', 'add', 'origin', 'https://example.test/toy.git');
     writeManifest(SOUND_MANIFEST);
+    mkdirSync(join(folder('sound'), 'scripts'), { recursive: true });
+    writeFileSync(join(folder('sound'), DRIVER_CONTRACT), '');
   });
 
   afterEach(() => {
@@ -105,14 +130,171 @@ describe('failuresOf', () => {
     sut(asked());
 
     // Assert
-    expect(calls(root)).toEqual([{ args: [TRUST, '--json'], cwd: checkout }]);
+    expect(calls(root)).toEqual([
+      { args: [TRUST, '--json'], cwd: checkout },
+      { args: ['plugin', 'list', '--json'], cwd: checkout },
+    ]);
     expect(git(checkout, 'status', '--porcelain', '--ignored')).toBe('');
   });
 
-  describe('trust', () => {
-    const answeredBy = (answers: Answers): Preflight => ({
+  describe('node', () => {
+    it.each(['22.18.0', '22.22.3', '24.2.0', '25.0.0'])(
+      'Given Node %s, When it is checked, Then there is no failure',
+      (node) => {
+        // Arrange
+        const sut = failuresOf;
+
+        // Act
+        const failures = sut(asked({ node }));
+
+        // Assert
+        expect(failures).toEqual([]);
+      },
+    );
+
+    it.each(['20.19.0', '22.17.1', '23.11.0', '24.1.0'])(
+      'Given Node %s, When it is checked, Then the fix is a version of the range',
+      (node) => {
+        // Arrange
+        const sut = failuresOf;
+
+        // Act
+        const failures = sut(asked({ node }));
+
+        // Assert
+        expect(failures).toEqual([
+          {
+            problem: `Node ${node} is not in ^22.18 || >=24.2`,
+            fix: 'install Node 24.2 or later',
+          },
+        ]);
+      },
+    );
+  });
+
+  describe('engine', () => {
+    const checkedWith = (...plugins: readonly object[]): Preflight => ({
       ...asked(),
-      claude: answerClaude(root, answers),
+      claude: answerClaude(root, answers(...plugins)),
+    });
+
+    it('Given a craft that is not installed beside another plugin, When the project is checked, Then the fix installs it', () => {
+      // Arrange
+      const sut = failuresOf;
+      const other = plugin({ id: 'craftsman@elsewhere' });
+
+      // Act
+      const failures = sut(checkedWith(other));
+
+      // Assert
+      expect(failures).toEqual([
+        {
+          problem: 'the plugin craft is not installed',
+          fix: 'claude plugin install craft@scolladon, after claude plugin marketplace add scolladon/craft if the marketplace is unknown',
+        },
+      ]);
+    });
+
+    it('Given a disabled craft beside an enabled plugin, When the project is checked, Then the fix enables it', () => {
+      // Arrange
+      const sut = failuresOf;
+      const other = plugin({ id: 'other@scolladon' });
+
+      // Act
+      const failures = sut(checkedWith(other, plugin({ enabled: false })));
+
+      // Assert
+      expect(failures).toEqual([
+        {
+          problem: 'craft@scolladon is disabled in this project',
+          fix: 'claude plugin enable craft@scolladon',
+        },
+      ]);
+    });
+
+    it('Given an installed craft with no driver contract, When the project is checked, Then the fix updates the plugin', () => {
+      // Arrange
+      const sut = failuresOf;
+      const old = plugin({ installPath: folder('old') });
+
+      // Act
+      const failures = sut(checkedWith(old));
+
+      // Assert
+      expect(failures).toEqual([
+        {
+          problem: `craft@scolladon has no driver contract: ${folder('old')}/scripts/driver-state.sh is missing`,
+          fix: 'claude plugin update craft@scolladon',
+        },
+      ]);
+    });
+
+    it('Given a craft read from a folder with no driver contract, When only its install path has one, Then the fix updates the folder', () => {
+      // Arrange
+      const sut = failuresOf;
+      const old = plugin({ readFromFolder: folder('old') });
+
+      // Act
+      const failures = sut(checkedWith(old));
+
+      // Assert
+      expect(failures).toEqual([
+        {
+          problem: `craft@scolladon has no driver contract: ${folder('old')}/scripts/driver-state.sh is missing`,
+          fix: `git -C ${folder('old')} pull`,
+        },
+      ]);
+    });
+
+    it('Given a craft read from a folder with the driver contract, When its install path has none, Then there is no failure', () => {
+      // Arrange
+      const sut = failuresOf;
+      const paths = {
+        installPath: folder('old'),
+        readFromFolder: folder('sound'),
+      };
+
+      // Act
+      const failures = sut(checkedWith(plugin(paths)));
+
+      // Assert
+      expect(failures).toEqual([]);
+    });
+
+    it('Given a project with another engine, When it is checked, Then the fix is a new init and the plugins are not listed', () => {
+      // Arrange
+      const sut = failuresOf;
+
+      // Act
+      const failures = sut(asked({ project: project({ engine: 'plain' }) }));
+
+      // Assert
+      expect(failures).toEqual([
+        {
+          problem: 'craftory cannot run the engine plain',
+          fix: 'craftory init --engine craft, with your other flags given again: it replaces the record',
+        },
+      ]);
+      expect(calls(root).map(({ args }) => args)).toEqual([[TRUST, '--json']]);
+    });
+
+    it('Given a claude that cannot list its plugins, When the project is checked, Then it throws the text of the CLI', () => {
+      // Arrange
+      const sut = failuresOf;
+      const order = asked();
+      const claude = answerClaude(root, { [TRUST]: { text: TRUSTED } });
+
+      // Act / Assert
+      expect(() => sut({ ...order, claude })).toThrow(
+        "error: unknown command 'plugin'",
+      );
+    });
+  });
+
+  describe('trust', () => {
+    const answeredBy = (trust: Answers): Preflight => ({
+      ...asked(),
+      claude: answerClaude(root, { ...listing(plugin()), ...trust }),
     });
 
     it('Given a directory that Claude Code does not trust, When it is checked, Then the fix is to run claude there once', () => {

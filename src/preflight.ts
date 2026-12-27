@@ -1,4 +1,4 @@
-import { spawnSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { LIST_SEPARATOR, missingApprovals } from './approvals.ts';
@@ -8,6 +8,7 @@ import type { Project } from './registry.ts';
 export type Preflight = {
   readonly claude: string;
   readonly gh: string;
+  readonly node: string;
   readonly project: Project;
 };
 
@@ -24,10 +25,37 @@ type Answer = {
   readonly text: string;
 };
 
+type Plugin = {
+  readonly id: string;
+  readonly enabled: boolean;
+  readonly installPath: string;
+  // There for a plugin read from its own folder: its installPath is then stale.
+  readonly readFromFolder?: string;
+};
+
+export const NODE_RANGE = '^22.18 || >=24.2';
+const ENGINE = 'craft';
+const PLUGIN = `${ENGINE}@scolladon`;
+const DRIVER_CONTRACT = 'scripts/driver-state.sh';
 const FENCE = '---';
 const BACKLOG_KEY = /^(["']?)backlog\1\s*:(\s|$)/;
 const ADD_KEY =
   'add these lines between its first two --- lines, then commit it';
+
+const isSupported = (version: string): boolean => {
+  const [major = 0, minor = 0] = version.split('.').map(Number);
+  if (major === 22) return minor >= 18;
+  if (major === 24) return minor >= 2;
+  return major > 24;
+};
+
+const nodeFailure = ({ node }: Preflight): Failure | undefined => {
+  if (isSupported(node)) return undefined;
+  return {
+    problem: `Node ${node} is not in ${NODE_RANGE}`,
+    fix: 'install Node 24.2 or later',
+  };
+};
 
 const answerOf = (
   program: string,
@@ -84,6 +112,52 @@ const remoteFailure = ({ gh, project }: Preflight): Failure | undefined => {
   };
 };
 
+const pluginIn = (claude: string, checkout: string): Plugin | undefined => {
+  const listing: readonly Plugin[] = JSON.parse(
+    execFileSync(claude, ['plugin', 'list', '--json'], {
+      cwd: checkout,
+      encoding: 'utf8',
+    }),
+  );
+  return listing.find(({ id }) => id.startsWith(`${ENGINE}@`));
+};
+
+const contractFailure = (plugin: Plugin): Failure | undefined => {
+  const { id, installPath, readFromFolder } = plugin;
+  const script = join(readFromFolder ?? installPath, DRIVER_CONTRACT);
+  if (existsSync(script)) return undefined;
+  return {
+    problem: `${id} has no driver contract: ${script} is missing`,
+    fix:
+      readFromFolder === undefined
+        ? `claude plugin update ${id}`
+        : `git -C ${readFromFolder} pull`,
+  };
+};
+
+const pluginFailure = (plugin: Plugin | undefined): Failure | undefined => {
+  if (plugin === undefined)
+    return {
+      problem: `the plugin ${ENGINE} is not installed`,
+      fix: `claude plugin install ${PLUGIN}, after claude plugin marketplace add scolladon/craft if the marketplace is unknown`,
+    };
+  const { id, enabled } = plugin;
+  if (enabled) return contractFailure(plugin);
+  return {
+    problem: `${id} is disabled in this project`,
+    fix: `claude plugin enable ${id}`,
+  };
+};
+
+const engineFailure = ({ claude, project }: Preflight): Failure | undefined => {
+  const { engine, path } = project;
+  if (engine === ENGINE) return pluginFailure(pluginIn(claude, path));
+  return {
+    problem: `craftory cannot run the engine ${engine}`,
+    fix: `craftory init --engine ${ENGINE}, with your other flags given again: it replaces the record`,
+  };
+};
+
 const frontMatterOf = (text: string): readonly string[] | undefined => {
   const [first = '', ...lines] = text.split('\n');
   if (first.trim() !== FENCE) return undefined;
@@ -120,8 +194,10 @@ const approvalsFailure = ({ project }: Preflight): Failure | undefined => {
 
 export const failuresOf = (asked: Preflight): readonly Failure[] =>
   [
+    nodeFailure(asked),
     trustFailure(asked),
     remoteFailure(asked),
+    engineFailure(asked),
     manifestFailure(asked),
     approvalsFailure(asked),
   ].filter((failure) => failure !== undefined);

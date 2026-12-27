@@ -19,7 +19,7 @@ import { appendEvent, readJournal } from '../src/journal.ts';
 import { recordEvent } from '../src/recorder.ts';
 import { readProjects, registerProject } from '../src/registry.ts';
 import { createStateDir } from '../src/state-dir.ts';
-import { answerClaude, calls, stubClaude } from './claude.ts';
+import { type Answers, answerClaude, calls, stubClaude } from './claude.ts';
 import { refuseGh, stubGh } from './gh.ts';
 import { createAuthor, git, publish, remoteIn } from './git.ts';
 import { APPROVALS, promptOf } from './scene.ts';
@@ -77,6 +77,7 @@ describe('craftory', () => {
     directory: checkout,
     gh: stubGh(root, MERGED),
     input: new PassThrough(),
+    node: '24.2.0',
     output: new PassThrough(),
     userHome: root,
   });
@@ -1979,11 +1980,24 @@ describe('craftory', () => {
   });
 
   describe('preflight', () => {
+    const answers = (): Answers => {
+      const craft = join(root, 'craft');
+      mkdirSync(join(craft, 'scripts'), { recursive: true });
+      writeFileSync(join(craft, 'scripts/driver-state.sh'), '');
+      const entry = {
+        id: 'craft@scolladon',
+        enabled: true,
+        installPath: craft,
+      };
+      return {
+        'workspace-trust': { text: '{"trusted":true}' },
+        plugin: { text: JSON.stringify([entry]) },
+      };
+    };
+
     const ready = (): Invocation => ({
       ...invocation('preflight'),
-      claude: answerClaude(root, {
-        'workspace-trust': { text: '{"trusted":true}' },
-      }),
+      claude: answerClaude(root, answers()),
     });
 
     const preflight = (): Promise<void> => craftory(ready());
@@ -2050,6 +2064,21 @@ describe('craftory', () => {
           '  fix: gh auth login, or git remote set-url origin <url> when the login is good',
         ],
       ]);
+    });
+
+    it('Given a shell and a sound project, When the entry runs preflight, Then nothing is printed', () => {
+      // Arrange
+      const sut = runEntry;
+      writeManifest(...DECLARATION.slice(1));
+      sut(...INIT);
+      answerClaude(root, answers());
+      stubGh(root);
+
+      // Act
+      const printed = sut('preflight');
+
+      // Assert
+      expect(printed).toBe('');
     });
 
     it('Given a directory that is not registered, When preflight runs, Then it throws', async () => {
