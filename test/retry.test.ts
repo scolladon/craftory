@@ -1,4 +1,5 @@
 import {
+  existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -27,6 +28,7 @@ const BLOCKED_ID = `aaaaaaa1${FULL_ID.slice(8)}`;
 const ITEMS = ['T-001', 'T-002', 'T-003'];
 const KILLED = 'craftory is killed';
 const NAME = 'toy-T-001-1';
+const NEXT_VERSION = '2.1.359';
 const POLL_MS = 1000;
 // A resume after a crash comes after more than 90 s.
 const MAX_POLLS = 150;
@@ -260,6 +262,74 @@ describe('a retry', () => {
     expect(resumeCalls()).toHaveLength(1);
     expect(launchesOf('T-002')).toHaveLength(1);
   });
+
+  it('Given a CLI that runs no hook any more, When a blocked item is retried, Then its session is not stopped and its status stays, until the CLI is sound', async () => {
+    // Arrange
+    const sut = start;
+    retry();
+    stubClaude(root, 'hookless', FULL_ID, undefined, NEXT_VERSION);
+
+    // Act
+    const refused = await toEnd(sut(run));
+    const kindsOnFailure = sinceRetry().map(({ kind }) => kind);
+    const statusOnFailure = existsSync(join(stateDir, 'status'));
+    stubClaude(root, 'faithful', FULL_ID, undefined, NEXT_VERSION);
+    const end = await toEnd(sut(run));
+
+    // Assert
+    expect(refused).toBe(
+      'toy is halted: claude 2.1.359: no hook ran in a background session',
+    );
+    expect(kindsOnFailure).toEqual(['retry', 'start', 'state']);
+    expect(statusOnFailure).toBe(true);
+    expect(end).toBe('ended');
+    expect(
+      resumeCalls().filter(([, , fullId]) => fullId === BLOCKED_ID),
+    ).toHaveLength(1);
+  });
+
+  it.each([
+    {
+      event: 'a newer start',
+      kind: 'start' as const,
+      end: 'a newer craftory start took over toy',
+    },
+    {
+      event: 'a cut of the run',
+      kind: 'blocked' as const,
+      end: 'ended',
+    },
+  ])(
+    'Given $event that comes while the CLI is checked, When the check has passed, Then the session of the retry is neither stopped nor resumed, and its status stays',
+    async ({ kind, end }) => {
+      // Arrange
+      const sut = start;
+      const { path } = run.project;
+      retry();
+      stubClaude(root, 'faithful', FULL_ID, undefined, NEXT_VERSION);
+      meanwhile(
+        'stop',
+        kind === 'start'
+          ? { kind, path, origin: 'cli' }
+          : { kind, path, item: 'T-001', reason: 'cut' },
+      );
+
+      // Act
+      const result = await toEnd(sut(run));
+
+      // Assert
+      expect(result).toBe(end);
+      expect(
+        sinceRetry().filter(
+          (event) => event.kind === 'stop' && event.cause === 'retry',
+        ),
+      ).toEqual([]);
+      expect(resumeCalls().map(([, , fullId]) => fullId)).not.toContain(
+        BLOCKED_ID,
+      );
+      expect(existsSync(join(stateDir, 'status'))).toBe(true);
+    },
+  );
 
   it('Given an old session that Claude Code no longer lists, When its item is retried, Then start says that the stop failed and resumes nothing', async () => {
     // Arrange

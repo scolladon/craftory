@@ -176,6 +176,49 @@ describe('the discard of a run', () => {
     },
   );
 
+  it('Given a CLI that runs no hook any more, When a run is discarded, Then its old session is not stopped and no cleanup is launched before the CLI is sound', async () => {
+    // Arrange
+    const sut = start;
+    await openDiscard('unmerged');
+    scene.answerAs('hookless', '2.1.359');
+
+    // Act
+    await toEnd(sut(scene.run));
+    const onFailure = kindsFromDiscard();
+    scene.answerAs('faithful', '2.1.359');
+    const end = await toEnd(sut(scene.run));
+
+    // Assert
+    expect(onFailure).toEqual(['discard', 'start', 'state']);
+    expect(end).toBe('ended');
+    expect(scene.cleanups()).toHaveLength(1);
+    expect(scene.launchesOf('T-001')).toHaveLength(2);
+  });
+
+  it('Given an item parked while the CLI is checked, When the check has passed, Then its old session is not stopped and nothing of it is cleaned', async () => {
+    // Arrange
+    const sut = start;
+    await openDiscard('unmerged');
+    scene.answerAs('faithful', '2.1.359');
+    const { path } = scene;
+    scene.meanwhile('stop', {
+      kind: 'park',
+      path,
+      item: 'T-001',
+      origin: 'cli',
+    });
+
+    // Act
+    const end = await toEnd(sut(scene.run));
+
+    // Assert
+    expect(end).toBe('ended');
+    expect(linesFromDiscard()).not.toContainEqual(
+      expect.objectContaining({ kind: 'stop', cause: 'discard' }),
+    );
+    expect(scene.cleanups()).toEqual([]);
+  });
+
   it('Given the item that halted its project, When its run is discarded, Then the halt ends and the item is built again', async () => {
     // Arrange
     const sut = start;

@@ -9,6 +9,7 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { openRun } from '../src/hand-off.ts';
 import { appendEvent, readJournal, type Transition } from '../src/journal.ts';
 import { cutRun } from '../src/pause.ts';
 import { type Start, start } from '../src/start.ts';
@@ -25,6 +26,7 @@ const POLL_MS = 1000;
 const LOOK_MS = 10 * POLL_MS;
 const PULL_REQUEST = 'https://example.test/toy/pull/1';
 const FINISHED = `FINISHED ${PULL_REQUEST}\n`;
+const NEXT_VERSION = '2.1.359';
 const ADOPTED = 'toy-T-001-1 is already building: start waits for its status';
 const TOOK_OVER = 'a newer craftory start took over toy';
 const LEFT_TO_ITSELF =
@@ -336,6 +338,55 @@ describe('a restart', () => {
     // Assert
     expect([beforeKill, inGrace, afterGrace, resumes()]).toEqual([1, 1, 2, 2]);
     expect(printed().at(-1)).toBe(LEFT_TO_ITSELF);
+  });
+
+  it('Given a live session and a CLI that runs no hook any more, When start comes, Then it waits for the end of that session, then launches nothing', async () => {
+    // Arrange
+    const sut = start;
+    await killedAtWork();
+    stubClaude(root, 'hookless', FULL_ID, undefined, NEXT_VERSION);
+
+    // Act
+    const restarted = follow(sut(run));
+    await pass(LOOK_MS);
+    const atWork = restarted.end;
+    endWork(FINISHED);
+    await pass(2 * LOOK_MS);
+
+    // Assert
+    expect(atWork).toBe('still waiting');
+    expect(restarted.end).toBe(
+      'toy is halted: claude 2.1.359: no hook ran in a background session',
+    );
+    expect(count('done')).toBe(1);
+    expect(builds()).toEqual([promptOf('T-001')]);
+  });
+
+  it('Given a dead session whose grace period is over and a CLI that fails its check, When it would be resumed, Then it is not, and the run stays open', async () => {
+    // Arrange
+    const sut = start;
+    const crashed = follow(sut(run));
+    await pass(0);
+    const claude = stubClaude(root, 'ok', FULL_ID, undefined, NEXT_VERSION);
+    const dead = `[{"id":"aaaaaaa1","sessionId":"${WORKING_ID}"}]`;
+    const stub = readFileSync(claude, 'utf8');
+    writeFileSync(
+      claude,
+      stub.replace(
+        'exec',
+        () => `[ "$1" = agents ] && echo '${dead}' && exit 0\nexec`,
+      ),
+    );
+
+    // Act
+    await pass(12 * LOOK_MS);
+
+    // Assert
+    expect(crashed.end).toContain(
+      'toy is halted: claude 2.1.359: claude agents does not show the name, sessionId and pid of a session',
+    );
+    expect([resumes(), count('resume')]).toEqual([0, 0]);
+    expect(openRun(home, run.project.path)?.item).toBe('T-001');
   });
 
   it('Given two starts that wait on one live session, When it ends, Then the older one has ended, and the newer one handles that end once and goes on', async () => {

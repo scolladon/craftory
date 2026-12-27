@@ -335,6 +335,10 @@ const stopAndExit = async (
 
 // A retry cut before its resume is carried out from its first step.
 const carryOutRetry = async (run: Ordered, open: Run): Promise<void> => {
+  await refuseFailingCli(run);
+  refuseReplaced(run);
+  // `craftory pause --now` may have cut the run during the check.
+  if (openRun(run.home, open.path) === undefined) return;
   removeStatus(open.stateDir);
   await stopAndExit(run, open, 'retry');
   resumeRun(run, open, resumeRetried);
@@ -352,6 +356,7 @@ const handedOff = async (run: Ordered, stateDir: string): Promise<void> => {
     told = silence;
     deadLooks = liveness === 'dead' ? deadLooks + 1 : 0;
     if (deadLooks * LOOK_INTERVAL_MS > GRACE_PERIOD_MS) {
+      await refuseFailingCli(run);
       resumeRun(run, open, resumeCrashed);
       deadLooks = 0;
     }
@@ -418,8 +423,16 @@ const leftoversIn = (run: Start): Leftovers | undefined =>
     ? leftoversOf(run.home, run.project.path)
     : undefined;
 
+// With no run id, nothing is launched: nothing is checked.
+const leftoversOnceChecked = async (
+  run: Start,
+): Promise<Leftovers | undefined> => {
+  if (leftoversIn(run)?.runId !== undefined) await refuseFailingCli(run);
+  return leftoversIn(run);
+};
+
 const cleanUp = async (run: Ordered): Promise<void> => {
-  const found = leftoversIn(run);
+  const found = await leftoversOnceChecked(run);
   // The owner may have the old session open in this worktree.
   if (found?.cause === 'discard' && !isUnlisted(run.claude, found.run.fullId))
     await stopAndExit(run, found.run, 'discard');

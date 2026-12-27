@@ -175,6 +175,33 @@ describe('the cleanup after a merge by the owner', () => {
     );
   });
 
+  it('Given a merged run and a CLI that runs no hook any more, When start goes on, Then no cleanup is launched before the CLI is sound', async () => {
+    // Arrange
+    const sut = start;
+    scene = openScene('unmerged', 'OPEN');
+    const started = sut(scene.run);
+    started.catch(() => undefined);
+    await nextPolls(1);
+    scene.answerAs('hookless', '2.1.359');
+
+    // Act
+    scene.decide('MERGED');
+    const refused = await toEnd(started);
+    const onFailure = [scene.cleanups(), scene.launchesOf('T-002')];
+    scene.answerAs('faithful', '2.1.359');
+    const end = await toEnd(sut(scene.run));
+
+    // Assert
+    expect(refused).toBe(
+      'toy is halted: claude 2.1.359: no hook ran in a background session',
+    );
+    expect(onFailure).toEqual([[], []]);
+    expect(end).toBe('ended');
+    expect(scene.cleanups()).toHaveLength(1);
+    expect(scene.launchesOf('T-002')).toHaveLength(1);
+    expect(scene.earlyLaunches()).toEqual([]);
+  });
+
   it('Given a cleanup that dies, When the grace period is over, Then its own session is resumed once and the next item follows its end', async () => {
     // Arrange
     const sut = start;
