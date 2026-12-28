@@ -610,7 +610,14 @@ const offerToLaunch = async (
   return offer;
 };
 
-// An item that was passed over is blocked still at the end, unless the owner gave an order.
+// An item that was passed over is blocked still at the end, unless the owner gave an order or ticked it.
+const refuseLeftBlocked = (scope: Scope, built: readonly string[]): void => {
+  const open = built.filter((id) =>
+    scope.items.some((item) => item.id === id && !item.done),
+  );
+  for (const id of open) refuseStopped(scope, id);
+};
+
 const buildFrom = async (
   run: Ordered,
   fetched: Scope,
@@ -629,7 +636,7 @@ const buildFrom = async (
     endTurn(run, scope, { item, stateDir, election });
     item = itemToBuild(run, scope, election?.prompt);
   }
-  for (const id of built) refuseStopped(scope, id);
+  refuseLeftBlocked(scope, built);
 };
 
 const buildNext = (run: Ordered, scope: Scope): Promise<void> => {

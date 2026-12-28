@@ -1047,6 +1047,22 @@ describe('the loop', () => {
     ]);
   });
 
+  it('Given a project that goes on after a block, When T-001 is blocked, then ticked while T-002 builds, Then the project is done and start ends', async () => {
+    // Arrange
+    const sut = start;
+
+    // Act
+    const ended = sut(goingOn());
+    await endSession(1, `${RED_TESTS}\n`);
+    publishTicked('T-001', 'T-003');
+    await finish(2, 'MERGED');
+    await ended;
+
+    // Assert
+    expect(prompts()).toEqual([promptOf('T-001'), promptOf('T-002')]);
+    expect(states().map(({ state }) => state)).toEqual(['done']);
+  });
+
   it('Given a project that goes on after a block and three independent items, When it is paused while T-002 builds, Then T-003 is not launched and start throws that T-001 is blocked', async () => {
     // Arrange
     const sut = start;
