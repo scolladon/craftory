@@ -11,7 +11,8 @@ const COMMON_DIRECTORY = [
 ];
 const RECORDS_DIRECTORY = 'craft-runs';
 // Each line opens with the run id and the phase that wrote it. A phase can end after another one began.
-const PHASE_START = /^\S+ ([a-z][a-z0-9-]*) PHASE-START\(\1\): \S+$/gm;
+const PHASE_START = /^\S+ ([a-z][a-z0-9-]*) PHASE-START\(\1\): \S+$/;
+const LINE_END = '\n';
 
 const recordFile = (checkout: string, runId: string): string => {
   const directory = execFileSync('git', COMMON_DIRECTORY, {
@@ -40,4 +41,7 @@ export const runRecord = (
 };
 
 export const phaseIn = (record: string): string | undefined =>
-  [...record.matchAll(PHASE_START)].at(-1)?.[1];
+  record
+    .split(LINE_END)
+    .flatMap((line) => PHASE_START.exec(line)?.[1] ?? [])
+    .at(-1);

@@ -153,7 +153,7 @@ capitalize-text implementation PHASE-START(implementation): 2026-12-22T21:44:47Z
 ```
 
 The third line shows why the second word of the last line is not the phase: a phase can end after another one began.
-`/^\S+ ([a-z][a-z0-9-]*) PHASE-START\(\1\): \S+$/gm` finds, on the whole record, `workspace`, `design`, `planning`,
+`/^\S+ ([a-z][a-z0-9-]*) PHASE-START\(\1\): \S+$/`, on each line between two `\n`, finds, on the whole record, `workspace`, `design`, `planning`,
 `implementation`, `documentation`, `propose`. No record, or none of these lines: no `phase` line.
 
 ### The record of BKL-5: `src/backlog-record.ts`, new
