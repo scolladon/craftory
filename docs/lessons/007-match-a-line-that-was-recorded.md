@@ -7,7 +7,7 @@ phases: [design, planning, implementation]
 kind: trap
 trigger: code matches a line or a field that craft or claude writes, such as the run record, an event or the listing
 evidence:
-  - src/boundary.ts:14
+  - src/boundary.ts:5
   - test/boundary.test.ts:41
   - test/boundary.test.ts:118
 source: { run: asks-detected-in-time, phase: planning, date: 2026-12-28 }
