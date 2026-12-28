@@ -39,6 +39,14 @@ const DENIED_EVENTS = join(
   'PB14',
   'events-a.jsonl',
 );
+const IDLE_EVENTS = join(
+  import.meta.dirname,
+  '..',
+  'docs',
+  'probes',
+  'PB2',
+  'events-manual.jsonl',
+);
 const PAYLOADS = readFileSync(EVENTS, 'utf8')
   .split('\n')
   .filter((line) => line !== '')
@@ -49,6 +57,12 @@ const DENIED_CALL = readFileSync(DENIED_EVENTS, 'utf8')
   .slice(16, 18)
   .map((line) => ({ ...JSON.parse(line).payload, session_id: FULL_ID }))
   .map((payload) => JSON.stringify(payload));
+// What the CLI fires 60 s after a turn end.
+const IDLE_PROMPT = JSON.stringify({
+  ...JSON.parse(readFileSync(IDLE_EVENTS, 'utf8').split('\n')[23] ?? '')
+    .payload,
+  session_id: FULL_ID,
+});
 const LINE_OF = {
   runningTurn: 6,
   stopWithTask: 34,
@@ -188,6 +202,19 @@ describe('silenceOf', () => {
 
     // Assert
     expect(result).toBeUndefined();
+  });
+
+  it('Given a turn end with a live task, then a recorded notification, When the silence of the live session is read, Then the task is still named', () => {
+    // Arrange
+    const sut = silenceOf;
+    recordUpTo(LINE_OF.stopWithTask);
+    recordEvent(home, IDLE_PROMPT);
+
+    // Act
+    const result = sut('alive', home, SESSION);
+
+    // Assert
+    expect(result).toBe(WAIT);
   });
 
   it('Given a call that a guard denied, then a turn end with a live task, When the silence of the live session is read, Then the task is named', () => {

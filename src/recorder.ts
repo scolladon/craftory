@@ -6,7 +6,7 @@ export type HookPayload = Readonly<Record<string, unknown>> & {
   readonly background_tasks?: readonly BackgroundTask[];
   readonly transcript_path?: string;
   readonly hook_event_name?: string;
-  // Set on the events of a sub-agent only.
+  // The hooks of a sub-agent carry the session id of its parent, and its own agent id.
   readonly agent_id?: string;
   readonly tool_name?: string;
   readonly tool_input?: Readonly<Record<string, unknown>>;
@@ -19,6 +19,7 @@ export type RecordedEvent = {
 const MISSING_HOME = 'the craftory home argument is missing';
 const EVENTS_FILE = 'events';
 const LINE_END = '\n';
+const NOTIFICATION = 'Notification';
 
 export const recordEvent = (
   home: string | undefined,
@@ -65,6 +66,16 @@ export const eventsOf = (
   fullId: string,
 ): readonly RecordedEvent[] =>
   readEventsSoFar(home).filter(({ payload }) => payload.session_id === fullId);
+
+// Where the main thread stands. A notification only tells of a wait: nothing went on.
+export const lastOfMainThread = (
+  events: readonly RecordedEvent[],
+): RecordedEvent | undefined =>
+  events.findLast(
+    ({ payload }) =>
+      payload.agent_id === undefined &&
+      payload.hook_event_name !== NOTIFICATION,
+  );
 
 // By session id. A session that enters a worktree takes its transcript along: only its last event has the path.
 export const transcriptsIn = (
