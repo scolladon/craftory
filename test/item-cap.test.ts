@@ -257,7 +257,7 @@ describe('an item at its cap', () => {
     );
   });
 
-  it('Given a project that goes on after a block, When the spend of T-001 cannot be read, Then T-001 is blocked with no status, the next items are built, and start throws that T-001 is blocked', async () => {
+  it('Given a project that goes on after a block, When the spend of T-001 cannot be read, Then T-001 is blocked with no status, T-001 is named before each next item is built, and start throws that T-001 is blocked', async () => {
     // Arrange
     const sut = start;
     recordTranscript(scene.home, FIRST_ID, BROKEN_LINE);
@@ -279,6 +279,17 @@ describe('an item at its cap', () => {
         .journal()
         .flatMap((line) => (line.kind === 'launch' ? [line.item] : [])),
     ).toEqual(['T-001', 'T-002', 'T-003']);
+    expect(
+      scene.printed().map((line) => String(line).split(/[:,]/, 1)[0]),
+    ).toEqual([
+      'T-001',
+      `${NAME} stops`,
+      'toy goes on without T-001',
+      'T-002',
+      'toy goes on without T-001',
+      'T-003',
+      'toy is waiting',
+    ]);
   });
 
   // Another process ended the run, then the owner raised its cap.
