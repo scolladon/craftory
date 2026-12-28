@@ -371,7 +371,7 @@
   - engine: plain
   - Delivers: a record of the login a `--bg` session uses when an API key is exported.
   - Evidence: which login the session uses, and how to keep it on the subscription. The record lands by PR.
-- [ ] **F-033** Asks: five kinds, detected in time
+- [x] **F-033** Asks: five kinds, detected in time — [design](docs/design/asks-detected-in-time.md)
   - covers: ASK-1, ASK-2, ASK-9, H7, H10
   - size: M
   - deps: F-015
