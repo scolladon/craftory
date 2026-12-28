@@ -224,6 +224,7 @@ the CLI check. The reasons of the journal went through it when they were written
 | The last check of the CLI failed, an item is ready | `toy is halted: claude 9.9.9: no hook ran`, with its fix |
 | The same, with a run open | `is building`. The next `start` prints the halt again |
 | An id is accepted twice, or twice in the backlog | Counted once |
+| The transcript of a finished item is broken | The view names `craftory start`, and `start` then throws with the name of the file, as in `estimate-before-start.md`. Never seen: accepted |
 | The fetch fails | The command throws, as `backlog lint` does |
 | A transcript cannot be read | The view stays. A stopped item, the next item and the `spend:` line each say `the spend of … cannot be read: …`, and the phase says `cannot be read: …` |
 | `craftory status` typed inside an item session | Denied by the guard, as each command of craftory (`src/guard.ts`:56) |
