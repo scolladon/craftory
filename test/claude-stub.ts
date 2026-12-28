@@ -206,6 +206,7 @@ const LIVE = { pid: Number(pid), status: 'busy' };
 // Just after a restart of the supervisor, a live session has no status yet.
 const PROCESS_BY_MODE: Readonly<Record<string, object>> = {
   exited: {},
+  idle: { ...LIVE, status: 'idle' },
   copied: {},
   restarted: { pid: LIVE.pid },
 };

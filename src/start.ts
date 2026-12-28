@@ -138,6 +138,8 @@ const WAITS: Readonly<Record<AskKind, string>> = {
   permission: 'waits for the owner on a permission prompt',
   sandbox: 'waits for the owner on a sandbox request',
   dialog: 'waits for the owner on an open dialog',
+  // It can be a question or a stall: the state is the same.
+  prose: 'waits for the owner, its turn ended with no status',
 };
 
 const deliveryOutcome = (

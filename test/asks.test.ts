@@ -10,9 +10,12 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { pendingAsks, recordAsks } from '../src/asks.ts';
+import { isAtBoundary } from '../src/boundary.ts';
 import { appendEvent, readJournalSoFar } from '../src/journal.ts';
 import type { RecordedEvent } from '../src/recorder.ts';
 import type { ListedSession } from '../src/session-host.ts';
+
+vi.mock(import('../src/boundary.ts'), () => ({ isAtBoundary: vi.fn() }));
 
 const OTHER_ID = '0a8cdda2-9f00-4096-a4be-0dbcfe47995b';
 const SUBAGENT = 'a7e00773686aa29f4';
@@ -34,6 +37,7 @@ const recordedIn = (...file: readonly string[]): readonly RecordedEvent[] =>
 const MANUAL = recordedIn('PB2', 'events-manual.jsonl');
 const AUTO = recordedIn('PB2', 'events-auto.jsonl');
 const PUSH = recordedIn('PB14', 'events-b.jsonl');
+const WITH_TASK = recordedIn('PB12', 'events-t003.jsonl');
 const QUESTION_AT = '2026-12-20T23:23:55.117Z';
 const WRITE_AT = '2026-12-20T23:24:29.833Z';
 const PUSH_AT = '2026-12-25T11:39:11.886Z';
@@ -103,6 +107,7 @@ describe('asks', () => {
     home = join(root, 'home');
     mkdirSync(home);
     vi.useFakeTimers({ toFake: ['Date'] });
+    vi.mocked(isAtBoundary).mockReset().mockReturnValue(false);
   });
 
   afterEach(() => {
@@ -269,6 +274,142 @@ describe('asks', () => {
       // Assert
       expect(result).toEqual([[{ ask: 'question', since }], []]);
     });
+  });
+
+  describe('a turn that ended', () => {
+    const STOP_AT = '2026-12-20T23:24:46.101Z';
+    const ENDED = MANUAL.slice(0, 22);
+    const PROSE = [{ ask: 'prose', since: STOP_AT }];
+    const IDLE: ListedSession = { pid: 4343, status: 'idle' };
+    const lookSince = (
+      sut: typeof recordAsks,
+      events: readonly RecordedEvent[],
+      { after = 60_000, listed = IDLE, run = RUN } = {},
+    ): void => {
+      record(events);
+      const last = events.findLast(
+        ({ payload }) => payload.hook_event_name === 'Stop',
+      );
+      vi.setSystemTime(Date.parse(last?.at ?? '') + after);
+      sut(home, run, listed);
+    };
+
+    it.each([
+      { after: 59_999, lines: 22, expected: [] },
+      { after: 60_000, lines: 22, expected: PROSE },
+      { after: 60_079, lines: 24, expected: PROSE },
+    ])(
+      'Given the first $lines lines of the recorded run, When $after ms are over since its turn ended, Then $expected.length asks are pending',
+      ({ after, lines, expected }) => {
+        // Arrange
+        const sut = recordAsks;
+
+        // Act
+        lookSince(sut, MANUAL.slice(0, lines), { after });
+
+        // Assert
+        expect(pending()).toEqual(expected);
+      },
+    );
+
+    it.each([
+      { status: 'idle', listed: IDLE, expected: PROSE },
+      { status: 'no status', listed: { pid: 4343 }, expected: PROSE },
+      { status: 'busy', listed: BUSY, expected: [] },
+      {
+        status: 'waiting',
+        listed: waitingFor('input needed'),
+        expected: [],
+      },
+    ])(
+      'Given a turn that ended 60 s ago, When the session is listed as $status, Then $expected.length asks are pending',
+      ({ listed, expected }) => {
+        // Arrange
+        const sut = recordAsks;
+
+        // Act
+        lookSince(sut, ENDED, { listed });
+
+        // Assert
+        expect(pending()).toEqual(expected);
+      },
+    );
+
+    it('Given a recorded turn end built with no list of tasks, When 60 s are over, Then it is an ask', () => {
+      // Arrange
+      const sut = recordAsks;
+      const stop = changed(lineOf(MANUAL, 22), { background_tasks: undefined });
+
+      // Act
+      lookSince(sut, [stop]);
+
+      // Assert
+      expect(pending()).toEqual(PROSE);
+    });
+
+    it('Given a recorded turn end with a task in flight, When 60 s are over, Then no ask is raised', () => {
+      // Arrange
+      const sut = recordAsks;
+      const run = runOf(WITH_TASK);
+
+      // Act
+      lookSince(sut, WITH_TASK.slice(0, 34), { run });
+
+      // Assert
+      expect(journal()).toEqual([]);
+    });
+
+    it('Given a turn that ended at a boundary, When the boundary is crossed later, Then the ask is raised then, and not before', () => {
+      // Arrange
+      const sut = recordAsks;
+      vi.mocked(isAtBoundary).mockReturnValueOnce(true);
+
+      // Act
+      lookSince(sut, ENDED);
+      const atBoundary = pending();
+      lookSince(sut, ENDED, { after: 65_000 });
+
+      // Assert
+      expect(atBoundary).toEqual([]);
+      expect(pending()).toEqual(PROSE);
+      expect(isAtBoundary).toHaveBeenCalledWith(home, RUN);
+    });
+
+    it('Given a turn that ended, When it is looked at before 60 s and after its ask, Then its boundary is read once', () => {
+      // Arrange
+      const sut = recordAsks;
+
+      // Act
+      for (const after of [59_999, 60_000, 65_000])
+        lookSince(sut, ENDED, { after });
+
+      // Assert
+      expect(isAtBoundary).toHaveBeenCalledOnce();
+      expect(journal()).toHaveLength(1);
+    });
+
+    it.each([
+      { given: 'the end of a sub-agent', line: 23, expected: PROSE },
+      { given: 'a notification', line: 24, expected: PROSE },
+      { given: 'a prompt of the owner', line: 5, expected: [] },
+      { given: 'the end of the session', line: 25, expected: [] },
+    ])(
+      'Given a turn that ended and its ask, When the events are built to go on with $given, Then $expected.length asks are pending',
+      ({ line, expected }) => {
+        // Arrange
+        const sut = recordAsks;
+        lookSince(sut, ENDED);
+
+        // Act
+        lookSince(sut, [...ENDED, lineOf(MANUAL, line)], {
+          after: 65_000,
+          listed: BUSY,
+        });
+
+        // Assert
+        expect(pending()).toEqual(expected);
+      },
+    );
   });
 
   describe('built from recorded lines', () => {

@@ -53,8 +53,8 @@ const TOOK_OVER = 'a newer craftory start took over toy';
 const LEFT_TO_ITSELF =
   'toy-T-001-1 is dead, with no status, after 2 resumes: claude attach 92888960 opens it, craftory pause --now cuts it';
 
-// A recorded question, its answer and a write with no answer, as events of the session of the stub.
-const [ASKED = '', ANSWERED = '', WRITE = ''] = readFileSync(
+// A recorded question, its answer, a write and the end of the turn, as events of the session of the stub.
+const [ASKED = '', ANSWERED = '', WRITE = '', TURN_ENDED = ''] = readFileSync(
   join(
     import.meta.dirname,
     '..',
@@ -66,9 +66,11 @@ const [ASKED = '', ANSWERED = '', WRITE = ''] = readFileSync(
   'utf8',
 )
   .split('\n')
-  .filter((_, index) => [6, 8, 17].includes(index))
+  .filter((_, index) => [6, 8, 17, 21].includes(index))
   .map((line) => ({ ...JSON.parse(line).payload, session_id: FULL_ID }))
   .map((payload) => JSON.stringify(payload));
+const PROSE =
+  'toy-T-001-1 waits for the owner, its turn ended with no status: claude attach 92888960 opens it';
 const QUESTION =
   'toy-T-001-1 waits for the owner on a question: claude attach 92888960 opens it';
 
@@ -1016,6 +1018,27 @@ describe('start', () => {
           await finish(ended);
         },
       );
+
+      it('Given a recorded turn end and an idle session, When it holds for 60 s, Then start prints it at that look and not before, and once', async () => {
+        // Arrange
+        const sut = start;
+        const ended = sut(run);
+        await launched();
+        recordEvent(home, TURN_ENDED);
+        stubClaude(root, 'idle', FULL_ID);
+
+        // Act
+        await vi.advanceTimersByTimeAsync(11 * LOOK_MS);
+        const before = [...printed()];
+        await nextLook();
+        await nextLook();
+
+        // Assert
+        expect(before).toEqual([ESTIMATE]);
+        expect(printed()).toEqual([ESTIMATE, PROSE]);
+        expect(asks()).toEqual(['ask']);
+        await finish(ended);
+      });
 
       it('Given a recorded question, When the run is cut while claude lists its sessions, Then no ask is journaled', async () => {
         // Arrange

@@ -1,14 +1,21 @@
 import { isDeepStrictEqual } from 'node:util';
+import { isAtBoundary } from './boundary.ts';
 import type { Run } from './hand-off.ts';
 import { journalPath } from './home.ts';
 import { appendEvent, readJournalSoFar } from './journal.ts';
-import { eventsOf, type HookPayload, type RecordedEvent } from './recorder.ts';
+import {
+  eventsOf,
+  type HookPayload,
+  lastOfMainThread,
+  type RecordedEvent,
+} from './recorder.ts';
 import type { ListedSession } from './session-host.ts';
 
-export type AskKind = 'question' | 'permission' | 'sandbox' | 'dialog';
+export type AskKind =
+  'question' | 'permission' | 'sandbox' | 'dialog' | 'prose';
 export type Ask = { readonly ask: AskKind; readonly since: string };
 
-type AskedRun = Pick<Run, 'path' | 'fullId'>;
+type AskedRun = Pick<Run, 'path' | 'fullId' | 'at'>;
 
 const QUESTION_TOOL = 'AskUserQuestion';
 
@@ -24,6 +31,9 @@ const WAITING = 'waiting';
 const SANDBOX_REQUEST = 'sandbox request';
 // The recorded events hold these two, with the time they were raised.
 const PROMPTS_WITH_EVENT = ['input needed', 'permission prompt'];
+const IDLE = 'idle';
+// A turn that ends at a boundary goes on by itself in less.
+const PROSE_DELAY_MS = 60_000;
 
 // An answered question ends with the answers added to its input.
 const endsCall = (request: HookPayload, later: HookPayload): boolean =>
@@ -65,6 +75,13 @@ const listedAsks = (
   return [known ?? { ask: kind, since: new Date().toISOString() }];
 };
 
+const endedTurn = (events: readonly RecordedEvent[]): readonly Ask[] => {
+  const last = lastOfMainThread(events);
+  if (last?.payload.hook_event_name !== 'Stop') return [];
+  if (last.payload.background_tasks?.[0] !== undefined) return [];
+  return [{ ask: 'prose', since: last.at }];
+};
+
 export const pendingAsks = (home: string, fullId: string): readonly Ask[] => {
   const lines = readJournalSoFar(journalPath(home));
   const ended = lines
@@ -80,11 +97,28 @@ export const pendingAsks = (home: string, fullId: string): readonly Ask[] => {
 const isIn = (asks: readonly Ask[], { since }: Ask): boolean =>
   asks.some((ask) => ask.since === since);
 
+// The boundary is read last: it takes a call to git and a read of the transcript.
+const isDue = (
+  home: string,
+  run: AskedRun,
+  { status = IDLE }: ListedSession,
+  { ask, since }: Ask,
+): boolean => {
+  if (ask !== 'prose') return true;
+  if (status !== IDLE) return false;
+  if (Date.now() - Date.parse(since) < PROSE_DELAY_MS) return false;
+  return !isAtBoundary(home, run);
+};
+
 const openAsks = (
   events: readonly RecordedEvent[],
   listed: ListedSession,
   pending: readonly Ask[],
-): readonly Ask[] => [...openRequests(events), ...listedAsks(listed, pending)];
+): readonly Ask[] => [
+  ...openRequests(events),
+  ...listedAsks(listed, pending),
+  ...endedTurn(events),
+];
 
 export const recordAsks = (
   home: string,
@@ -98,5 +132,6 @@ export const recordAsks = (
   for (const { since } of pending.filter((ask) => !isIn(open, ask)))
     appendEvent(journal, { kind: 'ask-ended', path, fullId, since });
   for (const ask of open.filter((one) => !isIn(pending, one)))
-    appendEvent(journal, { kind: 'ask', path, fullId, ...ask });
+    if (isDue(home, run, listed, ask))
+      appendEvent(journal, { kind: 'ask', path, fullId, ...ask });
 };
