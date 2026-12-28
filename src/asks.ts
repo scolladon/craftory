@@ -17,6 +17,7 @@ export type AskKind =
 export type Ask = { readonly ask: AskKind; readonly since: string };
 
 type AskedRun = Pick<Run, 'path' | 'fullId' | 'at'>;
+type NamedRun = Pick<Run, 'name' | 'shortId'>;
 
 const QUESTION_TOOL = 'AskUserQuestion';
 
@@ -35,6 +36,14 @@ const PROMPTS_WITH_EVENT = ['input needed', 'permission prompt'];
 const IDLE = 'idle';
 // A turn that ends at a boundary goes on by itself in less.
 const PROSE_DELAY_MS = 60_000;
+const WAITS: Readonly<Record<AskKind, string>> = {
+  question: 'waits for the owner on a question',
+  permission: 'waits for the owner on a permission prompt',
+  sandbox: 'waits for the owner on a sandbox request',
+  dialog: 'waits for the owner on an open dialog',
+  // It can be a question or a stall: the state is the same.
+  prose: 'waits for the owner, its turn ended with no status',
+};
 
 // An answered question ends with the answers added to its input.
 const endsCall = (request: HookPayload, later: HookPayload): boolean =>
@@ -137,3 +146,6 @@ export const recordAsks = (
     if (isDue(home, run, listed, ask))
       appendEvent(journal, { kind: 'ask', path, fullId, ...ask });
 };
+
+export const askLine = ({ name, shortId }: NamedRun, { ask }: Ask): string =>
+  `${name} ${WAITS[ask]}: claude attach ${shortId} opens it`;

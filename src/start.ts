@@ -1,4 +1,4 @@
-import { type Ask, type AskKind, pendingAsks, recordAsks } from './asks.ts';
+import { askLine, pendingAsks, recordAsks } from './asks.ts';
 import { readItems } from './backlog.ts';
 import { cappedOutcome, excessOf, itemBudget, refuseSpent } from './budget.ts';
 import { capsOf } from './caps.ts';
@@ -135,15 +135,6 @@ const POLL_INTERVAL_MS = 1000;
 const POLLS_PER_LOOK = 5;
 const LOOK_INTERVAL_MS = POLLS_PER_LOOK * POLL_INTERVAL_MS;
 const MERGE_POLL_INTERVAL_MS = 60_000;
-
-const WAITS: Readonly<Record<AskKind, string>> = {
-  question: 'waits for the owner on a question',
-  permission: 'waits for the owner on a permission prompt',
-  sandbox: 'waits for the owner on a sandbox request',
-  dialog: 'waits for the owner on an open dialog',
-  // It can be a question or a stall: the state is the same.
-  prose: 'waits for the owner, its turn ended with no status',
-};
 
 const deliveryOutcome = (
   gh: string,
@@ -426,9 +417,6 @@ const canAsk = (
   listed: ListedSession | undefined,
 ): listed is ListedSession =>
   livenessOf(listed) === 'alive' && silentRun(run, open.stateDir) !== undefined;
-
-const askLine = ({ name, shortId }: Run, { ask }: Ask): string =>
-  `${name} ${WAITS[ask]}: claude attach ${shortId} opens it`;
 
 const tellLook = (
   run: Ordered,
