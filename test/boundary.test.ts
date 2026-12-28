@@ -1,14 +1,24 @@
+import { execFileSync, spawn } from 'node:child_process';
 import {
+  chmodSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
   realpathSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  onTestFinished,
+} from 'vitest';
 import { isAtBoundary } from '../src/boundary.ts';
 import { recordEvent } from '../src/recorder.ts';
 import { commitFile, git } from './git.ts';
@@ -40,6 +50,22 @@ const upTo = (text: string): readonly string[] => {
   return RECORD.slice(0, line + 1);
 };
 const AT_BOUNDARY = upTo(' BOUNDARY(documentation): compact');
+const NO_ACCESS = 0o000;
+
+// A read of a pipe with no writer never ends: this one makes it end, on a pending boundary.
+const makePipe = (record: string, pending: string): void => {
+  execFileSync('mkfifo', [record]);
+  const writer = spawn('/bin/sh', [
+    '-c',
+    'cat "$1" > "$2"',
+    'sh',
+    pending,
+    record,
+  ]);
+  onTestFinished(() => {
+    writer.kill('SIGKILL');
+  });
+};
 
 describe('isAtBoundary', () => {
   let root: string;
@@ -138,6 +164,44 @@ describe('isAtBoundary', () => {
     // Assert
     expect(result).toBe(true);
   });
+
+  it.each([
+    { given: 'a directory', make: (record: string) => mkdirSync(record) },
+    { given: 'a pipe', make: makePipe },
+    {
+      given: 'a link to itself',
+      make: (record: string) => symlinkSync(record, record),
+    },
+    {
+      given: 'a link to a record with a pending boundary',
+      make: (record: string, pending: string) => symlinkSync(pending, record),
+    },
+    {
+      given: 'a file that cannot be read',
+      make: (record: string, pending: string) => {
+        writeFileSync(record, readFileSync(pending));
+        chmodSync(record, NO_ACCESS);
+      },
+    },
+  ])(
+    'Given a run record built as $given, When its boundary is read, Then none is pending',
+    ({ make }) => {
+      // Arrange
+      const sut = isAtBoundary;
+      recordTranscript(writeTranscript(root));
+      const pending = join(root, 'pending.md');
+      writeFileSync(pending, `${AT_BOUNDARY.join('\n')}\n`);
+      const records = join(path, '.git', 'craft-runs');
+      mkdirSync(records);
+      make(join(records, `${RUN_ID}.md`), pending);
+
+      // Act
+      const result = sut(home, run());
+
+      // Assert
+      expect(result).toBe(false);
+    },
+  );
 
   it('Given a run with no record any more, When its boundary is read, Then none is pending', () => {
     // Arrange

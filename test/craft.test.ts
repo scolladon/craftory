@@ -370,7 +370,21 @@ describe('craft', () => {
     const OWN_RUN =
       'own-run@2026-12-21T09:30:00Z /toy/.git/craft-runs/own-run.md';
 
+    const LONGEST_ID = 'a'.repeat(252);
+    const keyOf = (id: string): string =>
+      `${id}@2026-12-21T09:30:00Z /toy/.git/craft-runs/${id}.md`;
+
     it.each([
+      {
+        name: 'a key built with an id too long for the name of a file, then its own',
+        stdouts: [keyOf(`${LONGEST_ID}a`), OWN_RUN],
+        expected: 'own-run',
+      },
+      {
+        name: 'a key built with the longest id that the name of a file can hold',
+        stdouts: [keyOf(LONGEST_ID)],
+        expected: LONGEST_ID,
+      },
       {
         name: 'the key of an older run, then its own',
         stdouts: [OLDER_RUN, OWN_RUN],

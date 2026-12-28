@@ -28,8 +28,9 @@ const RUN_COMMAND = '/craft:run';
 const WORD_SEPARATOR = ' ';
 const LINE_END = '\n';
 // What craft prints when it opens a run: its id, the time to the second, the path of its ledger.
+// The name of a file holds 255 bytes, `.md` included: a longer id names no ledger.
 const RUN_KEY =
-  /^([a-z0-9][a-z0-9-]*)@(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2})Z .*\/craft-runs\/\1\.md$/gm;
+  /^([a-z0-9][a-z0-9-]{0,251})@(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2})Z .*\/craft-runs\/\1\.md$/gm;
 
 const flagsOf = ({ policy, config }: Project): readonly string[] => [
   ...entriesOf(policy).flatMap((entry) => ['--policy', entry]),

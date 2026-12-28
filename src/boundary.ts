@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { readFileSync, statSync } from 'node:fs';
+import { lstatSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { runIdIfAny } from './craft.ts';
 import type { Run } from './hand-off.ts';
@@ -21,14 +21,22 @@ const recordOf = (checkout: string, runId: string): string => {
   return join(directory, RECORDS_DIRECTORY, `${runId}.md`);
 };
 
-// craft removes the record of a run that it closed.
+// craft removes the record of a run that it closed. A read of a pipe may never end.
+const endsAtBoundary = (record: string): boolean => {
+  try {
+    return (
+      lstatSync(record).isFile() && PENDING.test(readFileSync(record, 'utf8'))
+    );
+  } catch {
+    // A record that is gone or unreadable shows no boundary: the owner is then told of the wait.
+    return false;
+  }
+};
+
 export const isAtBoundary = (
   home: string,
   run: Pick<Run, 'path' | 'fullId' | 'at'>,
 ): boolean => {
   const runId = runIdIfAny(home, run);
-  if (runId === undefined) return false;
-  const record = recordOf(run.path, runId);
-  if (statSync(record, { throwIfNoEntry: false }) === undefined) return false;
-  return PENDING.test(readFileSync(record, 'utf8'));
+  return runId !== undefined && endsAtBoundary(recordOf(run.path, runId));
 };
