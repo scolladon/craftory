@@ -417,16 +417,12 @@ const resumeDead = async (run: Ordered, open: Run): Promise<void> => {
 };
 
 // `claude` takes time: the run may be over, or another start may have it.
-const asksAt = (
+const canAsk = (
   run: Ordered,
   open: Run,
   listed: ListedSession | undefined,
-): readonly Ask[] => {
-  if (listed === undefined || livenessOf(listed) !== 'alive') return [];
-  if (silentRun(run, open.stateDir) === undefined) return [];
-  recordAsks(run.home, open, listed);
-  return pendingAsks(run.home, open.fullId);
-};
+): listed is ListedSession =>
+  livenessOf(listed) === 'alive' && silentRun(run, open.stateDir) !== undefined;
 
 const askLine = ({ name, shortId }: Run, { ask }: Ask): string =>
   `${name} ${WAITS[ask]}: claude attach ${shortId} opens it`;
@@ -439,7 +435,9 @@ const tellLook = (
 ): Told => {
   const silence = silenceOf(livenessOf(listed), run.home, open);
   if (silence !== undefined && silence !== told.silence) console.log(silence);
-  const asks = asksAt(run, open, listed).filter(
+  if (!canAsk(run, open, listed)) return { ...told, silence };
+  recordAsks(run.home, open, listed);
+  const asks = pendingAsks(run.home, open.fullId).filter(
     ({ since }) => !told.asks.includes(since),
   );
   for (const ask of asks) console.log(askLine(open, ask));

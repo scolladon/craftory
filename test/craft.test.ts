@@ -42,10 +42,15 @@ const FIXTURE = readFileSync(
   'utf8',
 );
 const [CALL_LINE = '', RESULT_LINE = ''] = FIXTURE.split('\n');
+const KEY_ID = 'reverse-text';
 const KEY_STDOUT: string = JSON.parse(RESULT_LINE).toolUseResult.stdout;
 
 const printed = (stdout: string): string =>
   JSON.stringify({ type: 'user', toolUseResult: { stdout } });
+
+// A session ends each line that it wrote whole.
+const linesOf = (...lines: readonly string[]): string =>
+  lines.map((line) => `${line}\n`).join('');
 
 const prompted = (content: string): string =>
   JSON.stringify({ type: 'user', message: { role: 'user', content } });
@@ -113,7 +118,7 @@ const TRANSCRIPTS = [
   { name: 'the run key opening a stdout', transcript: FIXTURE },
   {
     name: 'other output before the run key',
-    transcript: printed(`ls: no such file\n${KEY_STDOUT}`),
+    transcript: linesOf(printed(`ls: no such file\n${KEY_STDOUT}`)),
   },
   {
     name: "another run's key printed later",
@@ -315,7 +320,7 @@ describe('craft', () => {
 
   describe('recordRunId', () => {
     beforeEach(() => {
-      recordSession(OTHER_FULL_ID, printed(OTHER_KEY));
+      recordSession(OTHER_FULL_ID, linesOf(printed(OTHER_KEY)));
     });
 
     it.each(TRANSCRIPTS)(
@@ -330,7 +335,7 @@ describe('craft', () => {
 
         // Assert
         expect(readJournal(join(home, 'journal'))).toEqual([
-          { kind: 'run', runId: 'reverse-text', at: INSTANT },
+          { kind: 'run', runId: KEY_ID, at: INSTANT },
         ]);
       },
     );
@@ -338,7 +343,7 @@ describe('craft', () => {
     it('Given a transcript with no run key yet, When the run id is recorded, Then the journal stays absent', () => {
       // Arrange
       const sut = recordRunId;
-      recordSession(FULL_ID, CALL_LINE);
+      recordSession(FULL_ID, linesOf(CALL_LINE));
 
       // Act
       sut(home, SESSION);
@@ -405,7 +410,7 @@ describe('craft', () => {
       ({ stdouts, expected }) => {
         // Arrange
         const sut = findRunId;
-        recordSession(FULL_ID, stdouts.map(printed).join('\n'));
+        recordSession(FULL_ID, linesOf(...stdouts.map(printed)));
 
         // Act
         const runId = sut(home, SESSION);
@@ -440,12 +445,42 @@ describe('craft', () => {
       // Act
       const wrong = mixes.filter(({ opened, stdouts }, index) => {
         const session = { fullId: `mix-${index}`, at: INSTANT };
-        recordSession(session.fullId, stdouts.map(printed).join('\n'));
+        recordSession(session.fullId, linesOf(...stdouts.map(printed)));
         return sut(home, session) !== (opened ? 'own-run' : undefined);
       });
 
       // Assert
       expect(wrong).toEqual([]);
+    });
+
+    it.each([
+      { given: 'after its run key', before: [RESULT_LINE], expected: KEY_ID },
+      { given: 'before any run key', before: [CALL_LINE], expected: undefined },
+    ])(
+      'Given a recorded transcript built to end on a half-written line $given, When the run id is looked for, Then it is $expected',
+      ({ before, expected }) => {
+        // Arrange
+        const sut = findRunId;
+        const torn = RESULT_LINE.slice(0, -1);
+        recordSession(FULL_ID, `${linesOf(...before)}${torn}`);
+
+        // Act
+        const runId = sut(home, SESSION);
+
+        // Assert
+        expect(runId).toBe(expected);
+      },
+    );
+
+    it('Given a transcript built with a broken line that is ended, When the run id is looked for, Then the error names the file and holds no text of the line', () => {
+      // Arrange
+      const sut = findRunId;
+      recordSession(FULL_ID, linesOf('a-secret'));
+
+      // Act / Assert
+      expect(() => sut(home, SESSION)).toThrow(
+        new Error(`a line of ${join(root, `${FULL_ID}.jsonl`)} is not JSON`),
+      );
     });
 
     it('Given a transcript that cannot be read, When the run id is looked for, Then it throws', () => {

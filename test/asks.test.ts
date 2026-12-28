@@ -38,6 +38,7 @@ const MANUAL = recordedIn('PB2', 'events-manual.jsonl');
 const AUTO = recordedIn('PB2', 'events-auto.jsonl');
 const PUSH = recordedIn('PB14', 'events-b.jsonl');
 const WITH_TASK = recordedIn('PB12', 'events-t003.jsonl');
+const COMPACTION_LINE = 174;
 const QUESTION_AT = '2026-12-20T23:23:55.117Z';
 const WRITE_AT = '2026-12-20T23:24:29.833Z';
 const PUSH_AT = '2026-12-25T11:39:11.886Z';
@@ -359,6 +360,23 @@ describe('asks', () => {
       expect(journal()).toEqual([]);
     });
 
+    it('Given a recorded turn end, When the context of the idle session is compacted, Then the ask is raised and stays pending', () => {
+      // Arrange
+      const sut = recordAsks;
+      const run = runOf(WITH_TASK);
+      const compacted = WITH_TASK.slice(0, COMPACTION_LINE);
+      const expected = [{ ask: 'prose', since: '2026-12-22T21:45:23.785Z' }];
+
+      // Act
+      lookSince(sut, compacted.slice(0, -1), { run });
+      const before = pending(run.fullId);
+      lookSince(sut, compacted, { run, after: 65_000 });
+
+      // Assert
+      expect(before).toEqual(expected);
+      expect(pending(run.fullId)).toEqual(expected);
+    });
+
     it('Given a turn that ended at a boundary, When the boundary is crossed later, Then the ask is raised then, and not before', () => {
       // Arrange
       const sut = recordAsks;
@@ -498,6 +516,13 @@ describe('asks', () => {
         given: 'the sub-agent ends',
         event: changed(lineOf(MANUAL, 23), { agent_id: SUBAGENT }),
         expected: [],
+      },
+      {
+        given: 'the context of the session is compacted',
+        event: changed(lineOf(WITH_TASK, COMPACTION_LINE), {
+          session_id: RUN.fullId,
+        }),
+        expected: PENDING_WRITE,
       },
       {
         given: 'the session is resumed',

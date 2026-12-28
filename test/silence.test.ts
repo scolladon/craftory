@@ -70,6 +70,7 @@ const LINE_OF = {
   stopOfSubagent: 63,
   answer: 65,
   stopWithNoTask: 109,
+  compaction: 174,
 };
 
 describe('silenceOf', () => {
@@ -209,6 +210,19 @@ describe('silenceOf', () => {
     const sut = silenceOf;
     recordUpTo(LINE_OF.stopWithTask);
     recordEvent(home, IDLE_PROMPT);
+
+    // Act
+    const result = sut('alive', home, SESSION);
+
+    // Assert
+    expect(result).toBe(WAIT);
+  });
+
+  it('Given a turn end with a live task, built to go on with a recorded compaction, When the silence of the live session is read, Then the task is still named', () => {
+    // Arrange
+    const sut = silenceOf;
+    recordUpTo(LINE_OF.stopWithTask);
+    recordEvent(home, PAYLOADS[LINE_OF.compaction - 1] ?? '');
 
     // Act
     const result = sut('alive', home, SESSION);

@@ -6,6 +6,7 @@ import { appendEvent, readJournalSoFar } from './journal.ts';
 import {
   eventsOf,
   type HookPayload,
+  isCompaction,
   lastOfMainThread,
   type RecordedEvent,
 } from './recorder.ts';
@@ -44,6 +45,7 @@ const endsCall = (request: HookPayload, later: HookPayload): boolean =>
   );
 
 const closes = (request: HookPayload, later: HookPayload): boolean => {
+  if (isCompaction(later)) return false;
   if (PROCESS_EVENTS.includes(later.hook_event_name)) return true;
   if (later.agent_id !== request.agent_id) return false;
   return (

@@ -4,7 +4,7 @@ import type { Run } from './hand-off.ts';
 import { journalPath } from './home.ts';
 import { copyHooks, hookHash } from './hook-copy.ts';
 import { appendEvent, type Transition } from './journal.ts';
-import { transcriptOf } from './recorder.ts';
+import { parsedLine, transcriptOf } from './recorder.ts';
 import type { Project } from './registry.ts';
 import { launchSession, nextName } from './session-host.ts';
 import { sessionSettings } from './session-settings.ts';
@@ -74,10 +74,8 @@ export const launchCraft = (launch: CraftLaunch): void => {
   });
 };
 
-const stdoutOf = (line: string): string => {
-  const entry: TranscriptEntry = JSON.parse(line);
-  return entry.toolUseResult?.stdout ?? '';
-};
+const stdoutOf = ({ toolUseResult }: TranscriptEntry): string =>
+  toolUseResult?.stdout ?? '';
 
 // A session can print the key of an older run before it opens its own.
 const openedSince = (stdout: string, launchedAt: string): string | undefined =>
@@ -86,6 +84,7 @@ const openedSince = (stdout: string, launchedAt: string): string | undefined =>
   )?.[1];
 
 // Claude Code removes old transcripts: one that is gone names no run.
+// What follows the last line end is a line that the session still writes.
 const runIdIn = (
   transcript: string,
   launchedAt: string,
@@ -94,8 +93,9 @@ const runIdIn = (
     return undefined;
   return readFileSync(transcript, 'utf8')
     .split(LINE_END)
-    .filter((line) => line !== '')
-    .map((line) => openedSince(stdoutOf(line), launchedAt))
+    .slice(0, -1)
+    .map(parsedLine<TranscriptEntry>(transcript))
+    .map((entry) => openedSince(stdoutOf(entry), launchedAt))
     .find((runId) => runId !== undefined);
 };
 
