@@ -424,13 +424,13 @@
 Each line is one milestone, not an item. It is sliced into items when it is reached, and not
 before: its slicing depends on probes that have not run.
 
-- [ ] **M5** Cuts: CUT-2 to CUT-7, H3, H8, H14; probes PB8 and PB10, and PB5 as its exit (unblocked when: F-042 is done; slice it first)
+- [ ] **M5** Cuts: CUT-2 to CUT-7, H3, H8, H14, NF-11; probes PB8 and PB10, and PB5 as its exit (unblocked when: F-042 is done; slice it first)
 - [ ] **M6** Resilience: SUP-2 to SUP-6, ASK-7; probes PB4 and PB6 (unblocked when: M5 is done; slice it first)
 - [ ] **M7** Orders and digest: ORD-1 to ORD-3, OBS-3, OBS-4; probe PB13 (unblocked when: M6 is done; slice it first)
 - [ ] **M9** Plain engine: HND-3 (unblocked when: M7 is done; slice it first)
 - [ ] **M10** Lifecycle: LIF-1 to LIF-4 (unblocked when: M9 is done; slice it first)
 - [ ] **M11** Measured cuts: CUT-8 (unblocked when: M10 is done; slice it first)
-- [ ] **M12** Acceptance: SC1, SC8, SC10, SC11, NF-1 to NF-8, NF-11, I1 to I8 (unblocked when: M11 is done; slice it first)
+- [ ] **M12** Acceptance: SC1, SC8, SC10, SC11, NF-1 to NF-8, I1 to I8 (unblocked when: M11 is done; slice it first)
 
 ### Closed
 
