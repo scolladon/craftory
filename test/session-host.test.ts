@@ -15,6 +15,7 @@ import type { Project } from '../src/registry.ts';
 import {
   type Launch,
   launchSession,
+  listedSession,
   livenessOf,
   namedSession,
   nextName,
@@ -411,6 +412,43 @@ describe('pidOf', () => {
 });
 
 describe('livenessOf', () => {
+  it.each([
+    {
+      given: 'a session listed with a pid',
+      session: { pid: 4343, status: 'busy' },
+      expected: 'alive',
+    },
+    {
+      given: 'a session listed with a pid and no status',
+      session: { pid: 4343 },
+      expected: 'alive',
+    },
+    {
+      given: 'a session listed without a pid',
+      session: {},
+      expected: 'dead',
+    },
+    {
+      given: 'a session the listing lacks',
+      session: undefined,
+      expected: 'unknown',
+    },
+  ])(
+    'Given $given, When its liveness is read, Then it is $expected',
+    ({ session, expected }) => {
+      // Arrange
+      const sut = livenessOf;
+
+      // Act
+      const result = sut(session);
+
+      // Assert
+      expect(result).toBe(expected);
+    },
+  );
+});
+
+describe('listedSession', () => {
   let root: string;
 
   beforeEach(() => {
@@ -422,46 +460,63 @@ describe('livenessOf', () => {
   });
 
   it.each([
-    { given: 'a session listed with a pid', mode: 'ok', expected: 'alive' },
     {
-      given: 'a session listed with a pid and no status',
+      given: 'a session at work',
+      mode: 'ok',
+      expected: [FULL_ID, 4343, 'busy'],
+    },
+    {
+      given: 'a session just after a restart of the supervisor',
       mode: 'restarted',
-      expected: 'alive',
+      expected: [FULL_ID, 4343, undefined],
     },
     {
-      given: 'a session listed without a pid',
+      given: 'a session that ended',
       mode: 'exited',
-      expected: 'dead',
+      expected: [FULL_ID, undefined, undefined],
     },
-    {
-      given: 'a session the listing lacks',
-      mode: 'unlisted',
-      expected: 'unknown',
-    },
-    { given: 'an empty listing', mode: 'gap', expected: 'unknown' },
   ])(
-    'Given $given, When its liveness is read, Then it is $expected',
+    'Given $given, When it is looked for by its full id, Then its entry is answered by one call',
     ({ mode, expected }) => {
       // Arrange
-      const sut = livenessOf;
+      const sut = listedSession;
+
+      // Act
+      const result = sut(stubClaude(root, mode, FULL_ID, 4343), FULL_ID);
+
+      // Assert
+      expect([result?.sessionId, result?.pid, result?.status]).toEqual(
+        expected,
+      );
+      expect(calls(root).map(({ args }) => args)).toEqual([LISTING_ARGS]);
+    },
+  );
+
+  it.each([
+    { given: 'a session the listing lacks', mode: 'unlisted' },
+    { given: 'an empty listing', mode: 'gap' },
+  ])(
+    'Given $given, When it is looked for by its full id, Then there is no entry',
+    ({ mode }) => {
+      // Arrange
+      const sut = listedSession;
 
       // Act
       const result = sut(stubClaude(root, mode, FULL_ID), FULL_ID);
 
       // Assert
-      expect(result).toBe(expected);
-      expect(calls(root).map(({ args }) => args)).toEqual([LISTING_ARGS]);
+      expect(result).toBeUndefined();
     },
   );
 
-  it('Given a missing claude, When the liveness of a session is read, Then it is unknown', () => {
+  it('Given a missing claude, When a session is looked for by its full id, Then there is no entry', () => {
     // Arrange
-    const sut = livenessOf;
+    const sut = listedSession;
 
     // Act
     const result = sut(join(root, 'missing'), FULL_ID);
 
     // Assert
-    expect(result).toBe('unknown');
+    expect(result).toBeUndefined();
   });
 });

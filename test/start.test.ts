@@ -39,7 +39,11 @@ const FULL_ID = '92888960-5d0c-4b7e-9f43-0c7a3f1f5b11';
 const SHORT_ID = '92888960';
 const URL = 'https://example.test/toy/pull/1';
 const POLL_MS = 1000;
-const LOOK_MS = 10 * POLL_MS;
+const LOOK_MS = 5 * POLL_MS;
+// The looks at a dead session that its grace period of 90 s holds. The next one resumes it.
+const GRACE_LOOKS = 18;
+// The time that start looks for a launch with no session line.
+const SEARCH_MS = 10 * POLL_MS;
 const UNSEEN =
   'toy-T-001-1 may be alive or dead: the session listing does not show it';
 const DEAD = 'toy-T-001-1 is dead, with no status';
@@ -467,7 +471,7 @@ describe('start', () => {
       ...run,
       claude: stubClaude(root, 'finished', FULL_ID),
     });
-    await vi.advanceTimersByTimeAsync(LOOK_MS);
+    await vi.advanceTimersByTimeAsync(SEARCH_MS);
     await ended;
 
     // Assert
@@ -500,7 +504,7 @@ describe('start', () => {
       ...run,
       claude: stubClaude(root, 'finished', FULL_ID),
     });
-    await vi.advanceTimersByTimeAsync(LOOK_MS);
+    await vi.advanceTimersByTimeAsync(SEARCH_MS);
     await ended;
 
     // Assert
@@ -620,21 +624,21 @@ describe('start', () => {
       await ended;
     };
 
-    it('Given a live session, When start polls for the status, Then it reads the listing at each tenth poll and prints nothing', async () => {
+    it('Given a live session, When start polls for the status, Then it reads the listing at each fifth poll and prints nothing', async () => {
       // Arrange
       const sut = start;
 
       // Act
       const ended = sut(run);
       await vi.advanceTimersByTimeAsync(LOOK_MS - 1);
-      const beforeTenth = commands();
+      const beforeFifth = commands();
       await vi.advanceTimersByTimeAsync(1);
-      const atTenth = commands();
+      const atFifth = commands();
       await nextLook();
 
       // Assert
-      expect(beforeTenth).toEqual(['--bg', 'agents']);
-      expect(atTenth).toEqual(['--bg', 'agents', 'agents']);
+      expect(beforeFifth).toEqual(['--bg', 'agents']);
+      expect(atFifth).toEqual(['--bg', 'agents', 'agents']);
       expect(commands()).toEqual(['--bg', 'agents', 'agents', 'agents']);
       expect(printed()).toEqual([ESTIMATE]);
       await finish(ended);
@@ -681,10 +685,10 @@ describe('start', () => {
         await launched();
 
         // Act
-        await lookTimes('exited', 9);
+        await lookTimes('exited', GRACE_LOOKS);
         const inGrace = resumes().length;
         await lookTimes('exited', 1);
-        await lookTimes('ok', 12);
+        await lookTimes('ok', GRACE_LOOKS + 1);
 
         // Assert
         expect(inGrace).toBe(0);
@@ -725,9 +729,9 @@ describe('start', () => {
           await launched();
 
           // Act
-          await lookTimes('exited', 9);
+          await lookTimes('exited', GRACE_LOOKS);
           await lookTimes(between, 1);
-          await lookTimes('exited', 9);
+          await lookTimes('exited', GRACE_LOOKS);
 
           // Assert
           expect(resumes()).toEqual([]);
@@ -742,11 +746,11 @@ describe('start', () => {
         await launched();
 
         // Act
-        await lookTimes('exited', 19);
+        await lookTimes('exited', 2 * GRACE_LOOKS + 1);
         const inSecondGrace = resumes().length;
         await lookTimes('exited', 1);
         const afterIt = resumes().length;
-        await lookTimes('exited', 12);
+        await lookTimes('exited', GRACE_LOOKS + 1);
 
         // Assert
         expect(inSecondGrace).toBe(1);
@@ -787,7 +791,7 @@ describe('start', () => {
         const sut = start;
         const ended = expect(sut(run)).rejects.toThrow('T-001 is blocked: cut');
         await launched();
-        await lookTimes('exited', 9);
+        await lookTimes('exited', GRACE_LOOKS);
         cutDuring('agents');
 
         // Act
@@ -803,7 +807,7 @@ describe('start', () => {
         const sut = start;
         const ended = expect(sut(run)).rejects.toThrow('T-001 is blocked: cut');
         await launched();
-        await lookTimes('exited', 9);
+        await lookTimes('exited', GRACE_LOOKS);
         cutDuring('--bg');
 
         // Act
@@ -829,7 +833,7 @@ describe('start', () => {
         await launched();
 
         // Act
-        await lookTimes('copied', 10);
+        await lookTimes('copied', GRACE_LOOKS + 1);
 
         // Assert
         expect(commands().slice(-2)).toEqual(['--bg', 'stop']);

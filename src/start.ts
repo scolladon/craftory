@@ -65,7 +65,13 @@ import type { Project } from './registry.ts';
 import { isRetryPending, resumeRetried } from './retry.ts';
 import { nextItem, recordElection, type Scope } from './scheduler.ts';
 import { type AwaitingMerge, awaitedMerge, standingEvent } from './scope.ts';
-import { isUnlisted, livenessOf, pidOf, stopSession } from './session-host.ts';
+import {
+  isUnlisted,
+  listedSession,
+  livenessOf,
+  pidOf,
+  stopSession,
+} from './session-host.ts';
 import { silenceOf } from './silence.ts';
 import {
   type Election,
@@ -115,7 +121,7 @@ const OUTCOMES: readonly string[] = [
   'halted',
 ];
 const POLL_INTERVAL_MS = 1000;
-const POLLS_PER_LOOK = 10;
+const POLLS_PER_LOOK = 5;
 const LOOK_INTERVAL_MS = POLLS_PER_LOOK * POLL_INTERVAL_MS;
 const MERGE_POLL_INTERVAL_MS = 60_000;
 
@@ -399,7 +405,7 @@ const handedOff = async (run: Ordered, stateDir: string): Promise<void> => {
   let deadLooks = 0;
   let open = await silentRunAtNextLook(run, stateDir);
   while (open !== undefined) {
-    const liveness = livenessOf(claude, open.fullId);
+    const liveness = livenessOf(listedSession(claude, open.fullId));
     const silence = silenceOf(liveness, home, open);
     if (silence !== undefined && silence !== told) console.log(silence);
     told = silence;
