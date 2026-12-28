@@ -598,17 +598,19 @@ const endTurn = (
 };
 
 // Answers the offer that it recorded, if any.
-const offerToLaunch = (
+const offerToLaunch = async (
   run: Ordered,
   scope: Scope,
   item: string,
-): Offer | undefined => {
+): Promise<Offer | undefined> => {
+  await refuseFailingCli(run);
   const offer = offerOf(run.home, run.project, scope.items, item);
   refuseToLaunch(run, scope, item);
   if (offer !== undefined) recordOffer(run.home, run.project, offer);
   return offer;
 };
 
+// An item that was passed over is blocked still at the end, unless the owner gave an order.
 const buildFrom = async (
   run: Ordered,
   fetched: Scope,
@@ -616,16 +618,18 @@ const buildFrom = async (
 ): Promise<void> => {
   let scope = fetched;
   let item = first;
+  let built: readonly string[] = [];
   while (item !== undefined) {
-    await refuseFailingCli(run);
-    if (offerToLaunch(run, scope, item)?.needsApproval) return;
+    if ((await offerToLaunch(run, scope, item))?.needsApproval) break;
     const stateDir = newStateDir(run.home);
     await build(run, item, stateDir);
+    built = [...built, item];
     scope = freshScope(run);
     const election = readElection(stateDir);
     endTurn(run, scope, { item, stateDir, election });
     item = itemToBuild(run, scope, election?.prompt);
   }
+  for (const id of built) refuseStopped(scope, id);
 };
 
 const buildNext = (run: Ordered, scope: Scope): Promise<void> => {

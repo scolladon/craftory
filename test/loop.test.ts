@@ -1014,4 +1014,48 @@ describe('the loop', () => {
     expect(prompts()).toEqual([promptOf('T-001'), promptOf('T-002')]);
     expect(linesAtLaunch).toEqual([passedOver('T-001', RED_TESTS)]);
   });
+
+  it('Given a project that goes on after a block, When T-001 is blocked and T-002 is merged, Then the project is stalled and start throws that T-001 is blocked', async () => {
+    // Arrange
+    const sut = start;
+
+    // Act
+    const refusal = expect(sut(goingOn())).rejects.toThrow(
+      new Error(`T-001 is blocked: ${RED_TESTS}`),
+    );
+    await endSession(1, `${RED_TESTS}\n`);
+    await finish(2, 'MERGED');
+    await refusal;
+
+    // Assert
+    expect(prompts()).toEqual([promptOf('T-001'), promptOf('T-002')]);
+    expect(passedOverLines()).toEqual([passedOver('T-001', RED_TESTS)]);
+    expect(states()).toEqual([
+      expect.objectContaining({
+        state: 'stalled',
+        reason: `T-001 is blocked: ${RED_TESTS}; T-003 depends on T-001 (blocked)`,
+      }),
+    ]);
+  });
+
+  it('Given a project that goes on after a block and three independent items, When it is paused while T-002 builds, Then T-003 is not launched and start throws that T-001 is blocked', async () => {
+    // Arrange
+    const sut = start;
+    publish(
+      author,
+      'BACKLOG.md',
+      ITEMS.map(({ id }) => `- [ ] **${id}** Item\n`).join(''),
+    );
+
+    // Act
+    const refusal = expect(sut(goingOn())).rejects.toThrow('T-001 is blocked');
+    await endSession(1, `${RED_TESTS}\n`);
+    pause();
+    await finish(2, 'MERGED');
+    await refusal;
+
+    // Assert
+    expect(prompts()).toEqual([promptOf('T-001'), promptOf('T-002')]);
+    expect(states().map(({ state }) => state)).toEqual(['paused']);
+  });
 });
