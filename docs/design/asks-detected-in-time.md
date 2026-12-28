@@ -166,7 +166,8 @@ export const pendingAsks = (home: string, fullId: string): readonly Ask[] => …
 - `Esc` at a question or a permission prompt fires no event craftory records. The session then waits for the
   owner anyway. The ask stays pending until the owner types: `UserPromptSubmit`.
 - `sandbox request` gives `sandbox`. `input needed` and `permission prompt` give nothing: the events hold them.
-  Any other value of `waitingFor` gives `dialog`, so a value of a later CLI is not silent.
+  Any other value of `waitingFor` gives `dialog`, so a value of a later CLI is not silent. `waiting` with no
+  `waitingFor` gives nothing.
 - A sub-agent's prompt is an ask of the session: it blocks the same run and shows in the same place. Threads are
   only told apart to close the right request.
 
@@ -178,6 +179,7 @@ export const pendingAsks = (home: string, fullId: string): readonly Ask[] => …
 4. No boundary is pending. This is read last, only when 1 to 3 hold and the ask has no line yet.
 
 `silence.ts` finds the task in flight from the same last event. The two share one query in `src/recorder.ts`.
+So a `Notification` no longer hides the wait on a task.
 
 ### `src/boundary.ts`, new
 
@@ -186,7 +188,8 @@ last line is `BOUNDARY(<next>): compact` or `split` while a boundary is pending,
 `BOUNDARY-CROSSED(<next>): …` comes after it (seen in `PB12/steps.jsonl`).
 
 ```ts
-const PENDING = /^BOUNDARY\([a-z][a-z0-9-]*\): (?:compact|split)$/;
+// Each line of a record opens with the run id and the phase that wrote it.
+const PENDING = /\n\S+ \S+ BOUNDARY\([a-z][a-z0-9-]*\): (?:compact|split)\n$/;
 export const isAtBoundary = (home: string, run: Run): boolean => …
 ```
 
@@ -307,7 +310,8 @@ changed lines. The first red test: the first 7 lines of `events-manual.jsonl` gi
 | `test/boundary.test.ts`, new | A record whose last line is `BOUNDARY(…): compact`, `split`, then `BOUNDARY-CROSSED(…)`; another line after; no record; no run id; a project that is a linked worktree |
 | `test/session-host.test.ts` | `livenessOf` on an entry; `listedSession` with one call, an empty output, a failed command |
 | `test/start.test.ts` | Each printed line; an ask is journaled 5 polls or less after its event; a second start prints it again and journals nothing; a dead session and a listing gap touch no ask; a run closed during the answer of `claude` gets no `ask` line; `claude` is called with `agents` only |
-| `test/silence.test.ts` | Unchanged results |
+| `test/silence.test.ts` | Unchanged results, and a wait on a task still named after a `Notification` |
+| `test/cleanup.test.ts` | A cleanup whose turn ended with no status for 60 s gets a `prose` line too |
 
 A recorded line `{ts, ms, payload}` is written to the events file as `{at, payload}`, with `at` from `ms`. The
 payload is not changed, but for the built cases.
