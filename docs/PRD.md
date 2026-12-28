@@ -333,7 +333,7 @@ Each requirement is one checkable statement. Ids are stable: the backlog traces 
   |---|---|
   | `done` | every accepted item is `done` or `skipped`, and no item is proposed (and LIF-4, from M10) |
   | `stalled` | open items remain and none can run: a dependency is blocked or skipped |
-  | `waiting` | a decision of the owner is pending: a blocked item under `on-blocked: ask`, a capped item, an estimate to approve, a PR to merge, proposals to accept |
+  | `waiting` | a decision of the owner is pending: a blocked item under `on-blocked: ask`, or one that is all that is left under `next`, a capped item, an estimate to approve, a PR to merge, proposals to accept |
   | `paused` | the owner's `pause` |
   | `halted` | a safety stop: the guard copy changed, a capability check failed, an unknown status verb |
 - **SCH-5** `on-blocked` is `ask` or `next`. `ask` waits for the owner's order: retry, skip, pause.
