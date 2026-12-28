@@ -91,6 +91,12 @@ describe('sessionStateOf', () => {
       expected: { state: 'busy', since: LATER },
     },
     {
+      given: 'a busy session that was closed, then opened again',
+      listed: alive({ status: 'busy' }),
+      events: [...RECORDED, built(LATER, 'UserPromptSubmit')],
+      expected: { state: 'busy', since: LATER },
+    },
+    {
       given: 'a busy session whose last event ended a turn',
       listed: alive({ status: 'busy' }),
       events: upTo('Stop'),

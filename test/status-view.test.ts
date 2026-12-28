@@ -273,6 +273,25 @@ describe('statusView', () => {
       ],
     },
     {
+      given: 'a blocked item, and T-002 that has no session yet',
+      events: () => [
+        ...run('T-001', blocked('T-001')),
+        ...launch('T-002').slice(0, 1),
+      ],
+      lines: stopped(
+        `blocked: ${RED}`,
+        'craftory retry T-001 once T-002 has ended',
+      ),
+    },
+    {
+      given: 'a blocked item whose own run is not settled',
+      events: () => [...launch('T-001'), blocked('T-001')],
+      lines: stopped(
+        `blocked: ${RED}`,
+        'craftory retry T-001 once T-001 has ended',
+      ),
+    },
+    {
       given: 'an item that was blocked twice',
       events: () => [
         ...run('T-001', blocked('T-001')),
@@ -373,7 +392,10 @@ describe('statusView', () => {
   it.each([
     {
       given: 'no start was ever run',
-      events: () => [],
+      events: () => {
+        rmSync(join(scene.home, 'cli-check.json'));
+        return [];
+      },
       lines: ['toy builds nothing: T-001 is next', START],
     },
     {
@@ -583,6 +605,20 @@ describe('statusView', () => {
 
     // Assert
     expect(result.slice(0, 2)).toEqual(STILL_OPEN);
+  });
+
+  it('Given an estimate to approve on the next item and a last check of the CLI that failed, When the view is read, Then the check comes first', () => {
+    // Arrange
+    const sut = view;
+    open();
+    append(estimate('T-001', 5));
+    failCheck();
+
+    // Act
+    const result = sut({ estimates: ALWAYS });
+
+    // Assert
+    expect(result[0]).toBe('toy is halted: claude 9.9.9: no hook  ran');
   });
 
   it('Given a next item whose run is still open and a last check of the CLI that failed, When the view is read, Then the check comes first', () => {
@@ -946,6 +982,26 @@ describe('statusView', () => {
         `  silence: ${NAME} is dead, with no status`,
         UNSPENT,
       ]);
+    });
+
+    it('Given an idle session with a background task, When the view is read, Then the task it waits on is shown', () => {
+      // Arrange
+      const sut = view;
+      openRun();
+      listed({ ...WAITING, status: 'idle' });
+      record({
+        transcript_path: writeTranscript(scene.root),
+        hook_event_name: 'Stop',
+        background_tasks: [{ description: 'npm test' }],
+      });
+
+      // Act
+      const result = sut();
+
+      // Assert
+      expect(result[3]).toBe(
+        `  silence: ${NAME} waits on a background task: npm test`,
+      );
     });
 
     it('Given a listing that prints nothing, When the view is read, Then the session is unknown', () => {
