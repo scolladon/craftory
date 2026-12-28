@@ -1,0 +1,373 @@
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { pendingAsks, recordAsks } from '../src/asks.ts';
+import { appendEvent, readJournalSoFar } from '../src/journal.ts';
+import type { RecordedEvent } from '../src/recorder.ts';
+
+const OTHER_ID = '0a8cdda2-9f00-4096-a4be-0dbcfe47995b';
+const SUBAGENT = 'a7e00773686aa29f4';
+
+// The first probes wrote the time of an event as `ms`, the later ones as `at`.
+const recordedIn = (...file: readonly string[]): readonly RecordedEvent[] =>
+  readFileSync(
+    join(import.meta.dirname, '..', 'docs', 'probes', ...file),
+    'utf8',
+  )
+    .trimEnd()
+    .split('\n')
+    .map((line) => JSON.parse(line))
+    .map(({ at, ms, payload }) => ({
+      at: at ?? new Date(ms).toISOString(),
+      payload,
+    }));
+
+const MANUAL = recordedIn('PB2', 'events-manual.jsonl');
+const AUTO = recordedIn('PB2', 'events-auto.jsonl');
+const PUSH = recordedIn('PB14', 'events-b.jsonl');
+const QUESTION_AT = '2026-12-20T23:23:55.117Z';
+const WRITE_AT = '2026-12-20T23:24:29.833Z';
+const PUSH_AT = '2026-12-25T11:39:11.886Z';
+
+const lineOf = (events: readonly RecordedEvent[], line: number) => {
+  const event = events[line - 1];
+  if (event === undefined) throw new Error(`no line ${line}`);
+  return event;
+};
+
+const changed = (
+  { at, payload }: RecordedEvent,
+  fields: Readonly<Record<string, unknown>>,
+): RecordedEvent => ({ at, payload: { ...payload, ...fields } });
+
+const runOf = (events: readonly RecordedEvent[]) => ({
+  path: '/work/toy',
+  fullId: String(lineOf(events, 1).payload.session_id),
+  at: lineOf(events, 1).at,
+});
+
+const RUN = runOf(MANUAL);
+
+describe('asks', () => {
+  let root: string;
+  let home: string;
+
+  const journal = () => readJournalSoFar(join(home, 'journal'));
+  const pending = (fullId = RUN.fullId) => pendingAsks(home, fullId);
+
+  const record = (events: readonly RecordedEvent[]): void =>
+    writeFileSync(
+      join(home, 'events'),
+      events.map((event) => `${JSON.stringify(event)}\n`).join(''),
+    );
+
+  // One look once these events are recorded, at the time of the last one.
+  const lookAfter = (
+    sut: typeof recordAsks,
+    events: readonly RecordedEvent[],
+    run = RUN,
+  ): void => {
+    record(events);
+    vi.setSystemTime(events.at(-1)?.at ?? 0);
+    sut(home, run);
+  };
+
+  // One look after each line.
+  const replay = (
+    sut: typeof recordAsks,
+    events: readonly RecordedEvent[],
+    run = RUN,
+  ): void => {
+    for (const line of events.keys())
+      lookAfter(sut, events.slice(0, line + 1), run);
+  };
+
+  beforeEach(() => {
+    root = realpathSync(mkdtempSync(join(tmpdir(), 'craftory-test-')));
+    home = join(root, 'home');
+    mkdirSync(home);
+    vi.useFakeTimers({ toFake: ['Date'] });
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    rmSync(root, { recursive: true, force: true });
+  });
+
+  describe('a question and a permission prompt', () => {
+    it('Given a recorded question with no answer, When the asks are recorded 2 s later, Then it is journaled with its kind and the time it was raised', () => {
+      // Arrange
+      const sut = recordAsks;
+      record(MANUAL.slice(0, 7));
+      vi.setSystemTime('2026-12-20T23:23:57.117Z');
+
+      // Act
+      sut(home, RUN);
+
+      // Assert
+      expect(journal()).toEqual([
+        {
+          kind: 'ask',
+          ...RUN,
+          ask: 'question',
+          since: QUESTION_AT,
+          at: '2026-12-20T23:23:57.117Z',
+        },
+      ]);
+      expect(pending()).toEqual([{ ask: 'question', since: QUESTION_AT }]);
+    });
+
+    it.each([
+      { probe: 'question', events: MANUAL, line: 6, expected: [] },
+      {
+        probe: 'question',
+        events: MANUAL,
+        line: 8,
+        expected: [{ ask: 'question', since: QUESTION_AT }],
+      },
+      { probe: 'question', events: MANUAL, line: 9, expected: [] },
+      {
+        probe: 'write',
+        events: MANUAL,
+        line: 19,
+        expected: [{ ask: 'permission', since: WRITE_AT }],
+      },
+      { probe: 'write', events: MANUAL, line: 20, expected: [] },
+      {
+        probe: 'push',
+        events: PUSH,
+        line: 15,
+        expected: [{ ask: 'permission', since: PUSH_AT }],
+      },
+      { probe: 'push', events: PUSH, line: 16, expected: [] },
+      {
+        probe: 'question of the other run',
+        events: AUTO,
+        line: 8,
+        expected: [{ ask: 'question', since: '2026-12-20T23:27:26.401Z' }],
+      },
+      {
+        probe: 'question of the other run',
+        events: AUTO,
+        line: 9,
+        expected: [],
+      },
+    ])(
+      'Given the recorded $probe, When its first $line lines are replayed, Then $expected.length asks are pending',
+      ({ events, line, expected }) => {
+        // Arrange
+        const sut = recordAsks;
+        const run = runOf(events);
+
+        // Act
+        replay(sut, events.slice(0, line), run);
+
+        // Assert
+        expect(pending(run.fullId)).toEqual(expected);
+      },
+    );
+
+    it('Given a recorded question, When it is answered, Then one line says that it is over', () => {
+      // Arrange
+      const sut = recordAsks;
+      replay(sut, MANUAL.slice(0, 8));
+
+      // Act
+      lookAfter(sut, MANUAL.slice(0, 9));
+      sut(home, RUN);
+
+      // Assert
+      expect(journal().slice(1)).toEqual([
+        {
+          kind: 'ask-ended',
+          ...RUN,
+          since: QUESTION_AT,
+          at: '2026-12-20T23:24:26.481Z',
+        },
+      ]);
+    });
+
+    it('Given a recorded question then a recorded write, When they are looked at twice each, Then they are two asks with one line each', () => {
+      // Arrange
+      const sut = recordAsks;
+
+      // Act
+      replay(sut, MANUAL.slice(0, 18));
+      sut(home, RUN);
+
+      // Assert
+      expect(journal().filter(({ kind }) => kind === 'ask')).toMatchObject([
+        { ask: 'question', since: QUESTION_AT },
+        { ask: 'permission', since: WRITE_AT },
+      ]);
+    });
+
+    it('Given a recorded question answered between two looks, When the asks are recorded, Then nothing is journaled', () => {
+      // Arrange
+      const sut = recordAsks;
+
+      // Act
+      lookAfter(sut, MANUAL.slice(0, 10));
+
+      // Assert
+      expect(journal()).toEqual([]);
+    });
+
+    it('Given a recorded question of another session, When the asks are recorded, Then nothing is journaled', () => {
+      // Arrange
+      const sut = recordAsks;
+
+      // Act
+      lookAfter(sut, MANUAL.slice(0, 7), { ...RUN, fullId: OTHER_ID });
+
+      // Assert
+      expect(journal()).toEqual([]);
+    });
+
+    it('Given a pending ask in two sessions raised at the same time, When one is over, Then the other stays pending', () => {
+      // Arrange
+      const sut = pendingAsks;
+      const file = join(home, 'journal');
+      const { path } = RUN;
+      const since = QUESTION_AT;
+      appendEvent(file, {
+        kind: 'session',
+        path,
+        name: 'toy-T-001-1',
+        shortId: '12c837a3',
+        fullId: RUN.fullId,
+      });
+      for (const fullId of [RUN.fullId, OTHER_ID])
+        appendEvent(file, {
+          kind: 'ask',
+          path,
+          fullId,
+          ask: 'question',
+          since,
+        });
+      appendEvent(file, { kind: 'ask-ended', path, fullId: OTHER_ID, since });
+
+      // Act
+      const result = [sut(home, RUN.fullId), sut(home, OTHER_ID)];
+
+      // Assert
+      expect(result).toEqual([[{ ask: 'question', since }], []]);
+    });
+  });
+
+  describe('built from recorded lines', () => {
+    const WRITE = MANUAL.slice(0, 18);
+    const OF_SUBAGENT = [
+      ...MANUAL.slice(0, 17),
+      changed(lineOf(MANUAL, 18), { agent_id: SUBAGENT }),
+    ];
+    const PENDING_WRITE = [{ ask: 'permission', since: WRITE_AT }];
+
+    it.each([
+      { given: 'the batch of a denied call', line: 21 },
+      { given: 'the end of the turn', line: 22 },
+      { given: 'a prompt of the owner', line: 5 },
+      { given: 'a resume of the session', line: 4 },
+      { given: 'the end of the session', line: 25 },
+    ])(
+      'Given a write with no answer, When it is followed by $given, Then the ask is over',
+      ({ line }) => {
+        // Arrange
+        const sut = recordAsks;
+        lookAfter(sut, WRITE);
+
+        // Act
+        lookAfter(sut, [...WRITE, lineOf(MANUAL, line)]);
+
+        // Assert
+        expect(pending()).toEqual([]);
+        expect(journal()).toHaveLength(2);
+      },
+    );
+
+    it.each([
+      { given: 'the end of another tool', event: lineOf(MANUAL, 12) },
+      {
+        given: 'the end of a write of another file',
+        event: changed(lineOf(MANUAL, 20), {
+          tool_input: { file_path: '/work/other', content: 'Blue\n' },
+        }),
+      },
+      {
+        given: 'the end of another tool with the same input',
+        event: changed(lineOf(MANUAL, 20), { tool_name: 'Edit' }),
+      },
+      {
+        given: 'the end of a write with no recorded input',
+        event: changed(lineOf(MANUAL, 20), { tool_input: undefined }),
+      },
+      {
+        given: 'the same call before it runs',
+        event: lineOf(MANUAL, 17),
+      },
+      {
+        given: 'the same call of a sub-agent',
+        event: changed(lineOf(MANUAL, 20), { agent_id: SUBAGENT }),
+      },
+      { given: 'the end of a sub-agent', event: lineOf(MANUAL, 23) },
+    ])(
+      'Given a write with no answer, When it is followed by $given, Then the ask stays pending',
+      ({ event }) => {
+        // Arrange
+        const sut = recordAsks;
+        lookAfter(sut, WRITE);
+
+        // Act
+        lookAfter(sut, [...WRITE, event]);
+
+        // Assert
+        expect(pending()).toEqual(PENDING_WRITE);
+        expect(journal()).toHaveLength(1);
+      },
+    );
+
+    it.each([
+      {
+        given: 'the turn of the main thread ends',
+        event: lineOf(MANUAL, 22),
+        expected: PENDING_WRITE,
+      },
+      {
+        given: 'the sub-agent has its answer',
+        event: changed(lineOf(MANUAL, 20), { agent_id: SUBAGENT }),
+        expected: [],
+      },
+      {
+        given: 'the sub-agent ends',
+        event: changed(lineOf(MANUAL, 23), { agent_id: SUBAGENT }),
+        expected: [],
+      },
+      {
+        given: 'the session is resumed',
+        event: lineOf(MANUAL, 4),
+        expected: [],
+      },
+    ])(
+      'Given a write that a sub-agent asks for, When $given, Then $expected.length asks are pending',
+      ({ event, expected }) => {
+        // Arrange
+        const sut = recordAsks;
+        lookAfter(sut, OF_SUBAGENT);
+
+        // Act
+        lookAfter(sut, [...OF_SUBAGENT, event]);
+
+        // Assert
+        expect(pending()).toEqual(expected);
+      },
+    );
+  });
+});

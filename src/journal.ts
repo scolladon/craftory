@@ -1,4 +1,5 @@
 import { appendFileSync, lstatSync, readFileSync } from 'node:fs';
+import type { AskKind } from './asks.ts';
 import type { Caps } from './caps.ts';
 import type { EstimateSettings } from './estimate-settings.ts';
 import type { ProjectState } from './project-state.ts';
@@ -94,6 +95,20 @@ export type Transition =
       // None when there is no estimate: that is not zero.
       readonly tokens?: number;
       readonly cap: number;
+    }
+  | {
+      // The session waits for the owner. `since` is when the ask was raised: with the session, it names one ask.
+      readonly kind: 'ask';
+      readonly path: string;
+      readonly fullId: string;
+      readonly ask: AskKind;
+      readonly since: string;
+    }
+  | {
+      readonly kind: 'ask-ended';
+      readonly path: string;
+      readonly fullId: string;
+      readonly since: string;
     }
   | { readonly kind: 'run'; readonly runId: string }
   | {

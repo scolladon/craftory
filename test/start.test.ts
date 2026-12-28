@@ -53,6 +53,25 @@ const TOOK_OVER = 'a newer craftory start took over toy';
 const LEFT_TO_ITSELF =
   'toy-T-001-1 is dead, with no status, after 2 resumes: claude attach 92888960 opens it, craftory pause --now cuts it';
 
+// A recorded question, its answer and a write with no answer, as events of the session of the stub.
+const [ASKED = '', ANSWERED = '', WRITE = ''] = readFileSync(
+  join(
+    import.meta.dirname,
+    '..',
+    'docs',
+    'probes',
+    'PB2',
+    'events-manual.jsonl',
+  ),
+  'utf8',
+)
+  .split('\n')
+  .filter((_, index) => [6, 8, 17].includes(index))
+  .map((line) => ({ ...JSON.parse(line).payload, session_id: FULL_ID }))
+  .map((payload) => JSON.stringify(payload));
+const QUESTION =
+  'toy-T-001-1 waits for the owner on a question: claude attach 92888960 opens it';
+
 describe('start', () => {
   let template: string;
   let root: string;
@@ -624,6 +643,24 @@ describe('start', () => {
       await ended;
     };
 
+    // What `craftory pause --now` journals, while `claude` runs the given command.
+    const cutDuring = (command: string, mode = 'exited') => {
+      const claude = stubClaude(root, mode, FULL_ID);
+      const cut = JSON.stringify({
+        kind: 'blocked',
+        path: run.project.path,
+        item: 'T-001',
+        reason: 'cut',
+        at: '2026-01-01T00:00:00.000Z',
+      });
+      const write = `[ "$1" = '${command}' ] && echo '${cut}' >> '${join(home, 'journal')}'`;
+      const stub = readFileSync(claude, 'utf8');
+      writeFileSync(
+        claude,
+        stub.replace('exec', () => `${write}\nexec`),
+      );
+    };
+
     it('Given a live session, When start polls for the status, Then it reads the listing at each fifth poll and prints nothing', async () => {
       // Arrange
       const sut = start;
@@ -768,24 +805,6 @@ describe('start', () => {
         expect(kinds()).toContain('done');
       });
 
-      // What `craftory pause --now` journals, while `claude` runs the given command.
-      const cutDuring = (command: string) => {
-        const claude = stubClaude(root, 'exited', FULL_ID);
-        const cut = JSON.stringify({
-          kind: 'blocked',
-          path: run.project.path,
-          item: 'T-001',
-          reason: 'cut',
-          at: '2026-01-01T00:00:00.000Z',
-        });
-        const write = `[ "$1" = '${command}' ] && echo '${cut}' >> '${join(home, 'journal')}'`;
-        const stub = readFileSync(claude, 'utf8');
-        writeFileSync(
-          claude,
-          stub.replace('exec', () => `${write}\nexec`),
-        );
-      };
-
       it('Given a dead session whose grace period is over, When its run is cut while it is looked at, Then it is not resumed', async () => {
         // Arrange
         const sut = start;
@@ -849,6 +868,144 @@ describe('start', () => {
           },
         ]);
         await finish(ended);
+      });
+    });
+
+    describe('a session that asks', () => {
+      const asks = () => kinds().filter((kind) => kind.startsWith('ask'));
+
+      it('Given a recorded question with no answer, When start looks twice, Then it is journaled and printed at the first look, and claude is only asked for its listing', async () => {
+        // Arrange
+        const sut = start;
+        const ended = sut(run);
+        await launched();
+        const since = new Date().toISOString();
+        recordEvent(home, ASKED);
+
+        // Act
+        await nextLook();
+        const atFirst = [...printed()];
+        await nextLook();
+
+        // Assert
+        expect(atFirst).toEqual([ESTIMATE, QUESTION]);
+        expect(printed()).toEqual(atFirst);
+        expect(journal().slice(3)).toEqual([
+          {
+            kind: 'ask',
+            path: run.project.path,
+            fullId: FULL_ID,
+            ask: 'question',
+            since,
+            at: new Date(Date.parse(since) + LOOK_MS).toISOString(),
+          },
+        ]);
+        expect(commands()).toEqual(['--bg', 'agents', 'agents', 'agents']);
+        await finish(ended);
+      });
+
+      it('Given a recorded write with no answer, When start looks, Then a permission prompt is journaled and printed', async () => {
+        // Arrange
+        const sut = start;
+        const ended = sut(run);
+        await launched();
+        recordEvent(home, WRITE);
+
+        // Act
+        await nextLook();
+
+        // Assert
+        expect(asks()).toEqual(['ask']);
+        expect(printed()).toEqual([
+          ESTIMATE,
+          'toy-T-001-1 waits for the owner on a permission prompt: claude attach 92888960 opens it',
+        ]);
+        await finish(ended);
+      });
+
+      it('Given a question that was answered, When start looks, Then its end is journaled and not printed, and the next question is printed', async () => {
+        // Arrange
+        const sut = start;
+        const ended = sut(run);
+        await launched();
+
+        // Act
+        for (const payload of [ASKED, ANSWERED, ASKED]) {
+          recordEvent(home, payload);
+          await nextLook();
+        }
+
+        // Assert
+        expect(asks()).toEqual(['ask', 'ask-ended', 'ask']);
+        expect(printed()).toEqual([ESTIMATE, QUESTION, QUESTION]);
+        await finish(ended);
+      });
+
+      it('Given a pending question, When another start comes, Then it prints the question again and journals no other ask', async () => {
+        // Arrange
+        const sut = start;
+        const older = expect(sut(run)).rejects.toThrow(TOOK_OVER);
+        await launched();
+        recordEvent(home, ASKED);
+        await nextLook();
+        vi.mocked(console.log).mockClear();
+
+        // Act
+        const ended = sut(run);
+        await nextLook();
+        await older;
+
+        // Assert
+        expect(printed()).toEqual([
+          'toy-T-001-1 is already building: start waits for its status',
+          QUESTION,
+        ]);
+        expect(asks()).toEqual(['ask']);
+        await finish(ended);
+      });
+
+      it.each([
+        { given: 'dead', mode: 'exited', line: DEAD },
+        { given: 'not listed', mode: 'gap', line: UNSEEN },
+      ])(
+        'Given a session that is $given, When a question comes or is answered, Then no ask is raised and none ends',
+        async ({ mode, line }) => {
+          // Arrange
+          const sut = start;
+          const ended = sut(run);
+          await launched();
+          recordEvent(home, ASKED);
+          await nextLook();
+          stubClaude(root, mode, FULL_ID);
+
+          // Act
+          for (const payload of [ANSWERED, ASKED]) {
+            recordEvent(home, payload);
+            await nextLook();
+          }
+
+          // Assert
+          expect(asks()).toEqual(['ask']);
+          expect(printed()).toEqual([ESTIMATE, QUESTION, line]);
+          await finish(ended);
+        },
+      );
+
+      it('Given a recorded question, When the run is cut while claude lists its sessions, Then no ask is journaled', async () => {
+        // Arrange
+        const sut = start;
+        const ended = expect(sut(run)).rejects.toThrow('T-001 is blocked: cut');
+        await launched();
+        recordEvent(home, ASKED);
+        cutDuring('agents', 'ok');
+
+        // Act
+        await nextLook();
+        await ended;
+
+        // Assert
+        expect(asks()).toEqual([]);
+        expect(printed()).not.toContain(QUESTION);
       });
     });
 

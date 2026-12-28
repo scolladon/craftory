@@ -1,3 +1,4 @@
+import { type Ask, type AskKind, pendingAsks, recordAsks } from './asks.ts';
 import { readItems } from './backlog.ts';
 import { cappedOutcome, excessOf, itemBudget, refuseSpent } from './budget.ts';
 import { capsOf } from './caps.ts';
@@ -67,6 +68,7 @@ import { nextItem, recordElection, type Scope } from './scheduler.ts';
 import { type AwaitingMerge, awaitedMerge, standingEvent } from './scope.ts';
 import {
   isUnlisted,
+  type ListedSession,
   listedSession,
   livenessOf,
   pidOf,
@@ -113,6 +115,12 @@ type End = {
   readonly outcome: Transition | undefined;
 };
 
+// What this start printed of a run: its last line of silence, and when each ask was raised.
+type Told = {
+  readonly silence: string | undefined;
+  readonly asks: readonly string[];
+};
+
 const OUTCOMES: readonly string[] = [
   'done',
   'awaiting-merge',
@@ -124,6 +132,11 @@ const POLL_INTERVAL_MS = 1000;
 const POLLS_PER_LOOK = 5;
 const LOOK_INTERVAL_MS = POLLS_PER_LOOK * POLL_INTERVAL_MS;
 const MERGE_POLL_INTERVAL_MS = 60_000;
+
+const WAITS: Readonly<Record<AskKind, string>> = {
+  question: 'waits for the owner on a question',
+  permission: 'waits for the owner on a permission prompt',
+};
 
 const deliveryOutcome = (
   gh: string,
@@ -399,17 +412,44 @@ const resumeDead = async (run: Ordered, open: Run): Promise<void> => {
   resumeRun(run, open, resumeCrashed);
 };
 
+// `claude` takes time: the run may be over, or another start may have it.
+const asksAt = (
+  run: Ordered,
+  open: Run,
+  listed: ListedSession | undefined,
+): readonly Ask[] => {
+  if (livenessOf(listed) !== 'alive') return [];
+  if (silentRun(run, open.stateDir) === undefined) return [];
+  recordAsks(run.home, open);
+  return pendingAsks(run.home, open.fullId);
+};
+
+const askLine = ({ name, shortId }: Run, { ask }: Ask): string =>
+  `${name} ${WAITS[ask]}: claude attach ${shortId} opens it`;
+
+const tellLook = (
+  run: Ordered,
+  open: Run,
+  listed: ListedSession | undefined,
+  told: Told,
+): Told => {
+  const silence = silenceOf(livenessOf(listed), run.home, open);
+  if (silence !== undefined && silence !== told.silence) console.log(silence);
+  const asks = asksAt(run, open, listed).filter(
+    ({ since }) => !told.asks.includes(since),
+  );
+  for (const ask of asks) console.log(askLine(open, ask));
+  return { silence, asks: [...told.asks, ...asks.map(({ since }) => since)] };
+};
+
 const handedOff = async (run: Ordered, stateDir: string): Promise<void> => {
-  const { claude, home } = run;
-  let told: string | undefined;
+  let told: Told = { silence: undefined, asks: [] };
   let deadLooks = 0;
   let open = await silentRunAtNextLook(run, stateDir);
   while (open !== undefined) {
-    const liveness = livenessOf(listedSession(claude, open.fullId));
-    const silence = silenceOf(liveness, home, open);
-    if (silence !== undefined && silence !== told) console.log(silence);
-    told = silence;
-    deadLooks = liveness === 'dead' ? deadLooks + 1 : 0;
+    const listed = listedSession(run.claude, open.fullId);
+    told = tellLook(run, open, listed, told);
+    deadLooks = livenessOf(listed) === 'dead' ? deadLooks + 1 : 0;
     if (deadLooks * LOOK_INTERVAL_MS > GRACE_PERIOD_MS) {
       await resumeDead(run, open);
       deadLooks = 0;

@@ -5,6 +5,11 @@ export type BackgroundTask = { readonly description: string };
 export type HookPayload = Readonly<Record<string, unknown>> & {
   readonly background_tasks?: readonly BackgroundTask[];
   readonly transcript_path?: string;
+  readonly hook_event_name?: string;
+  // Set on the events of a sub-agent only.
+  readonly agent_id?: string;
+  readonly tool_name?: string;
+  readonly tool_input?: Readonly<Record<string, unknown>>;
 };
 export type RecordedEvent = {
   readonly at: string;
