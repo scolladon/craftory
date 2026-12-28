@@ -13,6 +13,7 @@ import { answerClaude } from './claude.ts';
 import { git, publish, remoteIn } from './git.ts';
 import { openScene, PULL_REQUEST, RUN_ID, type Scene, toEnd } from './scene.ts';
 import { writeTranscript } from './session.ts';
+import { recordSpend } from './spend.ts';
 
 const RED = 'BLOCKED build: tests are red';
 const SPENT = '3 of 2 tokens spent';
@@ -23,6 +24,7 @@ const ANY_ORDER = 'craftory retry, accept, skip or park <item>';
 const MERGE_END = '  ends with: the pull request merged or closed';
 const ACCEPT_ALL = '  ends with: craftory accept or park <item>';
 const ALWAYS = { approval: 'always' } as const;
+const SMALL_CAPS = { item: 2, system: 2 };
 const THREE_OPEN = 'done 0, open 3, skipped 0, proposed 0';
 // T-003 depends on T-001. A `+` in front of an id ticks it.
 const backlogOf = (words: string): string =>
@@ -145,6 +147,14 @@ describe('statusView', () => {
     stateDir: stateDirOf(item),
     origin: 'cli',
   });
+  const discarded = (item: string, runId?: string): Transition => ({
+    kind: 'discard',
+    path: scene.path,
+    item,
+    stateDir: stateDirOf(item),
+    origin: 'cli',
+    ...(runId === undefined ? {} : { runId }),
+  });
   const cleanup = (item: string): Transition => ({
     kind: 'cleanup',
     path: scene.path,
@@ -154,6 +164,25 @@ describe('statusView', () => {
     stateDir: join(scene.root, 'run-cleanup'),
     cleans: stateDirOf(item),
   });
+  const cleanupEnded = (
+    item: string,
+    end: Transition,
+  ): readonly Transition[] => [
+    cleanup(item),
+    {
+      kind: 'session',
+      path: scene.path,
+      name: `toy-cleanup-${item}`,
+      shortId: 'short-cleanup',
+      fullId: 'full-cleanup',
+    },
+    end,
+    {
+      kind: 'settled',
+      path: scene.path,
+      stateDir: join(scene.root, 'run-cleanup'),
+    },
+  ];
   const elect = (ended: string, item: string): void => {
     mkdirSync(stateDirOf(ended));
     writeFileSync(join(stateDirOf(ended), 'next.md'), 'It is urgent.\n');
@@ -202,6 +231,7 @@ describe('statusView', () => {
     {
       given: 'a capped item, and T-002 that builds',
       events: () => [...run('T-001', capped('T-001')), ...launch('T-002')],
+      settings: { caps: SMALL_CAPS },
       lines: stopped(
         `capped: ${SPENT}`,
         'craftory retry --cap <tokens> T-001 once T-002 has ended',
@@ -210,7 +240,22 @@ describe('statusView', () => {
     {
       given: 'a capped item',
       events: () => run('T-001', capped('T-001')),
+      settings: { caps: SMALL_CAPS },
       lines: stopped(`capped: ${SPENT}`, 'craftory retry --cap <tokens> T-001'),
+    },
+    {
+      given: 'a capped item, and a cap of the project that was raised since',
+      events: () => run('T-001', capped('T-001')),
+      lines: stopped(`capped: ${SPENT}`, 'craftory retry T-001'),
+    },
+    {
+      given: 'a blocked item whose spend reached its cap',
+      events: () => {
+        recordSpend(scene.home, 'full-T-001', 2);
+        return run('T-001', blocked('T-001'));
+      },
+      settings: { caps: SMALL_CAPS },
+      lines: stopped(`blocked: ${RED}`, 'craftory retry --cap <tokens> T-001'),
     },
     {
       given: 'a blocked item, and T-002 whose merge is awaited',
@@ -247,14 +292,14 @@ describe('statusView', () => {
     },
   ])(
     'Given $given, When the view is read, Then the stopped items are shown once, with the orders that work',
-    ({ events, lines }) => {
+    ({ events, settings, lines }) => {
       // Arrange
       const sut = view;
       open();
       append(...events());
 
       // Act
-      const result = sut();
+      const result = sut(settings);
 
       // Assert
       expect(afterHead(result)).toEqual(lines);
@@ -288,28 +333,31 @@ describe('statusView', () => {
     {
       given: 'a blocked item',
       events: () => run('T-001', blocked('T-001')),
+      settings: {},
       cap: undefined,
     },
     {
       given: 'a capped item',
       events: () => run('T-001', capped('T-001')),
-      cap: 30_000_000,
+      settings: { caps: SMALL_CAPS },
+      cap: 4,
     },
   ])(
     'Given $given and nothing that builds, When the retry of the view is typed, Then it is not refused',
-    async ({ events, cap }) => {
+    async ({ events, settings, cap }) => {
       // Arrange
       const sut = view;
       open();
       append(...events());
       const listing = [{ sessionId: 'full-T-001' }];
-      const { home, project } = scene.run;
+      const { home } = scene.run;
+      const project = { ...scene.run.project, ...settings };
       const claude = answerClaude(scene.root, {
         agents: { text: JSON.stringify(listing) },
       });
 
       // Act
-      const shown = sut().join('\n');
+      const shown = sut(settings).join('\n');
       await orderRetry(
         { claude, home, confirm: async () => undefined },
         project,
@@ -456,6 +504,187 @@ describe('statusView', () => {
 
       // Act
       const result = sut();
+
+      // Assert
+      expect(result.slice(0, 2)).toEqual(lines);
+    },
+  );
+
+  // An accept gives the item back, and leaves its run open.
+  const givenBack = (end: Transition): readonly Transition[] => [
+    ...run('T-001', end),
+    order('accept', 'T-001'),
+  ];
+  const STILL_OPEN = [
+    'toy is waiting: the run of T-001 is still open',
+    '  ends with: craftory retry T-001',
+  ];
+
+  it.each([
+    {
+      given: 'whose run is still open',
+      events: () => givenBack(blocked('T-001')),
+      settings: {},
+      lines: STILL_OPEN,
+    },
+    {
+      given: 'whose spend reached its cap',
+      events: () => givenBack(capped('T-001')),
+      settings: { caps: SMALL_CAPS },
+      lines: [
+        'toy is waiting: T-001 spent 3 of 2 tokens',
+        '  ends with: craftory retry --cap <tokens> T-001',
+      ],
+    },
+    {
+      given: 'whose discarded run is not removed',
+      events: () => [
+        ...run('T-001', blocked('T-001')),
+        discarded('T-001', RUN_ID),
+        ...cleanupEnded('T-001', blocked('T-001')),
+        order('accept', 'T-001'),
+      ],
+      settings: {},
+      lines: [
+        'toy is waiting: what the run of T-001 left is not removed',
+        '  ends with: craftory retry T-001',
+      ],
+    },
+  ])(
+    'Given an item accepted again $given, When the view is read, Then it names the order of the refusal of start',
+    async ({ events, settings, lines }) => {
+      // Arrange
+      const sut = view;
+      open();
+      append(...events());
+      const project = { ...scene.run.project, ...settings };
+      const [reason, order] = lines.map((line) =>
+        line.replace(/^.*?(?:toy is waiting|ends with): /, ''),
+      );
+
+      // Act
+      const result = sut(settings);
+      const refusal = await toEnd(start({ ...scene.run, project }));
+
+      // Assert
+      expect(result.slice(0, 2)).toEqual(lines);
+      expect(refusal).toContain(`${reason}: ${order} `);
+    },
+  );
+
+  it('Given a next item whose run is still open and an estimate to approve on it, When the view is read, Then the run comes first', () => {
+    // Arrange
+    const sut = view;
+    open();
+    append(...givenBack(blocked('T-001')), estimate('T-001', 5));
+
+    // Act
+    const result = sut({ estimates: ALWAYS });
+
+    // Assert
+    expect(result.slice(0, 2)).toEqual(STILL_OPEN);
+  });
+
+  it('Given a next item whose run is still open and a last check of the CLI that failed, When the view is read, Then the check comes first', () => {
+    // Arrange
+    const sut = view;
+    open();
+    append(...givenBack(blocked('T-001')));
+    failCheck();
+
+    // Act
+    const result = sut();
+
+    // Assert
+    expect(result[0]).toBe('toy is halted: claude 9.9.9: no hook  ran');
+  });
+
+  const NEXT_IS_DISCARDED = ['toy builds nothing: T-002 is next', START];
+
+  it.each([
+    {
+      given: 'and T-001 is ready',
+      events: () => [...run('T-002', blocked('T-002')), discarded('T-002')],
+      settings: {},
+      lines: NEXT_IS_DISCARDED,
+    },
+    {
+      given: 'and T-001 is blocked',
+      events: () => [
+        ...run('T-001', blocked('T-001')),
+        ...run('T-002', blocked('T-002')),
+        discarded('T-002'),
+      ],
+      settings: {},
+      lines: NEXT_IS_DISCARDED,
+    },
+    {
+      given: 'and what its run left is to be removed',
+      events: () => [
+        ...run('T-002', blocked('T-002')),
+        discarded('T-002', RUN_ID),
+      ],
+      settings: {},
+      lines: NEXT_IS_DISCARDED,
+    },
+    {
+      given: 'and what its run left is removed',
+      events: () => [
+        ...run('T-002', blocked('T-002')),
+        discarded('T-002', RUN_ID),
+        ...cleanupEnded('T-002', {
+          kind: 'status',
+          path: scene.path,
+          status: { kind: 'cleaned' },
+        }),
+      ],
+      settings: {},
+      lines: NEXT_IS_DISCARDED,
+    },
+    {
+      given: 'and whose cleanup was stopped at its cap',
+      events: () => [
+        ...run('T-002', blocked('T-002')),
+        discarded('T-002', RUN_ID),
+        ...cleanupEnded('T-002', {
+          kind: 'stop',
+          path: scene.path,
+          shortId: 'short-cleanup',
+          cause: 'cap',
+        }),
+      ],
+      settings: {},
+      lines: ['toy builds nothing: T-001 is next', START],
+    },
+    {
+      given: 'and its spend reached its cap',
+      events: () => [...run('T-002', capped('T-002')), discarded('T-002')],
+      settings: { caps: SMALL_CAPS },
+      lines: [
+        'toy is waiting: T-002 spent 3 of 2 tokens',
+        '  ends with: craftory retry --cap <tokens> T-002',
+      ],
+    },
+    {
+      given: 'and the project is paused',
+      events: () => [
+        ...run('T-002', blocked('T-002')),
+        discarded('T-002'),
+        pause(),
+      ],
+      settings: {},
+      lines: ['toy is paused: craftory pause', START],
+    },
+  ])(
+    'Given a discard of T-002 that is pending $given, When the view is read, Then it opens with $lines',
+    ({ events, settings, lines }) => {
+      // Arrange
+      const sut = view;
+      open();
+      append(...events());
+
+      // Act
+      const result = sut(settings);
 
       // Assert
       expect(result.slice(0, 2)).toEqual(lines);
@@ -700,6 +929,24 @@ describe('statusView', () => {
         expect(result.slice(2, -1)).toEqual([...lines, UNSPENT]);
       },
     );
+
+    it('Given a pending ask of a session that is dead, When the view is read, Then the ask is not shown', () => {
+      // Arrange
+      const sut = view;
+      openRun();
+      append(asked('question'));
+      listed({ sessionId: FULL_ID });
+
+      // Act
+      const result = sut();
+
+      // Assert
+      expect(result.slice(2, -1)).toEqual([
+        `  session: ${NAME}, dead`,
+        `  silence: ${NAME} is dead, with no status`,
+        UNSPENT,
+      ]);
+    });
 
     it('Given a listing that prints nothing, When the view is read, Then the session is unknown', () => {
       // Arrange

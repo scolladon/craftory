@@ -6,6 +6,7 @@ import { printable } from './printable.ts';
 import type { Project } from './registry.ts';
 import { nextItem, type Scope, unmetDependencies } from './scheduler.ts';
 import {
+  type AwaitingMerge,
   awaitedMerge,
   haltedItem,
   isDoneAndHalted,
@@ -65,6 +66,11 @@ const pausedState = (
   };
 };
 
+export const MERGE_ORDER = 'the pull request merged or closed';
+
+export const mergeReason = ({ item, url }: AwaitingMerge): string =>
+  `${item} waits for the merge of ${url}`;
+
 const mergeState = (
   events: readonly JournalEvent[],
   path: string,
@@ -73,8 +79,8 @@ const mergeState = (
   if (merge === undefined) return undefined;
   return {
     state: 'waiting',
-    reason: `${merge.item} waits for the merge of ${merge.url}`,
-    endedBy: 'the pull request merged or closed',
+    reason: mergeReason(merge),
+    endedBy: MERGE_ORDER,
   };
 };
 
@@ -97,7 +103,7 @@ const stopsOf = ({ events, path, items }: Scope): readonly Stop[] =>
     return [last];
   });
 
-const reasonOf = ({ item, kind, reason }: Stop): string =>
+export const reasonOf = ({ item, kind, reason }: Stop): string =>
   `${item} is ${kind}: ${reason}`;
 
 const isCapped = ({ kind }: Stop): boolean => kind === 'capped';

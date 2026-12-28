@@ -1,7 +1,8 @@
 import { ageOf } from './age.ts';
 import { type Ask, askLine, pendingAsks } from './asks.ts';
 import { readItems } from './backlog.ts';
-import { spendLine } from './budget.ts';
+import { itemBudget, retryOrder, spendLine, spentRefusal } from './budget.ts';
+import { itemOfDiscard, openRefusal, type Refusal } from './cleanup.ts';
 import { lastCheck } from './cli-check.ts';
 import {
   fetchDefaultBranch,
@@ -16,6 +17,7 @@ import {
   openRun,
   promptAfter,
   type Run,
+  runOf,
   unsettledHandOff,
 } from './hand-off.ts';
 import { journalPath } from './home.ts';
@@ -24,10 +26,14 @@ import { onBlockedOf } from './on-blocked.ts';
 import { printable } from './printable.ts';
 import {
   endedBy,
+  heldState,
   ID_SEPARATOR,
+  MERGE_ORDER,
+  mergeReason,
   PROPOSED_ORDER,
   type ProjectState,
   proposedIds,
+  reasonOf,
   restingState,
   stateLines,
 } from './project-state.ts';
@@ -70,7 +76,6 @@ type Stopped = Extract<
 
 const RUN_ORDER =
   'its status; when no craftory start runs, craftory start goes on with it';
-const MERGE_ORDER = 'the pull request merged or closed';
 const COUNTS: Readonly<Record<string, Standing>> = {
   done: 'done',
   open: 'accepted',
@@ -109,14 +114,40 @@ const readyItem = ({ home, scope }: Read): string | undefined => {
   return nextItem(scope, last && promptAfter(last));
 };
 
+const discardedItem = ({ home, scope }: Read): string | undefined =>
+  heldState(scope.events, scope.path) === undefined
+    ? itemOfDiscard(home, scope.path)
+    : undefined;
+
+const refusalOf = (read: Read, item: string): Refusal | undefined => {
+  const { home, project } = read;
+  const spent = spentRefusal(itemBudget(home, project, item), item);
+  // A start removes what the discarded run left before it launches the item.
+  if (spent !== undefined || item === discardedItem(read)) return spent;
+  return openRefusal(home, project.path, item);
+};
+
+const refusedState = (read: Read, item: string): ProjectState | undefined => {
+  const refusal = refusalOf(read, item);
+  if (refusal === undefined) return undefined;
+  const { reason, endedBy } = refusal;
+  return { state: 'waiting', reason, endedBy };
+};
+
+const launchState = (read: Read, item: string): ProjectState | undefined =>
+  refusedState(read, item) ?? estimateState(read, item);
+
 // In the order in which a start meets them.
 const restLines = (read: Read): Lines => {
   const { home, project, scope } = read;
-  const item = readyItem(read);
+  const discarded = discardedItem(read);
+  const resting =
+    discarded === undefined
+      ? restingState(scope, onBlockedOf(project))
+      : undefined;
+  const item = discarded ?? readyItem(read);
   const state =
-    restingState(scope, onBlockedOf(project)) ??
-    checkState(home) ??
-    (item && estimateState(read, item));
+    resting ?? checkState(home) ?? (item && launchState(read, item));
   if (state) return stateLines(project.name, state);
   return [
     `${project.name} builds nothing: ${item} is next`,
@@ -155,11 +186,13 @@ const silenceLines = (home: string, run: Run, liveness: Liveness): Lines => {
   return silence === undefined ? [] : [`  silence: ${silence}`];
 };
 
-const sessionLines = ({ home, listing }: Read, run: Run): Lines => {
-  const { fullId } = run;
-  const listed = listing.find(({ sessionId }) => sessionId === fullId);
+const sessionLines = (
+  home: string,
+  run: Run,
+  listed: ListedSession | undefined,
+): Lines => {
   const liveness = livenessOf(listed);
-  const events = eventsOf(home, fullId);
+  const events = eventsOf(home, run.fullId);
   const state = sessionStateOf(listed, { events, asks: asksOf(home, run) });
   return [
     sessionLine(run, liveness, state),
@@ -168,19 +201,26 @@ const sessionLines = ({ home, listing }: Read, run: Run): Lines => {
   ];
 };
 
-const askLines = (home: string, run: Run): Lines =>
-  asksOf(home, run).map(
-    (ask) => `  ask, for ${ageOf(ask.since)}: ${askLine(run, ask)}`,
-  );
+// Nobody can answer a dead session.
+const askLines = (home: string, run: Run, liveness: Liveness): Lines =>
+  liveness === 'dead'
+    ? []
+    : asksOf(home, run).map(
+        (ask) => `  ask, for ${ageOf(ask.since)}: ${askLine(run, ask)}`,
+      );
 
 const runLines = (read: Read, building: HandOff): Lines => {
-  const { home, project } = read;
-  const { name, session } = building;
+  const { home, project, listing } = read;
   const spend = `  spend: ${spendLine(home, project, building)}`;
-  if (session === undefined) return [`  session: ${name}, not seen yet`, spend];
-  const { shortId, fullId } = session;
-  const run = { ...building, shortId, fullId };
-  return [...sessionLines(read, run), spend, ...askLines(home, run)];
+  const run = runOf(building);
+  if (run === undefined)
+    return [`  session: ${building.name}, not seen yet`, spend];
+  const listed = listing.find(({ sessionId }) => sessionId === run.fullId);
+  return [
+    ...sessionLines(home, run, listed),
+    spend,
+    ...askLines(home, run, livenessOf(listed)),
+  ];
 };
 
 const buildingLines = (read: Read, building: HandOff): Lines => [
@@ -217,18 +257,16 @@ const busyWith = ({ home, scope }: Read): string | undefined =>
   awaitedMerge(scope.events, scope.path)?.item;
 
 const stoppedLines = (read: Read, stopped: Stopped): Lines => {
-  const { item, kind } = stopped;
-  if (kind === 'awaiting-merge')
-    return [
-      `${item} waits for the merge of ${stopped.url}`,
-      endedBy(MERGE_ORDER),
-    ];
-  const retry = kind === 'capped' ? `--cap <tokens> ${item}` : item;
+  if (stopped.kind === 'awaiting-merge')
+    return [mergeReason(stopped), endedBy(MERGE_ORDER)];
+  const { home, project } = read;
+  const { item } = stopped;
+  const retry = retryOrder(itemBudget(home, project, item), item);
   const busy = busyWith(read);
   const once = busy === undefined ? '' : ` once ${busy} has ended`;
   return [
-    `${item} is ${kind}: ${stopped.reason}`,
-    endedBy(`craftory skip or park ${item}, or craftory retry ${retry}${once}`),
+    reasonOf(stopped),
+    endedBy(`craftory skip or park ${item}, or ${retry}${once}`),
   ];
 };
 

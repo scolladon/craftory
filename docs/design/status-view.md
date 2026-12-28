@@ -101,13 +101,13 @@ T-001 waits for the merge of https://example.test/toy/pull/1
 | Line | Source | Rule |
 |---|---|---|
 | `is building` | `unsettledHandOff`, `openRun` | A cleanup reads `is cleaning up after T-001`. A launch with no session line yet: `session: toy-T-002-2, not seen yet` |
-| state | `restingState`, then the last check of the CLI, then the estimate of the next item | The order in which `start` meets them |
-| next item | `nextItem(scope, last && promptAfter(last))` | The same election as `buildNext` (`src/start.ts`:642) |
+| state | `restingState`, then the last check of the CLI, then for the next item: its spend at its cap (`spentRefusal`), its run still open (`openRefusal`), its estimate | The order in which `start` meets them. A refusal reads `is waiting`, with the words of the error of `start` |
+| next item | `itemOfDiscard` when no halt, pause or merge holds the project, else `nextItem(scope, last && promptAfter(last))` | A pending discard comes before any stall, block or election. Else the same election as `buildNext` in `src/start.ts` |
 | `session` | the listing, the recorded events | See below |
 | `silence` | `silenceOf` | Only when it says something: a background task, a dead session, a listing gap |
 | `phase` | the run record of craft | See below. Not for a cleanup |
 | `spend` | `spendLine`, new in `src/budget.ts` | A cleanup counts against `system-cap`. A session with no transcript: `at least 0 of 20000000 tokens: a session has no transcript` |
-| `ask` | `pendingAsks` of the open run | Only while its run is open (R-281). The words of `askLine` |
+| `ask` | `pendingAsks` of the open run | Only while its run is open (R-281), and not for a dead session. The words of `askLine` |
 | stopped items | the last standing of each id in the journal | An id ticked in the backlog is left out. One whose line is lost stays: a lost line is no proof (lesson 008) |
 | estimates | each open item with a `pendingEstimate` that `needsApproval` | One that needs no approval is not shown |
 | `proposed` | unticked ids that stand as `proposed` | From the backlog as it is now, not from the `backlog` lines |
@@ -118,7 +118,7 @@ T-001 waits for the merge of https://example.test/toy/pull/1
 | Item | Nothing builds, no merge awaited | Else |
 |---|---|---|
 | blocked | `craftory skip or park T-001, or craftory retry T-001` | `… or craftory retry T-001 once T-002 has ended` |
-| capped | the same with `retry --cap <tokens> T-001` | the same |
+| blocked or capped, its spend at its cap (`retryOrder`) | the same with `retry --cap <tokens> T-001` | the same |
 
 `refuseBusy` in `src/retry.ts` refuses a retry while a run is not settled or a merge is awaited: the view reads the same two
 queries. `accept` is not named: it does not help while the run of the item is open (R-164). The text of `tellPassedOver`

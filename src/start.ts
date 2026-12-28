@@ -5,12 +5,12 @@ import { cappedOutcome, excessOf, itemBudget, refuseSpent } from './budget.ts';
 import { capsOf } from './caps.ts';
 import {
   cleanupOutcome,
-  discardOf,
-  isCleaned,
   itemToRebuild,
   type Leftovers,
   launchCleanup,
   leftoversOf,
+  openRefusal,
+  refuse,
   tellCleanup,
   tellKept,
   tellKeptByDiscard,
@@ -34,9 +34,7 @@ import { type Offer, offerOf, recordOffer } from './estimate.ts';
 import {
   findLaunched,
   isCutCleanup,
-  isOver,
   lastHandOff,
-  lastRunOf,
   openRun,
   promptAfter,
   type Run,
@@ -500,19 +498,6 @@ const refuseBuilding = (run: Ordered): void => {
     throw new Error(`an item is building: ${building.name}`);
 };
 
-const refuseOpen = ({ home, project }: Start, item: string): void => {
-  const last = lastRunOf(home, project.path, item);
-  if (last === undefined || isCleaned(home, last)) return;
-  if (discardOf(home, last) !== undefined)
-    throw new Error(
-      `what the run of ${item} left is not removed: craftory retry ${item} discards it again`,
-    );
-  if (isOver(last.stateDir)) return;
-  throw new Error(
-    `the run of ${item} is still open: craftory retry ${item} continues it`,
-  );
-};
-
 const leftoversIn = (run: Start): Leftovers | undefined =>
   heldIn(run) === undefined
     ? leftoversOf(run.home, run.project.path)
@@ -566,7 +551,7 @@ const refuseToLaunch = (run: Ordered, scope: Scope, item: string): void => {
   refuseBuilding(run);
   refuseHeldBack(run, scope, item);
   refuseSpent(budget, item);
-  refuseOpen(run, item);
+  refuse(openRefusal(run.home, run.project.path, item));
 };
 
 const tellElected = (run: Start, scope: Scope, election?: Election): void => {

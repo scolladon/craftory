@@ -32,7 +32,7 @@ const CLOSINGS: readonly string[] = ['status', 'blocked', 'capped', 'halted'];
 const LOOKS = 10;
 const LOOK_INTERVAL_MS = 1000;
 
-const runOf = (handOff: HandOff): Run | undefined => {
+export const runOf = (handOff: HandOff): Run | undefined => {
   if (handOff.session === undefined) return undefined;
   const { shortId, fullId } = handOff.session;
   return { ...handOff, shortId, fullId };
