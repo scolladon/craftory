@@ -125,7 +125,8 @@ queries. `accept` is not named: it does not help while the run of the item is op
 (R-291) does not change: it is printed when `start` is about to launch, and its words fit that moment.
 
 While the transcript of an item cannot be read, `start` and each retry of the item are refused, `--fresh` included: the view
-names `craftory skip or park T-001` alone, for a stopped item and for the next one.
+names `craftory skip or park T-001` alone, on the line of a stopped item and for the next one. When a stop holds the
+project, the head above keeps the general order of `start`.
 
 The view gives a retry in the words of `start`. That retry can still be refused for a reason that only it checks: a session
 no longer listed, a hook copy that changed, the pending discard of another item. Its refusal then names the order.
