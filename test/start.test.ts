@@ -917,6 +917,26 @@ describe('start', () => {
         await finish(ended);
       });
 
+      it('Given a printed question, When one look finds the session not listed and the next one finds it again, Then the question is not printed again', async () => {
+        // Arrange
+        const sut = start;
+        const ended = sut(run);
+        await launched();
+        recordEvent(home, ASKED);
+        await nextLook();
+
+        // Act
+        stubClaude(root, 'gap', FULL_ID);
+        await nextLook();
+        stubClaude(root, 'ok', FULL_ID);
+        await nextLook();
+
+        // Assert
+        expect(printed()).toEqual([ESTIMATE, QUESTION, UNSEEN]);
+        expect(asks()).toEqual(['ask']);
+        await finish(ended);
+      });
+
       it('Given a recorded question and a write built as the one of a sub-agent, When start looks once, Then both asks are journaled and printed', async () => {
         // Arrange
         const sut = start;
