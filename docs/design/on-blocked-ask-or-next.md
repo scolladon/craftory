@@ -88,12 +88,13 @@ type Setting = Pick<Project, 'onBlocked'>;
 
 export const isOnBlockedEntry = (entry: string): boolean => …          // starts with `on-blocked=`
 export const onBlockedFrom = (entries: readonly string[]): Setting => … // the last one wins, {} with none
-export const onBlockedOf = ({ onBlocked = 'ask' }: Setting): OnBlocked => onBlocked;
+export const onBlockedOf = ({ onBlocked }: Setting): OnBlocked => (onBlocked === 'next' ? 'next' : 'ask');
 export const onBlockedEntryOf = (setting: Setting): string => …        // `on-blocked=ask`
 export const widenedOnBlocked = (before: Setting, after: Setting): readonly string[] => …
 ```
 
 - Another value throws `not ask or next: on-blocked=wait`, before any question and any line.
+- A value of the record that is not known, such as one typed by hand, reads as `ask`: only `next` lets more be built.
 - `Project` gains `onBlocked?: OnBlocked`, for the records written before it. The `policy` event gains
   `onBlocked: OnBlocked`, always written, as the approvals are written whole (R-190).
 
@@ -152,9 +153,12 @@ export const tellPassedOver = ({ name }: Project, scope: Scope): void => … // 
 | `buildFrom` (601) | keeps the ids it built; `break` in place of `return` on an estimate to approve; then the end below |
 
 ```ts
-  // The items passed over are blocked still, unless the owner gave an order.
-  for (const id of built) refuseStopped(scope, id);
+  // An item that was passed over is blocked still at the end, unless the owner gave an order or ticked it.
+  refuseLeftBlocked(scope, built);
 ```
+
+`refuseLeftBlocked` calls `refuseStopped` for each built item, except one that the backlog, as last read, holds as
+ticked. An item whose line is lost from the backlog is not ticked: it still ends the command with the error.
 
 `endTurn` returns before `the run of T-001 was cut`: a run whose spend cannot be read is blocked with no status (R-243),
 and it is passed over like any other. A cut by `pause --now` still ends the loop: the project is paused.
