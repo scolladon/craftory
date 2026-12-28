@@ -2,7 +2,7 @@
 
 > Brief: F-040 (OBS-1, ASK-6, BKL-5, H7). `craftory status` shows where the project stands and names the command that
 > answers each thing that waits. After each item `start` records the ids that appeared in the backlog and the ids ticked.
-> Status: self-reviewed ×3, no open candidate
+> Status: self-reviewed ×3, candidates C1 to C11 adopted as R-295 to R-305
 
 ## Context
 
@@ -201,7 +201,7 @@ T-010 is never launched. The `backlog` lines are the same when a second `start` 
 | `src/estimate.ts`, `src/session-host.ts`, `src/scope.ts` | `approvalState`, `listedSessions` and `StandingEvent` are exported |
 | `src/journal.ts` | the `backlog` event |
 | `src/start.ts` | two calls of `recordBacklog`; `WAITS` and `askLine` leave. 672 lines become 663 |
-| `src/cli.ts` | `status` in the usage and in `craftory`; it prints the lines. An argument is a usage error |
+| `src/cli.ts` | `status` in the usage and in `craftory`; it prints the lines. An argument is a usage error. `lintBacklog` passes `LOOK_BRANCH`: it fetches into the ref of `start` today, and can end one (R-296) |
 
 `printable` is applied where text of another program enters: the status and `waitingFor` of the listing, and the failure of
 the CLI check. The reasons of the journal went through it when they were written.
@@ -292,7 +292,7 @@ other modes end a run at once:
 | `test/age.test.ts`, new | 59 s, 1 min, 59 min, 60 min, 184 min |
 | `test/budget.test.ts` | `spendLine`: an item with two launches, a cleanup, an unknown spend |
 | `test/default-branch.test.ts` | A fetch into the ref of the view leaves the one of `start` where it was |
-| `test/cli.test.ts` | `status` prints the lines; `status T-001` is a usage error |
+| `test/cli.test.ts` | `status` prints the lines; `status T-001` is a usage error; `backlog lint` leaves `refs/craftory/default` where it was |
 
 The 80 tests that list the lines of a journal gain `backlog` after `start`. A filter in `test/scene.ts` would hide the line
 from the tests that must see it: change the lists.
@@ -306,6 +306,4 @@ Mutation runs on the changed lines, one `--mutate` with all the ranges, never `s
 - The titles of the proposed items: OBS-1 and BKL-5 ask for the items, and `start` prints ids.
 - A detection of asks with no `start`: M6 brings the service that watches.
 - The digest, which will read the `backlog` lines: M7.
-- `craftory backlog lint` fetches into the ref of `start`, so it can end one. The defect is older than this item. Once
-  `LOOK_BRANCH` is there, the fix is to pass it in `lintBacklog` (`src/cli.ts`).
 - A live run of the view: F-041.
