@@ -67,6 +67,7 @@ export type Look = {
 type Read = Look & {
   readonly listing: readonly ListedSession[];
   readonly scope: Scope;
+  readonly building: HandOff | undefined;
 };
 type Lines = readonly string[];
 type Stopped = Extract<
@@ -230,7 +231,7 @@ const buildingLines = (read: Read, building: HandOff): Lines => [
 ];
 
 const headLines = (read: Read): Lines => {
-  const building = unsettledHandOff(read.home, read.scope.path);
+  const { building } = read;
   return building === undefined
     ? restLines(read)
     : buildingLines(read, building);
@@ -252,9 +253,8 @@ const stoppedIn = ({ home, scope }: Read): readonly Stopped[] => {
 };
 
 // A retry is refused until then.
-const busyWith = ({ home, scope }: Read): string | undefined =>
-  unsettledHandOff(home, scope.path)?.item ??
-  awaitedMerge(scope.events, scope.path)?.item;
+const busyWith = ({ building, scope }: Read): string | undefined =>
+  building?.item ?? awaitedMerge(scope.events, scope.path)?.item;
 
 const stoppedLines = (read: Read, stopped: Stopped): Lines => {
   if (stopped.kind === 'awaiting-merge')
@@ -304,7 +304,8 @@ const readAll = (look: Look): Read => {
   const items = readItems(readFromDefaultBranch(path, backlog, LOOK_BRANCH));
   const listing = listedSessions(look.claude) ?? [];
   const events = readJournalSoFar(journalPath(look.home));
-  return { ...look, listing, scope: { events, path, items } };
+  const building = unsettledHandOff(look.home, path);
+  return { ...look, listing, scope: { events, path, items }, building };
 };
 
 export const statusView = (look: Look): Lines => {

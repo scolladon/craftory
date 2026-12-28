@@ -292,6 +292,18 @@ describe('statusView', () => {
       ),
     },
     {
+      given: 'two stopped items, and T-003 that builds',
+      events: () => [
+        ...run('T-001', blocked('T-001')),
+        ...run('T-002', blocked('T-002')),
+        ...launch('T-003'),
+      ],
+      lines: ['T-001', 'T-002'].flatMap((item) => [
+        `${item} is blocked: ${RED}`,
+        `  ends with: craftory skip or park ${item}, or craftory retry ${item} once T-003 has ended`,
+      ]),
+    },
+    {
       given: 'an item that was blocked twice',
       events: () => [
         ...run('T-001', blocked('T-001')),
