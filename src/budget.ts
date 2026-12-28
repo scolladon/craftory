@@ -1,6 +1,6 @@
 import { capsOf } from './caps.ts';
 import { pendingDiscard } from './cleanup.ts';
-import { linesOf, type Run } from './hand-off.ts';
+import { type HandOff, linesOf, type Run } from './hand-off.ts';
 import type { JournalEvent, Transition } from './journal.ts';
 import { type SessionSpend, spendOf } from './meter.ts';
 import { printable } from './printable.ts';
@@ -49,22 +49,66 @@ const cappedTokensOf = (
     .map(({ tokens }) => tokens);
 
 // The runs before a fresh retry count too, or each fresh retry would have a whole new cap.
-export const itemBudget = (
+const itemRows = (
   home: string,
-  project: Project,
+  path: string,
   item: string,
-): Budget => {
-  const { path } = project;
-  const lines = linesOf(home, path);
-  const rows = spendOf(
+): readonly SessionSpend[] =>
+  spendOf(
     home,
     path,
     (session) => session.kind === 'launch' && session.item === item,
   );
+
+const budgetOf = (
+  home: string,
+  project: Project,
+  item: string,
+  rows: readonly SessionSpend[],
+): Budget => {
+  const lines = linesOf(home, project.path);
   return {
     spent: Math.max(sumOf(rows), ...cappedTokensOf(lines, item)),
     cap: Math.max(capsOf(project).item, ...raisesOf(lines, item)),
   };
+};
+
+export const itemBudget = (
+  home: string,
+  project: Project,
+  item: string,
+): Budget => budgetOf(home, project, item, itemRows(home, project.path, item));
+
+const runRows = (
+  home: string,
+  { path, item, name, cleans }: HandOff,
+): readonly SessionSpend[] =>
+  cleans === undefined
+    ? itemRows(home, path, item)
+    : spendOf(home, path, (session) => session.name === name);
+
+const runBudget = (
+  home: string,
+  project: Project,
+  { item, cleans }: HandOff,
+  rows: readonly SessionSpend[],
+): Budget =>
+  cleans === undefined
+    ? budgetOf(home, project, item, rows)
+    : { spent: sumOf(rows), cap: capsOf(project).system };
+
+export const spendLine = (
+  home: string,
+  project: Project,
+  run: HandOff,
+): string => {
+  const rows = runRows(home, run);
+  const { spent, cap } = runBudget(home, project, run, rows);
+  const shown = `${spent} of ${cap} tokens`;
+  const isWhole =
+    run.session !== undefined &&
+    rows.every(({ tokens }) => tokens !== undefined);
+  return isWhole ? shown : `at least ${shown}: a session has no transcript`;
 };
 
 export const refuseSpent = (budget: Budget, item: string): void => {
@@ -101,13 +145,12 @@ const itemExcess = (
 const cleanupExcess = (
   home: string,
   project: Project,
-  { path, name }: Run,
+  run: Run,
 ): Excess | undefined => {
-  const cap = capsOf(project).system;
-  const rows = spendOf(home, path, (session) => session.name === name);
-  const spent = sumOf(rows);
-  if (!isReached({ spent, cap })) return undefined;
-  const reason = `${name} spent ${spent} of ${cap} tokens: craftory policy system-cap=<tokens> raises the cap of the next one`;
+  const budget = runBudget(home, project, run, runRows(home, run));
+  if (!isReached(budget)) return undefined;
+  const { spent, cap } = budget;
+  const reason = `${run.name} spent ${spent} of ${cap} tokens: craftory policy system-cap=<tokens> raises the cap of the next one`;
   return { tokens: spent, reason };
 };
 

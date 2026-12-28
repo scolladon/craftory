@@ -1,15 +1,18 @@
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { AskKind } from '../src/asks.ts';
 import { fetchDefaultBranch } from '../src/default-branch.ts';
 import type { Transition } from '../src/journal.ts';
+import { recordEvent } from '../src/recorder.ts';
 import type { Project } from '../src/registry.ts';
 import { orderRetry } from '../src/retry.ts';
 import { start } from '../src/start.ts';
 import { statusView } from '../src/status-view.ts';
 import { answerClaude } from './claude.ts';
 import { git, publish, remoteIn } from './git.ts';
-import { openScene, PULL_REQUEST, type Scene, toEnd } from './scene.ts';
+import { openScene, PULL_REQUEST, RUN_ID, type Scene, toEnd } from './scene.ts';
+import { writeTranscript } from './session.ts';
 
 const RED = 'BLOCKED build: tests are red';
 const SPENT = '3 of 2 tokens spent';
@@ -53,6 +56,7 @@ describe('statusView', () => {
   };
   const view = (settings: Partial<Project> = {}): readonly string[] =>
     statusView({
+      claude: scene.run.claude,
       home: scene.home,
       project: { ...scene.run.project, ...settings },
     });
@@ -529,6 +533,279 @@ describe('statusView', () => {
       expect(afterHead(result)).toEqual(lines);
     },
   );
+
+  describe('a run that is open', () => {
+    const NOW = Date.now();
+    const FOUR_MINUTES_MS = 240_000;
+    const BEFORE = new Date(NOW - FOUR_MINUTES_MS).toISOString();
+    const FULL_ID = 'full-T-002';
+    const NAME = 'toy-T-002';
+    const ATTACH = 'claude attach short-T-002 opens it';
+    const UNSPENT =
+      '  spend: at least 0 of 20000000 tokens: a session has no transcript';
+    const QUESTION = `  ask, for 4 min: ${NAME} waits for the owner on a question: ${ATTACH}`;
+    const WAITING = {
+      sessionId: FULL_ID,
+      pid: 4343,
+      status: 'waiting',
+      waitingFor: 'input needed',
+    };
+
+    const listed = (...sessions: readonly object[]): void => {
+      answerClaude(scene.root, { agents: { text: JSON.stringify(sessions) } });
+    };
+    const asked = (ask: AskKind, since = BEFORE): Transition => ({
+      kind: 'ask',
+      path: scene.path,
+      fullId: FULL_ID,
+      ask,
+      since,
+    });
+    const answered = (since: string): Transition => ({
+      kind: 'ask-ended',
+      path: scene.path,
+      fullId: FULL_ID,
+      since,
+    });
+    const record = (payload: object): void =>
+      recordEvent(
+        scene.home,
+        JSON.stringify({ session_id: FULL_ID, ...payload }),
+      );
+    const writeRecord = (record: string): void => {
+      const records = join(scene.path, '.git', 'craft-runs');
+      mkdirSync(records);
+      writeFileSync(join(records, `${RUN_ID}.md`), record);
+    };
+    const openRun = (words?: string): void => {
+      open(words);
+      vi.setSystemTime(NOW);
+      append(...launch('T-002'));
+      listed(WAITING);
+    };
+
+    it('Given a run that waits, a blocked, a skipped, a ticked and a proposed item, When the view is read, Then each line of the journal is in it', () => {
+      // Arrange
+      const sut = view;
+      open('T-001 T-002 T-003 T-004 +T-005 T-009');
+      vi.setSystemTime(NOW);
+      append(
+        order('skip', 'T-004'),
+        ...run('T-001', blocked('T-001')),
+        ...launch('T-002'),
+        asked('question'),
+      );
+      listed(WAITING);
+      record({
+        transcript_path: writeTranscript(scene.root),
+        hook_event_name: 'UserPromptSubmit',
+      });
+      writeRecord(`${RUN_ID} build PHASE-START(build): 2026-12-22T21:44:47Z\n`);
+
+      // Act
+      const result = sut();
+
+      // Assert
+      expect(result).toEqual([
+        'toy is building T-002',
+        BUILDING,
+        `  session: ${NAME}, waiting (input needed) for 4 min: ${ATTACH}`,
+        '  phase: build',
+        '  spend: 87598 of 20000000 tokens',
+        QUESTION,
+        ...stopped(
+          `blocked: ${RED}`,
+          'craftory retry T-001 once T-002 has ended',
+        ),
+        'proposed: T-009',
+        ACCEPT_ALL,
+        'done 1, open 2, skipped 1, proposed 1',
+      ]);
+    });
+
+    it.each([
+      {
+        given: 'two pending asks',
+        events: () => [
+          asked('question'),
+          asked('dialog', new Date(NOW).toISOString()),
+        ],
+        lines: [
+          QUESTION,
+          `  ask, for less than 1 min: ${NAME} waits for the owner on an open dialog: ${ATTACH}`,
+        ],
+      },
+      {
+        given: 'an ask that ended',
+        events: () => [asked('question'), answered(BEFORE)],
+        lines: [],
+      },
+      {
+        given: 'an ask of a run that is closed',
+        events: () => [asked('question'), blocked('T-002')],
+        lines: [],
+      },
+    ])(
+      'Given $given, When the view is read, Then its asks are $lines',
+      ({ events, lines }) => {
+        // Arrange
+        const sut = view;
+        openRun();
+        append(...events());
+
+        // Act
+        const result = sut();
+
+        // Assert
+        expect(result.filter((line) => line.startsWith('  ask'))).toEqual(
+          lines,
+        );
+      },
+    );
+
+    it.each([
+      {
+        given: 'a busy session',
+        session: { ...WAITING, status: 'busy' },
+        lines: [`  session: ${NAME}, busy: ${ATTACH}`],
+      },
+      {
+        given: 'a session with no process',
+        session: { sessionId: FULL_ID },
+        lines: [
+          `  session: ${NAME}, dead`,
+          `  silence: ${NAME} is dead, with no status`,
+        ],
+      },
+      {
+        given: 'a session that is not listed',
+        session: {},
+        lines: [
+          `  session: ${NAME}, unknown`,
+          `  silence: ${NAME} may be alive or dead: the session listing does not show it`,
+        ],
+      },
+    ])(
+      'Given $given and nothing recorded, When the view is read, Then no time and no phase is shown',
+      ({ session, lines }) => {
+        // Arrange
+        const sut = view;
+        openRun();
+        listed(session);
+
+        // Act
+        const result = sut();
+
+        // Assert
+        expect(result.slice(2, -1)).toEqual([...lines, UNSPENT]);
+      },
+    );
+
+    it('Given a listing that prints nothing, When the view is read, Then the session is unknown', () => {
+      // Arrange
+      const sut = view;
+      openRun();
+      answerClaude(scene.root, { agents: { text: '' } });
+
+      // Act
+      const result = sut();
+
+      // Assert
+      expect(result[2]).toBe(`  session: ${NAME}, unknown`);
+    });
+
+    it.each([
+      {
+        given: 'a status that is written',
+        end: () => {
+          mkdirSync(stateDirOf('T-002'));
+          writeFileSync(join(stateDirOf('T-002'), 'status'), `${RED}\n`);
+        },
+      },
+      {
+        given: 'a line that closes the run',
+        end: () => append(blocked('T-002')),
+      },
+    ])(
+      'Given a session that ended and $given, When the view is read, Then its silence is not shown',
+      ({ end }) => {
+        // Arrange
+        const sut = view;
+        openRun();
+        listed({ sessionId: FULL_ID });
+        end();
+
+        // Act
+        const result = sut();
+
+        // Assert
+        expect(result.slice(2, 4)).toEqual([
+          `  session: ${NAME}, dead`,
+          UNSPENT,
+        ]);
+      },
+    );
+
+    it('Given a launch with no session line, When the view is read, Then the session is not seen yet and its spend is not zero', () => {
+      // Arrange
+      const sut = view;
+      open();
+      append(...launch('T-002').slice(0, 1));
+
+      // Act
+      const result = sut();
+
+      // Assert
+      expect(result.slice(0, -1)).toEqual([
+        'toy is building T-002',
+        BUILDING,
+        `  session: ${NAME}, not seen yet`,
+        UNSPENT,
+      ]);
+    });
+
+    it('Given a cleanup, When the view is read, Then it counts against the system cap and shows no phase', () => {
+      // Arrange
+      const sut = view;
+      open();
+      const name = 'toy-cleanup-T-001';
+      append(...run('T-001', done('T-001')), cleanup('T-001'), {
+        kind: 'session',
+        path: scene.path,
+        name,
+        shortId: 'short',
+        fullId: FULL_ID,
+      });
+      listed({ ...WAITING, status: 'busy' });
+      record({ transcript_path: writeTranscript(scene.root) });
+      writeRecord(`${RUN_ID} build PHASE-START(build): 2026-12-22T21:44:47Z\n`);
+
+      // Act
+      const result = sut();
+
+      // Assert
+      expect(result.slice(0, -1)).toEqual([
+        'toy is cleaning up after T-001',
+        BUILDING,
+        `  session: ${name}, busy for less than 1 min: claude attach short opens it`,
+        '  spend: 87598 of 1000000 tokens',
+      ]);
+    });
+
+    it('Given a run that ends while claude answers, When the view is read, Then its end is shown', () => {
+      // Arrange
+      const sut = view;
+      open();
+      append(...launch('T-002'));
+      scene.meanwhile('agents', blocked('T-002'), settled('T-002'));
+
+      // Act
+      const result = sut();
+
+      // Assert
+      expect(result[0]).toBe(`toy is waiting: T-002 is blocked: ${RED}`);
+    });
+  });
 
   it('Given items in each standing and an id written twice, When the view is read, Then the proposed ones are named and each id is counted once', () => {
     // Arrange

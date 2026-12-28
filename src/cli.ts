@@ -53,6 +53,7 @@ import { printable } from './printable.ts';
 import { type Project, readProjects, registerProject } from './registry.ts';
 import { type Host, orderRetry, type RetryOrder } from './retry.ts';
 import { start } from './start.ts';
+import { statusView } from './status-view.ts';
 
 export type Invocation = {
   readonly args: readonly string[];
@@ -68,6 +69,7 @@ export type Invocation = {
 const HOME_DIRECTORY = '.craftory';
 const BACKLOG_LINT = 'backlog lint';
 const PREFLIGHT = 'preflight';
+const STATUS = 'status';
 const WORD_SEPARATOR = ' ';
 const LINE_END = '\n';
 const USAGE = [
@@ -87,6 +89,7 @@ const USAGE = [
   '                        on-blocked=ask|next]...',
   '       craftory backlog lint',
   '       craftory preflight',
+  '       craftory status',
 ].join(LINE_END);
 const PROJECT_OPTIONS = {
   name: { type: 'string' },
@@ -273,6 +276,12 @@ const runPreflight = async (
   if (count > 0) throw new Error(`preflight: failed checks: ${count}`);
 };
 
+const showStatus = (invocation: Invocation, project: Project): void => {
+  const { claude } = invocation;
+  const home = homeOf(invocation);
+  for (const line of statusView({ claude, home, project })) console.log(line);
+};
+
 const homeOf = ({ userHome }: Invocation): string =>
   join(userHome, HOME_DIRECTORY);
 
@@ -436,5 +445,7 @@ export const craftory = async (invocation: Invocation): Promise<void> => {
     return lintBacklog(projectAt(home, directory));
   if (words.join(WORD_SEPARATOR) === PREFLIGHT)
     return runPreflight(invocation, home, projectAt(home, directory));
+  if (words.join(WORD_SEPARATOR) === STATUS)
+    return showStatus(invocation, projectAt(home, directory));
   throw new Error(USAGE);
 };

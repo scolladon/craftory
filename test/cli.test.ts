@@ -2142,6 +2142,39 @@ describe('craftory', () => {
     });
   });
 
+  describe('status', () => {
+    it('Given a registered project, When its status is asked, Then the view is printed line by line and nothing is journaled', async () => {
+      // Arrange
+      const sut = invoke;
+      publish(author, 'BACKLOG.md', '- [ ] **T-001** Item\n');
+      await sut(...INIT);
+      print.mockClear();
+
+      // Act
+      await sut('status');
+
+      // Assert
+      expect(print.mock.calls).toEqual([
+        ['toy is waiting: not accepted yet: T-001'],
+        ['  ends with: craftory accept or park <item>'],
+        ['proposed: T-001'],
+        ['  ends with: craftory accept or park <item>'],
+        ['done 0, open 0, skipped 0, proposed 1'],
+      ]);
+      expect(readdirSync(home)).not.toContain('journal');
+    });
+
+    it('Given a directory that is not registered, When the status is asked, Then it throws', async () => {
+      // Arrange
+      const sut = invoke;
+
+      // Act / Assert
+      await expect(sut('status')).rejects.toThrow(
+        `no project is registered at ${checkout}`,
+      );
+    });
+  });
+
   describe('preflight', () => {
     const answers = (): Answers => {
       const craft = join(root, 'craft');
@@ -2488,6 +2521,7 @@ describe('craftory', () => {
     [['backlog', 'show']],
     [['backlog', 'lint', 'extra']],
     [['preflight', 'extra']],
+    [['status', 'T-001']],
   ])(
     'Given the arguments %j, When craftory runs, Then it throws its usage',
     async (args) => {
@@ -2496,7 +2530,7 @@ describe('craftory', () => {
 
       // Act / Assert
       await expect(sut(...args)).rejects.toThrow(
-        /^usage: craftory init [^\n]+\n {21}\[--engine <engine>\] \[--config <name>\] \[--channel <channel>\]\n {21}\[--policy <action>=<verdict>\|item-cap=<tokens>\|system-cap=<tokens>\|\n {31}estimate-<size>=<tokens>\|estimate-approval=always\|never\|<tokens>\|\n {31}on-blocked=ask\|next\]\.\.\.\n {7}craftory start \[<item>\]\n {7}craftory accept <item>\n {7}craftory park <item>\n {7}craftory skip <item>\n {7}craftory retry \[--fresh\] \[--cap <tokens>\] <item> \[<message>\]\n {7}craftory pause \[--now\]\n {7}craftory policy \[<action>=<verdict>\|item-cap=<tokens>\|system-cap=<tokens>\|\n {24}estimate-<size>=<tokens>\|estimate-approval=always\|never\|<tokens>\|\n {24}on-blocked=ask\|next\]\.\.\.\n {7}craftory backlog lint\n {7}craftory preflight$/,
+        /^usage: craftory init [^\n]+\n {21}\[--engine <engine>\] \[--config <name>\] \[--channel <channel>\]\n {21}\[--policy <action>=<verdict>\|item-cap=<tokens>\|system-cap=<tokens>\|\n {31}estimate-<size>=<tokens>\|estimate-approval=always\|never\|<tokens>\|\n {31}on-blocked=ask\|next\]\.\.\.\n {7}craftory start \[<item>\]\n {7}craftory accept <item>\n {7}craftory park <item>\n {7}craftory skip <item>\n {7}craftory retry \[--fresh\] \[--cap <tokens>\] <item> \[<message>\]\n {7}craftory pause \[--now\]\n {7}craftory policy \[<action>=<verdict>\|item-cap=<tokens>\|system-cap=<tokens>\|\n {24}estimate-<size>=<tokens>\|estimate-approval=always\|never\|<tokens>\|\n {24}on-blocked=ask\|next\]\.\.\.\n {7}craftory backlog lint\n {7}craftory preflight\n {7}craftory status$/,
       );
     },
   );

@@ -1,4 +1,7 @@
+import { ageOf } from './age.ts';
+import { type Ask, askLine, pendingAsks } from './asks.ts';
 import { readItems } from './backlog.ts';
+import { spendLine } from './budget.ts';
 import { lastCheck } from './cli-check.ts';
 import {
   fetchDefaultBranch,
@@ -12,6 +15,7 @@ import {
   lastHandOff,
   openRun,
   promptAfter,
+  type Run,
   unsettledHandOff,
 } from './hand-off.ts';
 import { journalPath } from './home.ts';
@@ -27,7 +31,9 @@ import {
   restingState,
   stateLines,
 } from './project-state.ts';
+import { eventsOf } from './recorder.ts';
 import type { Project } from './registry.ts';
+import { phaseIn, runRecord } from './run-record.ts';
 import { nextItem, type Scope } from './scheduler.ts';
 import {
   awaitedMerge,
@@ -36,10 +42,26 @@ import {
   standingEvent,
   standingOf,
 } from './scope.ts';
+import {
+  type ListedSession,
+  type Liveness,
+  listedSessions,
+  livenessOf,
+} from './session-host.ts';
+import { type SessionState, sessionStateOf } from './session-state.ts';
+import { silenceOf } from './silence.ts';
+import { holdsStatus } from './state-dir.ts';
 
-export type Look = { readonly home: string; readonly project: Project };
+export type Look = {
+  readonly claude: string;
+  readonly home: string;
+  readonly project: Project;
+};
 
-type Read = Look & { readonly scope: Scope };
+type Read = Look & {
+  readonly listing: readonly ListedSession[];
+  readonly scope: Scope;
+};
 type Lines = readonly string[];
 type Stopped = Extract<
   JournalEvent,
@@ -102,14 +124,76 @@ const restLines = (read: Read): Lines => {
   ];
 };
 
-const runLines = ({ project }: Read, { item, cleans }: HandOff): Lines => [
-  `${project.name} is ${cleans === undefined ? 'building' : 'cleaning up after'} ${item}`,
+const isClosed = (home: string, { path, stateDir }: Run): boolean =>
+  openRun(home, path)?.stateDir !== stateDir;
+
+// An ask is pending only while its run is open.
+const asksOf = (home: string, run: Run): readonly Ask[] =>
+  isClosed(home, run) ? [] : pendingAsks(home, run.fullId);
+
+const phaseLines = (home: string, run: Run): Lines => {
+  if (run.cleans !== undefined) return [];
+  const phase = phaseIn(runRecord(home, run) ?? '');
+  return phase === undefined ? [] : [`  phase: ${phase}`];
+};
+
+const sessionLine = (
+  { name, shortId }: Run,
+  liveness: Liveness,
+  { state, since }: SessionState,
+): string => {
+  const lasting = since === undefined ? '' : ` for ${ageOf(since)}`;
+  const opening =
+    liveness === 'alive' ? `: claude attach ${shortId} opens it` : '';
+  return `  session: ${name}, ${state}${lasting}${opening}`;
+};
+
+// A session that wrote its status ends: its silence means nothing.
+const silenceLines = (home: string, run: Run, liveness: Liveness): Lines => {
+  if (isClosed(home, run) || holdsStatus(run.stateDir)) return [];
+  const silence = silenceOf(liveness, home, run);
+  return silence === undefined ? [] : [`  silence: ${silence}`];
+};
+
+const sessionLines = ({ home, listing }: Read, run: Run): Lines => {
+  const { fullId } = run;
+  const listed = listing.find(({ sessionId }) => sessionId === fullId);
+  const liveness = livenessOf(listed);
+  const events = eventsOf(home, fullId);
+  const state = sessionStateOf(listed, { events, asks: asksOf(home, run) });
+  return [
+    sessionLine(run, liveness, state),
+    ...silenceLines(home, run, liveness),
+    ...phaseLines(home, run),
+  ];
+};
+
+const askLines = (home: string, run: Run): Lines =>
+  asksOf(home, run).map(
+    (ask) => `  ask, for ${ageOf(ask.since)}: ${askLine(run, ask)}`,
+  );
+
+const runLines = (read: Read, building: HandOff): Lines => {
+  const { home, project } = read;
+  const { name, session } = building;
+  const spend = `  spend: ${spendLine(home, project, building)}`;
+  if (session === undefined) return [`  session: ${name}, not seen yet`, spend];
+  const { shortId, fullId } = session;
+  const run = { ...building, shortId, fullId };
+  return [...sessionLines(read, run), spend, ...askLines(home, run)];
+};
+
+const buildingLines = (read: Read, building: HandOff): Lines => [
+  `${read.project.name} is ${building.cleans === undefined ? 'building' : 'cleaning up after'} ${building.item}`,
   endedBy(RUN_ORDER),
+  ...runLines(read, building),
 ];
 
 const headLines = (read: Read): Lines => {
   const building = unsettledHandOff(read.home, read.scope.path);
-  return building === undefined ? restLines(read) : runLines(read, building);
+  return building === undefined
+    ? restLines(read)
+    : buildingLines(read, building);
 };
 
 const isStop = (event: JournalEvent): event is Stopped =>
@@ -175,16 +259,18 @@ const countsLine = ({ scope }: Read): string => {
     .join(ID_SEPARATOR);
 };
 
-// The journal is read last: a run may end while git answers.
-const scopeOf = ({ home, project }: Look): Scope => {
-  const { path, backlog } = project;
+// The journal is read last: a run may end while git and claude answer.
+const readAll = (look: Look): Read => {
+  const { path, backlog } = look.project;
   fetchDefaultBranch(path, LOOK_BRANCH);
   const items = readItems(readFromDefaultBranch(path, backlog, LOOK_BRANCH));
-  return { events: readJournalSoFar(journalPath(home)), path, items };
+  const listing = listedSessions(look.claude) ?? [];
+  const events = readJournalSoFar(journalPath(look.home));
+  return { ...look, listing, scope: { events, path, items } };
 };
 
 export const statusView = (look: Look): Lines => {
-  const read = { ...look, scope: scopeOf(look) };
+  const read = readAll(look);
   const stopped = stoppedIn(read);
   return [
     ...headLines(read),
