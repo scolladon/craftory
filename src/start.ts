@@ -53,14 +53,17 @@ import {
   type Transition,
 } from './journal.ts';
 import { settleAfterExit } from './leftovers.ts';
+import { onBlockedOf } from './on-blocked.ts';
 import { cutOpenRun } from './pause.ts';
 import { printable } from './printable.ts';
 import { exited } from './processes.ts';
 import {
   heldState,
+  isPassedOver,
   type ProjectState,
   restingState,
   tell,
+  tellPassedOver,
 } from './project-state.ts';
 import type { Project } from './registry.ts';
 import { isRetryPending, resumeRetried } from './retry.ts';
@@ -481,12 +484,19 @@ const refuseStopped = ({ events, path }: Scope, item: string): void => {
     throw new Error(`${item} is ${last.kind}: ${last.reason}`);
 };
 
-const itemToBuild = (scope: Scope, prompt?: string): string | undefined =>
-  restingState(scope) === undefined ? nextItem(scope, prompt) : undefined;
+const itemToBuild = (
+  { project }: Start,
+  scope: Scope,
+  prompt?: string,
+): string | undefined =>
+  restingState(scope, onBlockedOf(project)) === undefined
+    ? nextItem(scope, prompt)
+    : undefined;
 
 const tellRest = ({ home, project }: Start, scope: Scope): void => {
-  const state = restingState(scope);
-  if (state !== undefined) tell(home, project, state);
+  const state = restingState(scope, onBlockedOf(project));
+  if (state === undefined) tellPassedOver(project, scope);
+  else tell(home, project, state);
 };
 
 const namedItem = (run: Start, item?: string): string | undefined =>
@@ -581,6 +591,7 @@ const endTurn = (
   { item, stateDir, election }: Turn,
 ): void => {
   tellElected(run, scope, election);
+  if (isPassedOver(run.project, scope, item)) return;
   refuseStopped(scope, item);
   // A cut run leaves no status, even when its item was accepted again since.
   if (!holdsStatus(stateDir)) throw new Error(`the run of ${item} was cut`);
@@ -613,7 +624,7 @@ const buildFrom = async (
     scope = freshScope(run);
     const election = readElection(stateDir);
     endTurn(run, scope, { item, stateDir, election });
-    item = itemToBuild(scope, election?.prompt);
+    item = itemToBuild(run, scope, election?.prompt);
   }
 };
 
@@ -621,7 +632,11 @@ const buildNext = (run: Ordered, scope: Scope): Promise<void> => {
   const last = lastHandOff(run.home, scope.path);
   const election = last && readElection(last.stateDir);
   tellElected(run, scope, election);
-  return buildFrom(run, scope, itemToBuild(scope, last && promptAfter(last)));
+  return buildFrom(
+    run,
+    scope,
+    itemToBuild(run, scope, last && promptAfter(last)),
+  );
 };
 
 export const start = async (asked: Start): Promise<void> => {

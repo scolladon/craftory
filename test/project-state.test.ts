@@ -12,9 +12,11 @@ import {
 } from '../src/journal.ts';
 import {
   heldState,
+  isPassedOver,
   type ProjectState,
   restingState,
   tell,
+  tellPassedOver,
 } from '../src/project-state.ts';
 import type { Project } from '../src/registry.ts';
 import { itemOrder } from './orders.ts';
@@ -34,6 +36,15 @@ const ITEMS = readItems(
     '  - deps: T-001, T-002',
   ].join('\n'),
 );
+
+const PROJECT: Project = {
+  name: 'toy',
+  path: TOY,
+  backlog: 'BACKLOG.md',
+  engine: 'craft',
+  channel: 'cli',
+  policy: {},
+};
 
 const at = (transition: Transition): JournalEvent => ({
   ...transition,
@@ -200,7 +211,7 @@ describe('restingState', () => {
     const sut = restingState;
 
     // Act
-    const result = sut({ events, path: TOY, items: ITEMS });
+    const result = sut({ events, path: TOY, items: ITEMS }, 'ask');
 
     // Assert
     expect(result).toBeUndefined();
@@ -298,7 +309,7 @@ describe('restingState', () => {
       const sut = restingState;
 
       // Act
-      const result = sut({ events, path: TOY, items: ITEMS });
+      const result = sut({ events, path: TOY, items: ITEMS }, 'ask');
 
       // Assert
       expect(result).toEqual(expected);
@@ -313,22 +324,186 @@ describe('restingState', () => {
     const sut = restingState;
 
     // Act
-    const result = sut({ events: [accept('T-001')], path: TOY, items });
+    const result = sut({ events: [accept('T-001')], path: TOY, items }, 'ask');
 
     // Assert
     expect(result?.reason).toBe('T-001 depends on T-9 [2J (proposed)');
   });
 });
 
+describe('restingState under next', () => {
+  const items = readItems(
+    [
+      '- [ ] **T-001** First',
+      '- [ ] **T-002** Second',
+      '- [ ] **T-003** Third',
+      '- [ ] **T-004** Depends on the first',
+      '  - deps: T-001',
+    ].join('\n'),
+  );
+  const accepted = ['T-001', 'T-002', 'T-003', 'T-004'].map((id) => accept(id));
+  const stateOf = (events: readonly JournalEvent[]) =>
+    restingState({ events, path: TOY, items }, 'next');
+
+  it.each([
+    { given: 'T-001 blocked', events: [blocked('T-001')] },
+    {
+      given: 'T-001 and T-002 blocked',
+      events: [blocked('T-001'), blocked('T-002')],
+    },
+  ])(
+    'Given $given and T-003 ready, When read, Then an item can be built',
+    ({ events }) => {
+      // Arrange
+      const sut = stateOf;
+
+      // Act
+      const result = sut([...accepted, ...events]);
+
+      // Assert
+      expect(result).toBeUndefined();
+    },
+  );
+
+  it.each([
+    {
+      given: 'T-001 capped and T-002 ready',
+      events: [capped('T-001')],
+      expected: blockedOn(
+        'T-001 is capped: 20 of 10 tokens spent',
+        CAPPED_ORDER,
+      ),
+    },
+    {
+      given: 'T-001 blocked, T-002 capped and T-003 ready',
+      events: [blocked('T-001'), capped('T-002')],
+      expected: blockedOn(
+        'T-001 is blocked: tests are red; T-002 is capped: 20 of 10 tokens spent',
+        MIXED_ORDER,
+      ),
+    },
+    {
+      given: 'T-001 blocked and the others parked',
+      events: [blocked('T-001'), park('T-002'), park('T-003'), park('T-004')],
+      expected: blockedOn('T-001 is blocked: tests are red'),
+    },
+    {
+      given: 'T-001 blocked and only its dependent open',
+      events: [blocked('T-001'), park('T-002'), park('T-003')],
+      expected: stalledOn(
+        'T-001 is blocked: tests are red; T-004 depends on T-001 (blocked)',
+      ),
+    },
+    {
+      given: 'T-002 blocked, T-001 halted and T-003 ready',
+      events: [blocked('T-002'), halted('T-001')],
+      expected: HALTED,
+    },
+    {
+      given: 'T-001 blocked, a pause and T-002 ready',
+      events: [blocked('T-001'), pause()],
+      expected: PAUSED,
+    },
+    {
+      given: 'T-002 blocked, an open pull request and T-003 ready',
+      events: [blocked('T-002'), awaitingMerge('T-001')],
+      expected: MERGE,
+    },
+  ])(
+    'Given $given, When read, Then the project is $expected.state',
+    ({ events, expected }) => {
+      // Arrange
+      const sut = stateOf;
+
+      // Act
+      const result = sut([...accepted, ...events]);
+
+      // Assert
+      expect(result).toEqual(expected);
+    },
+  );
+});
+
+describe('isPassedOver', () => {
+  const next: Pick<Project, 'onBlocked'> = { onBlocked: 'next' };
+
+  it.each([
+    {
+      given: 'next and a blocked item',
+      setting: next,
+      last: blocked,
+      expected: true,
+    },
+    {
+      given: 'ask and a blocked item',
+      setting: { onBlocked: 'ask' } as const,
+      last: blocked,
+      expected: false,
+    },
+    {
+      given: 'no setting and a blocked item',
+      setting: {},
+      last: blocked,
+      expected: false,
+    },
+    {
+      given: 'next and a capped item',
+      setting: next,
+      last: capped,
+      expected: false,
+    },
+    {
+      given: 'next and a halted item',
+      setting: next,
+      last: halted,
+      expected: false,
+    },
+    {
+      given: 'next and a skipped item',
+      setting: next,
+      last: skip,
+      expected: false,
+    },
+  ])(
+    'Given $given, When asked, Then the answer is $expected',
+    ({ setting, last, expected }) => {
+      // Arrange
+      const sut = isPassedOver;
+      const scope = { events: [last('T-001')], path: TOY, items: ITEMS };
+
+      // Act
+      const result = sut({ ...PROJECT, ...setting }, scope, 'T-001');
+
+      // Assert
+      expect(result).toBe(expected);
+    },
+  );
+});
+
+describe('tellPassedOver', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('Given two blocked items and a ticked one, When told, Then each open one has its line with the orders that work', () => {
+    // Arrange
+    const sut = tellPassedOver;
+    const print = vi.spyOn(console, 'log').mockReturnValue();
+    const events = [blocked('T-000'), blocked('T-002'), blocked('T-001')];
+
+    // Act
+    sut(PROJECT, { events, path: TOY, items: ITEMS });
+
+    // Assert
+    expect(print.mock.calls).toEqual(
+      ['T-001', 'T-002'].map((id) => [
+        `toy goes on without ${id}, blocked: tests are red\n  ends with: craftory skip or park ${id}, or craftory retry ${id} once craftory start has ended`,
+      ]),
+    );
+  });
+});
+
 describe('tell', () => {
-  const project: Project = {
-    name: 'toy',
-    path: TOY,
-    backlog: 'BACKLOG.md',
-    engine: 'craft',
-    channel: 'cli',
-    policy: {},
-  };
   let home: string;
 
   const states = (path: string) =>
@@ -352,8 +527,8 @@ describe('tell', () => {
     const message = `toy is halted: ${HALTED.reason}\n  ends with: ${ITEM_ORDER}`;
 
     // Act
-    sut(home, project, HALTED);
-    sut(home, project, HALTED);
+    sut(home, PROJECT, HALTED);
+    sut(home, PROJECT, HALTED);
 
     // Assert
     expect(vi.mocked(console.log).mock.calls).toEqual([[message], [message]]);
@@ -405,11 +580,11 @@ describe('tell', () => {
     ({ between, second, count }) => {
       // Arrange
       const sut = tell;
-      sut(home, project, HALTED);
+      sut(home, PROJECT, HALTED);
       appendEvent(journalPath(home), between);
 
       // Act
-      sut(home, project, second);
+      sut(home, PROJECT, second);
 
       // Assert
       expect(states(TOY)).toHaveLength(count);
