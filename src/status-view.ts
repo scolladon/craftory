@@ -1,7 +1,12 @@
 import { ageOf } from './age.ts';
 import { type Ask, askLine, pendingAsks } from './asks.ts';
 import { readItems } from './backlog.ts';
-import { itemBudget, retryOrder, spendLine, spentRefusal } from './budget.ts';
+import {
+  itemBudgetIfRead,
+  retryOrder,
+  spendLine,
+  spentRefusal,
+} from './budget.ts';
 import { itemOfDiscard, openRefusal, type Refusal } from './cleanup.ts';
 import { lastCheck } from './cli-check.ts';
 import {
@@ -120,9 +125,17 @@ const discardedItem = ({ home, scope }: Read): string | undefined =>
     ? itemOfDiscard(home, scope.path)
     : undefined;
 
-const refusalOf = (read: Read, item: string): Refusal | undefined => {
+const dropOrder = (item: string): string => `craftory skip or park ${item}`;
+
+const refusalOf = (
+  read: Read,
+  item: string,
+): Pick<Refusal, 'reason' | 'endedBy'> | undefined => {
   const { home, project } = read;
-  const spent = spentRefusal(itemBudget(home, project, item), item);
+  const budget = itemBudgetIfRead(home, project, item);
+  // Any retry reads the spend first: it is refused until the transcript is mended.
+  if ('reason' in budget) return { ...budget, endedBy: dropOrder(item) };
+  const spent = spentRefusal(budget, item);
   // A start removes what the discarded run left before it launches the item.
   if (spent !== undefined || item === discardedItem(read)) return spent;
   return openRefusal(home, project.path, item);
@@ -165,8 +178,14 @@ const asksOf = (home: string, run: Run): readonly Ask[] =>
 
 const phaseLines = (home: string, run: Run): Lines => {
   if (run.cleans !== undefined) return [];
-  const phase = phaseIn(runRecord(home, run) ?? '');
-  return phase === undefined ? [] : [`  phase: ${phase}`];
+  try {
+    const phase = phaseIn(runRecord(home, run) ?? '');
+    return phase === undefined ? [] : [`  phase: ${phase}`];
+  } catch (error) {
+    // The transcript names the record: one that is broken must not hide the run.
+    const { message } = error as Error;
+    return [`  phase: cannot be read: ${printable(message)}`];
+  }
 };
 
 const sessionLine = (
@@ -261,13 +280,13 @@ const stoppedLines = (read: Read, stopped: Stopped): Lines => {
     return [mergeReason(stopped), endedBy(MERGE_ORDER)];
   const { home, project } = read;
   const { item } = stopped;
-  const retry = retryOrder(itemBudget(home, project, item), item);
+  const budget = itemBudgetIfRead(home, project, item);
+  if ('reason' in budget)
+    return [reasonOf(stopped), `  ${budget.reason}`, endedBy(dropOrder(item))];
+  const retry = retryOrder(budget, item);
   const busy = busyWith(read);
   const once = busy === undefined ? '' : ` once ${busy} has ended`;
-  return [
-    reasonOf(stopped),
-    endedBy(`craftory skip or park ${item}, or ${retry}${once}`),
-  ];
+  return [reasonOf(stopped), endedBy(`${dropOrder(item)}, or ${retry}${once}`)];
 };
 
 const estimateLines = (read: Read): Lines => {

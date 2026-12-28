@@ -14,6 +14,9 @@ export type Excess = {
   readonly reason: string;
 };
 
+// Why a spend is not known: its transcript cannot be read.
+export type Unread = { readonly reason: string };
+
 const isReached = ({ spent, cap }: Budget): boolean => spent >= cap;
 
 const raiseOrder = (item: string): string =>
@@ -85,6 +88,28 @@ export const itemBudget = (
   item: string,
 ): Budget => budgetOf(home, project, item, itemRows(home, project.path, item));
 
+const readOrReason = <Spend>(
+  name: string,
+  read: () => Spend,
+): Spend | Unread => {
+  try {
+    return read();
+  } catch (error) {
+    const { message } = error as Error;
+    const reason = `the spend of ${name} cannot be read: ${message}`;
+    return { reason: printable(reason) };
+  }
+};
+
+export const itemBudgetIfRead = (
+  home: string,
+  project: Project,
+  item: string,
+): Budget | Unread => {
+  const rows = readOrReason(item, () => itemRows(home, project.path, item));
+  return 'reason' in rows ? rows : budgetOf(home, project, item, rows);
+};
+
 const runRows = (
   home: string,
   { path, item, name, cleans }: HandOff,
@@ -108,7 +133,8 @@ export const spendLine = (
   project: Project,
   run: HandOff,
 ): string => {
-  const rows = runRows(home, run);
+  const rows = readOrReason(run.name, () => runRows(home, run));
+  if ('reason' in rows) return rows.reason;
   const { spent, cap } = runBudget(home, project, run, rows);
   const shown = `${spent} of ${cap} tokens`;
   const isWhole =
@@ -175,13 +201,7 @@ export const excessOf = (
   run: Run,
 ): Excess | undefined => {
   const read = run.cleans === undefined ? itemExcess : cleanupExcess;
-  try {
-    return read(home, project, run);
-  } catch (error) {
-    const { message } = error as Error;
-    const reason = `the spend of ${run.name} cannot be read: ${message}`;
-    return { reason: printable(reason) };
-  }
+  return readOrReason(run.name, () => read(home, project, run));
 };
 
 // After a merge the item is done: a cleanup that is stopped changes nothing for it.

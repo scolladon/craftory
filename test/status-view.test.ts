@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { AskKind } from '../src/asks.ts';
 import { fetchDefaultBranch } from '../src/default-branch.ts';
 import type { Transition } from '../src/journal.ts';
+import { printable } from '../src/printable.ts';
 import { recordEvent } from '../src/recorder.ts';
 import type { Project } from '../src/registry.ts';
 import { orderRetry } from '../src/retry.ts';
@@ -398,6 +399,157 @@ describe('statusView', () => {
       // Assert
       expect(shown).not.toContain(' has ended');
       expect(scene.kinds().at(-1)).toBe('retry');
+    },
+  );
+
+  // An escape character in the path of a transcript must not reach the terminal.
+  const breakSpend = (fullId: string): string => {
+    const file = join(scene.home, `${fullId}\u001b.jsonl`);
+    writeFileSync(file, 'SECRET\n');
+    recordEvent(
+      scene.home,
+      JSON.stringify({ session_id: fullId, transcript_path: file }),
+    );
+    return `a line of ${file.replace('\u001b', ' ')} is not JSON`;
+  };
+
+  it.each([
+    { given: 'a blocked item', reason: `blocked: ${RED}`, end: blocked },
+    { given: 'a capped item', reason: `capped: ${SPENT}`, end: capped },
+  ])(
+    'Given $given whose transcript cannot be read and T-002 that builds, When the view is read, Then both are shown, with no retry of the item',
+    ({ reason, end }) => {
+      // Arrange
+      const sut = view;
+      open();
+      append(...run('T-001', end('T-001')), ...launch('T-002'));
+      const error = breakSpend('full-T-001');
+
+      // Act
+      const result = sut();
+
+      // Assert
+      expect(result[0]).toBe('toy is building T-002');
+      expect(afterHead(result)).toEqual([
+        `T-001 is ${reason}`,
+        `  the spend of T-001 cannot be read: ${error}`,
+        '  ends with: craftory skip or park T-001',
+      ]);
+    },
+  );
+
+  const acceptedAgain = (): readonly Transition[] => [
+    ...run('T-001', blocked('T-001')),
+    order('accept', 'T-001'),
+  ];
+
+  it.each([
+    { given: 'accepted again', events: acceptedAgain },
+    {
+      given: 'discarded',
+      events: () => [...run('T-001', blocked('T-001')), discarded('T-001')],
+    },
+  ])(
+    'Given a next item that was $given and whose transcript cannot be read, When the view is read, Then the project waits, and start and each retry are refused with the same error',
+    async ({ events }) => {
+      // Arrange
+      const sut = view;
+      open();
+      append(...events());
+      const error = breakSpend('full-T-001');
+      const { claude, home, project } = scene.run;
+      const retry = (mode: 'continue' | 'fresh'): Promise<string> =>
+        toEnd(
+          orderRetry(
+            { claude, home, confirm: async () => undefined },
+            project,
+            {
+              item: 'T-001',
+              message: undefined,
+              mode,
+              cap: undefined,
+            },
+          ),
+        );
+
+      // Act
+      const result = sut();
+      const refusals = [
+        await retry('continue'),
+        await retry('fresh'),
+        await toEnd(start(scene.run)),
+      ];
+
+      // Assert
+      expect(result).toEqual([
+        `toy is waiting: the spend of T-001 cannot be read: ${error}`,
+        '  ends with: craftory skip or park T-001',
+        THREE_OPEN,
+      ]);
+      expect(refusals.map(printable)).toEqual([error, error, error]);
+    },
+  );
+
+  it.each(['skip', 'park'] as const)(
+    'Given a next item whose transcript cannot be read, When the %s that the view names is given, Then start launches T-002',
+    async (kind) => {
+      // Arrange
+      const sut = view;
+      open();
+      append(...acceptedAgain());
+      breakSpend('full-T-001');
+      append(order(kind, 'T-001'));
+
+      // Act
+      const result = sut();
+      await toEnd(start(scene.run));
+
+      // Assert
+      expect(result[0]).toBe('toy builds nothing: T-002 is next');
+      expect(scene.launchesOf('T-001')).toEqual([]);
+      expect(scene.launchesOf('T-002')).toHaveLength(1);
+    },
+  );
+
+  it.each([
+    {
+      given: 'a run',
+      events: () => launch('T-002'),
+      fullId: 'full-T-002',
+      name: 'toy-T-002',
+      phase: (error: string) => [`  phase: cannot be read: ${error}`],
+    },
+    {
+      given: 'a cleanup',
+      events: () => [
+        ...run('T-001', done('T-001')),
+        ...cleanupEnded('T-001', done('T-001')).slice(0, 2),
+      ],
+      fullId: 'full-cleanup',
+      name: 'toy-cleanup-T-001',
+      phase: () => [],
+    },
+  ])(
+    'Given $given that is open and whose transcript cannot be read, When the view is read, Then its session is shown and its spend says so',
+    ({ events, fullId, name, phase }) => {
+      // Arrange
+      const sut = view;
+      open();
+      append(...events());
+      const error = breakSpend(fullId);
+      answerClaude(scene.root, {
+        agents: { text: JSON.stringify([{ sessionId: fullId, pid: 4343 }]) },
+      });
+
+      // Act
+      const result = sut();
+
+      // Assert
+      expect(result.slice(2, -1)).toEqual([
+        expect.stringContaining(`  session: ${name}, alive`),
+        ...phase(error),
+        `  spend: the spend of ${name} cannot be read: ${error}`,
+      ]);
     },
   );
 

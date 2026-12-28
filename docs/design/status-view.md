@@ -124,6 +124,12 @@ T-001 waits for the merge of https://example.test/toy/pull/1
 queries. `accept` is not named: it does not help while the run of the item is open (R-164). The text of `tellPassedOver`
 (R-291) does not change: it is printed when `start` is about to launch, and its words fit that moment.
 
+While the transcript of an item cannot be read, `start` and each retry of the item are refused, `--fresh` included: the view
+names `craftory skip or park T-001` alone, for a stopped item and for the next one.
+
+The view gives a retry in the words of `start`. That retry can still be refused for a reason that only it checks: a session
+no longer listed, a hook copy that changed, the pending discard of another item. Its refusal then names the order.
+
 ### The state of a session, and the time in it
 
 The listing gives `status` and `waitingFor`, and no time: none of the 376 entries recorded in `docs/probes/` has a time
@@ -217,7 +223,8 @@ the CLI check. The reasons of the journal went through it when they were written
 | The last check of the CLI failed, an item is ready | `toy is halted: claude 9.9.9: no hook ran`, with its fix |
 | The same, with a run open | `is building`. The next `start` prints the halt again |
 | An id is accepted twice, or twice in the backlog | Counted once |
-| The fetch fails, or a transcript has a broken line | The command throws, as `backlog lint` and the meter do |
+| The fetch fails | The command throws, as `backlog lint` does |
+| A transcript cannot be read | The view stays. A stopped item, the next item and the `spend:` line each say `the spend of … cannot be read: …`, and the phase says `cannot be read: …` |
 | `craftory status` typed inside an item session | Denied by the guard, as each command of craftory (`src/guard.ts`:56) |
 
 ### Tried
