@@ -991,6 +991,32 @@ describe('start', () => {
         },
       );
 
+      it.each([
+        { prompt: 'sandbox request', wait: 'on a sandbox request' },
+        { prompt: 'dialog open', wait: 'on an open dialog' },
+      ])(
+        'Given a session listed with the documented value "$prompt", When start looks twice, Then the ask is printed once',
+        async ({ prompt, wait }) => {
+          // Arrange
+          const sut = start;
+          const ended = sut(run);
+          await launched();
+          stubClaude(root, `waiting: ${prompt}`, FULL_ID);
+
+          // Act
+          await nextLook();
+          await nextLook();
+
+          // Assert
+          expect(printed()).toEqual([
+            ESTIMATE,
+            `toy-T-001-1 waits for the owner ${wait}: claude attach 92888960 opens it`,
+          ]);
+          expect(asks()).toEqual(['ask']);
+          await finish(ended);
+        },
+      );
+
       it('Given a recorded question, When the run is cut while claude lists its sessions, Then no ask is journaled', async () => {
         // Arrange
         const sut = start;

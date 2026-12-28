@@ -136,6 +136,8 @@ const MERGE_POLL_INTERVAL_MS = 60_000;
 const WAITS: Readonly<Record<AskKind, string>> = {
   question: 'waits for the owner on a question',
   permission: 'waits for the owner on a permission prompt',
+  sandbox: 'waits for the owner on a sandbox request',
+  dialog: 'waits for the owner on an open dialog',
 };
 
 const deliveryOutcome = (
@@ -418,9 +420,9 @@ const asksAt = (
   open: Run,
   listed: ListedSession | undefined,
 ): readonly Ask[] => {
-  if (livenessOf(listed) !== 'alive') return [];
+  if (listed === undefined || livenessOf(listed) !== 'alive') return [];
   if (silentRun(run, open.stateDir) === undefined) return [];
-  recordAsks(run.home, open);
+  recordAsks(run.home, open, listed);
   return pendingAsks(run.home, open.fullId);
 };
 

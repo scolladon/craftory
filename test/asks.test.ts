@@ -12,6 +12,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { pendingAsks, recordAsks } from '../src/asks.ts';
 import { appendEvent, readJournalSoFar } from '../src/journal.ts';
 import type { RecordedEvent } from '../src/recorder.ts';
+import type { ListedSession } from '../src/session-host.ts';
 
 const OTHER_ID = '0a8cdda2-9f00-4096-a4be-0dbcfe47995b';
 const SUBAGENT = 'a7e00773686aa29f4';
@@ -55,6 +56,13 @@ const runOf = (events: readonly RecordedEvent[]) => ({
 });
 
 const RUN = runOf(MANUAL);
+// A prompt that the events hold ends on an event only: its listing says `busy` in each replay.
+const BUSY: ListedSession = { pid: 4343, status: 'busy' };
+const waitingFor = (prompt: string): ListedSession => ({
+  pid: 4343,
+  status: 'waiting',
+  waitingFor: prompt,
+});
 
 describe('asks', () => {
   let root: string;
@@ -77,7 +85,7 @@ describe('asks', () => {
   ): void => {
     record(events);
     vi.setSystemTime(events.at(-1)?.at ?? 0);
-    sut(home, run);
+    sut(home, run, BUSY);
   };
 
   // One look after each line.
@@ -110,7 +118,7 @@ describe('asks', () => {
       vi.setSystemTime('2026-12-20T23:23:57.117Z');
 
       // Act
-      sut(home, RUN);
+      sut(home, RUN, BUSY);
 
       // Assert
       expect(journal()).toEqual([
@@ -182,7 +190,7 @@ describe('asks', () => {
 
       // Act
       lookAfter(sut, MANUAL.slice(0, 9));
-      sut(home, RUN);
+      sut(home, RUN, BUSY);
 
       // Assert
       expect(journal().slice(1)).toEqual([
@@ -201,7 +209,7 @@ describe('asks', () => {
 
       // Act
       replay(sut, MANUAL.slice(0, 18));
-      sut(home, RUN);
+      sut(home, RUN, BUSY);
 
       // Assert
       expect(journal().filter(({ kind }) => kind === 'ask')).toMatchObject([
@@ -369,5 +377,116 @@ describe('asks', () => {
         expect(pending()).toEqual(expected);
       },
     );
+  });
+
+  describe('built from the documented values of the listing', () => {
+    const AT = '2026-12-28T10:00:00.000Z';
+    const LATER = '2026-12-28T10:00:05.000Z';
+    const lookAt = (
+      sut: typeof recordAsks,
+      at: string,
+      listed: ListedSession,
+    ): void => {
+      vi.setSystemTime(at);
+      sut(home, RUN, listed);
+    };
+
+    it.each([
+      { prompt: 'sandbox request', ask: 'sandbox' },
+      { prompt: 'dialog open', ask: 'dialog' },
+      { prompt: 'worker request', ask: 'dialog' },
+      { prompt: 'a prompt of a later version', ask: 'dialog' },
+    ])(
+      'Given a session that waits for "$prompt", When it is looked at twice, Then one ask of the kind $ask is raised at the first look',
+      ({ prompt, ask }) => {
+        // Arrange
+        const sut = recordAsks;
+
+        // Act
+        lookAt(sut, AT, waitingFor(prompt));
+        lookAt(sut, LATER, waitingFor(prompt));
+
+        // Assert
+        expect(journal()).toEqual([
+          { kind: 'ask', ...RUN, ask, since: AT, at: AT },
+        ]);
+        expect(pending()).toEqual([{ ask, since: AT }]);
+      },
+    );
+
+    it('Given a pending sandbox request, When the session works then waits for another one, Then the first is over and the second is another ask', () => {
+      // Arrange
+      const sut = recordAsks;
+      lookAt(sut, AT, waitingFor('sandbox request'));
+
+      // Act
+      lookAt(sut, LATER, BUSY);
+      const whileItWorks = pending();
+      const again = '2026-12-28T10:00:10.000Z';
+      lookAt(sut, again, waitingFor('sandbox request'));
+
+      // Assert
+      expect(whileItWorks).toEqual([]);
+      expect(journal()[1]).toEqual({
+        kind: 'ask-ended',
+        ...RUN,
+        since: AT,
+        at: LATER,
+      });
+      expect(pending()).toEqual([{ ask: 'sandbox', since: again }]);
+    });
+
+    it('Given a pending sandbox request, When the session waits for a dialog, Then the sandbox request is over and the dialog is pending', () => {
+      // Arrange
+      const sut = recordAsks;
+      lookAt(sut, AT, waitingFor('sandbox request'));
+
+      // Act
+      lookAt(sut, LATER, waitingFor('dialog open'));
+
+      // Assert
+      expect(pending()).toEqual([{ ask: 'dialog', since: LATER }]);
+    });
+
+    it.each([
+      { given: 'input needed', listed: waitingFor('input needed') },
+      { given: 'permission prompt', listed: waitingFor('permission prompt') },
+      { given: 'nothing it names', listed: { pid: 4343, status: 'waiting' } },
+      {
+        given: 'a dialog that its status denies',
+        listed: { ...waitingFor('dialog open'), status: 'busy' },
+      },
+    ])(
+      'Given a session with no event that waits for $given, When it is looked at, Then no ask is raised',
+      ({ listed }) => {
+        // Arrange
+        const sut = recordAsks;
+
+        // Act
+        lookAt(sut, AT, listed);
+
+        // Assert
+        expect(journal()).toEqual([]);
+      },
+    );
+
+    it('Given a recorded push with no answer, When its session waits for a sandbox request then works, Then only the sandbox request is over', () => {
+      // Arrange
+      const sut = recordAsks;
+      const run = runOf(PUSH);
+      const push = { ask: 'permission', since: PUSH_AT };
+      const events = PUSH.slice(0, 14);
+      lookAfter(sut, events, run);
+
+      // Act
+      vi.setSystemTime(AT);
+      sut(home, run, waitingFor('sandbox request'));
+      const whileItWaits = pending(run.fullId);
+      sut(home, run, BUSY);
+
+      // Assert
+      expect(whileItWaits).toEqual([push, { ask: 'sandbox', since: AT }]);
+      expect(pending(run.fullId)).toEqual([push]);
+    });
   });
 });

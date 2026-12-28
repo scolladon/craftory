@@ -3,8 +3,9 @@ import type { Run } from './hand-off.ts';
 import { journalPath } from './home.ts';
 import { appendEvent, readJournalSoFar } from './journal.ts';
 import { eventsOf, type HookPayload, type RecordedEvent } from './recorder.ts';
+import type { ListedSession } from './session-host.ts';
 
-export type AskKind = 'question' | 'permission';
+export type AskKind = 'question' | 'permission' | 'sandbox' | 'dialog';
 export type Ask = { readonly ask: AskKind; readonly since: string };
 
 type AskedRun = Pick<Run, 'path' | 'fullId'>;
@@ -19,6 +20,10 @@ const THREAD_EVENTS: readonly unknown[] = [
   'SubagentStop',
   'UserPromptSubmit',
 ];
+const WAITING = 'waiting';
+const SANDBOX_REQUEST = 'sandbox request';
+// The recorded events hold these two, with the time they were raised.
+const PROMPTS_WITH_EVENT = ['input needed', 'permission prompt'];
 
 // An answered question ends with the answers added to its input.
 const endsCall = (request: HookPayload, later: HookPayload): boolean =>
@@ -48,6 +53,18 @@ const openRequests = (events: readonly RecordedEvent[]): readonly Ask[] =>
       since: at,
     }));
 
+// The listing gives no time: a prompt it still shows is the one that is pending.
+const listedAsks = (
+  { status, waitingFor }: ListedSession,
+  pending: readonly Ask[],
+): readonly Ask[] => {
+  if (status !== WAITING || waitingFor === undefined) return [];
+  if (PROMPTS_WITH_EVENT.includes(waitingFor)) return [];
+  const kind = waitingFor === SANDBOX_REQUEST ? 'sandbox' : 'dialog';
+  const known = pending.find(({ ask }) => ask === kind);
+  return [known ?? { ask: kind, since: new Date().toISOString() }];
+};
+
 export const pendingAsks = (home: string, fullId: string): readonly Ask[] => {
   const lines = readJournalSoFar(journalPath(home));
   const ended = lines
@@ -63,11 +80,21 @@ export const pendingAsks = (home: string, fullId: string): readonly Ask[] => {
 const isIn = (asks: readonly Ask[], { since }: Ask): boolean =>
   asks.some((ask) => ask.since === since);
 
-export const recordAsks = (home: string, run: AskedRun): void => {
+const openAsks = (
+  events: readonly RecordedEvent[],
+  listed: ListedSession,
+  pending: readonly Ask[],
+): readonly Ask[] => [...openRequests(events), ...listedAsks(listed, pending)];
+
+export const recordAsks = (
+  home: string,
+  run: AskedRun,
+  listed: ListedSession,
+): void => {
   const { path, fullId } = run;
   const journal = journalPath(home);
   const pending = pendingAsks(home, fullId);
-  const open = openRequests(eventsOf(home, fullId));
+  const open = openAsks(eventsOf(home, fullId), listed, pending);
   for (const { since } of pending.filter((ask) => !isIn(open, ask)))
     appendEvent(journal, { kind: 'ask-ended', path, fullId, since });
   for (const ask of open.filter((one) => !isIn(pending, one)))
