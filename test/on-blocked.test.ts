@@ -3,11 +3,25 @@ import {
   isOnBlockedEntry,
   onBlockedEntryOf,
   onBlockedFrom,
+  onBlockedOf,
   widenedOnBlocked,
 } from '../src/on-blocked.ts';
+import type { Project } from '../src/registry.ts';
+import { seeded } from './seeded.ts';
+
+type Setting = Pick<Project, 'onBlocked'>;
 
 const ASK = { onBlocked: 'ask' } as const;
 const NEXT = { onBlocked: 'next' } as const;
+const SEED = 20_261_228;
+const RUNS = 2000;
+const PIECES = ['next', 'ask', 'NEXT', 'Ask', 'wait', ' ', '\n', '\0', '=', ''];
+const OTHER_VALUES = [null, false, true, 0, 1, [], ['next'], { next: 'next' }];
+
+// The record is read back from JSON as it is, so it can hold any value.
+const recorded = (value: unknown): Setting =>
+  JSON.parse(JSON.stringify({ onBlocked: value }));
+const UNKNOWN = [null, false, '', 'ASK', 'ask ', 'wait', 'NEXT', ['next']];
 
 describe('isOnBlockedEntry', () => {
   it.each([
@@ -77,6 +91,10 @@ describe('onBlockedEntryOf', () => {
     { setting: {}, expected: 'on-blocked=ask' },
     { setting: ASK, expected: 'on-blocked=ask' },
     { setting: NEXT, expected: 'on-blocked=next' },
+    ...UNKNOWN.map((value) => ({
+      setting: recorded(value),
+      expected: 'on-blocked=ask',
+    })),
   ])(
     'Given the setting $setting, When its entry is asked, Then it is $expected',
     ({ setting, expected }) => {
@@ -100,6 +118,11 @@ describe('widenedOnBlocked', () => {
     { before: NEXT, after: NEXT, expected: [] },
     { before: NEXT, after: ASK, expected: [] },
     { before: NEXT, after: {}, expected: [] },
+    ...UNKNOWN.map((value) => ({
+      before: recorded(value),
+      after: NEXT,
+      expected: ['on-blocked=next'],
+    })),
   ])(
     'Given $before then $after, When what widens is asked, Then it is $expected',
     ({ before, after, expected }) => {
@@ -113,4 +136,27 @@ describe('widenedOnBlocked', () => {
       expect(result).toEqual(expected);
     },
   );
+});
+
+describe('onBlockedOf', () => {
+  it('Given any value in the record, When what follows a block is read, Then it is next for exactly next, and ask for all the others', () => {
+    // Arrange
+    const sut = onBlockedOf;
+    const below = seeded(SEED);
+    const pick = <Value>(values: readonly Value[]): Value =>
+      values[below(values.length)] as Value;
+    const values = Array.from({ length: RUNS }, () =>
+      below(4) === 0
+        ? pick(OTHER_VALUES)
+        : Array.from({ length: 1 + below(3) }, () => pick(PIECES)).join(''),
+    );
+    const expected = values.map((value) => (value === 'next' ? 'next' : 'ask'));
+
+    // Act
+    const result = values.map((value) => sut(recorded(value)));
+
+    // Assert
+    expect(new Set(expected).size).toBe(2);
+    expect(result).toEqual(expected);
+  });
 });

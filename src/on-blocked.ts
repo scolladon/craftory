@@ -22,8 +22,9 @@ export const onBlockedFrom = (entries: readonly string[]): Setting => {
   return onBlocked === undefined ? {} : { onBlocked };
 };
 
-export const onBlockedOf = ({ onBlocked = 'ask' }: Setting): OnBlocked =>
-  onBlocked;
+// The record is read back unchecked: a value that is not known must not let the project go on.
+export const onBlockedOf = ({ onBlocked }: Setting): OnBlocked =>
+  onBlocked === 'next' ? 'next' : 'ask';
 
 export const onBlockedEntryOf = (setting: Setting): string =>
   `${PREFIX}${onBlockedOf(setting)}`;

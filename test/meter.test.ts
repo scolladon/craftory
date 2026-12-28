@@ -11,6 +11,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { appendEvent } from '../src/journal.ts';
 import { spendOf } from '../src/meter.ts';
 import { recordEvent } from '../src/recorder.ts';
+import { seeded } from './seeded.ts';
 
 const RECORD = join(import.meta.dirname, '..', 'docs', 'probes', 'F-021');
 const TOY = '~/workspace/perso/craftory-toy';
@@ -89,17 +90,6 @@ const BAD_VALUES = [
 ];
 const SEED = 20_261_226;
 const RUNS = 300;
-const MODULUS = 2_147_483_647;
-const MULTIPLIER = 48_271;
-
-// The same numbers on each run: a failure can be read again.
-const seeded = (seed: number) => {
-  let state = seed;
-  return (below: number): number => {
-    state = (state * MULTIPLIER) % MODULUS;
-    return state % below;
-  };
-};
 
 const usageText = (values: readonly (string | undefined)[]): string =>
   `{${values

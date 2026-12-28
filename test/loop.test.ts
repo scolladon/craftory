@@ -10,6 +10,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { appendEvent, readJournal } from '../src/journal.ts';
 import { cutRun } from '../src/pause.ts';
+import type { Project } from '../src/registry.ts';
 import { type Start, start } from '../src/start.ts';
 import { calls, keepCheck, stubClaude } from './claude.ts';
 import { breakGh, ghCalls, stubGh } from './gh.ts';
@@ -38,6 +39,10 @@ const FINISHED_KINDS = [
 ];
 const ITEM_ORDER = 'craftory retry, accept, skip or park <item>';
 const RED_TESTS = 'BLOCKED build: tests are red';
+// The record is read back from JSON as it is.
+const UNKNOWN_SETTING: Pick<Project, 'onBlocked'> = JSON.parse(
+  '{"onBlocked":"wait"}',
+);
 const passedOver = (item: string, reason: string): string =>
   `toy goes on without ${item}, blocked: ${reason}\n  ends with: craftory skip or park ${item}, or craftory retry ${item} once craftory start has ended`;
 const told = (state: string, reason: string, endedBy: string): string =>
@@ -927,7 +932,11 @@ describe('the loop', () => {
     expect(states().at(-1)?.state).toBe('waiting');
   });
 
-  it.each([{ setting: {} }, { setting: { onBlocked: 'ask' } as const }])(
+  it.each([
+    { setting: {} },
+    { setting: { onBlocked: 'ask' } as const },
+    { setting: UNKNOWN_SETTING },
+  ])(
     'Given the setting $setting and the blocked item T-001, When start is asked for no item, Then T-002 is built only once T-001 is skipped',
     async ({ setting }) => {
       // Arrange
