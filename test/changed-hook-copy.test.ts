@@ -98,7 +98,7 @@ describe('a hook copy that changed', () => {
   // craftory is dead while the session of T-001 works.
   const openKilled = async (): Promise<void> => {
     scene = openScene('working');
-    cutAt({ when: 'after', line: 3, kind: 'session' });
+    cutAt({ when: 'after', line: 4, kind: 'session' });
     await toEnd(start(scene.run));
     cutAt(undefined);
     endTurn(firstLaunch(), FIRST_ID);
@@ -284,7 +284,7 @@ describe('a hook copy that changed', () => {
 
       // Assert
       expect(end).toBe('ended');
-      expect(kindsAfter(6)).toEqual([
+      expect(kindsAfter(7)).toEqual([
         'start',
         'halted',
         'stop',

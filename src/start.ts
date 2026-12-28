@@ -1,5 +1,6 @@
 import { askLine, pendingAsks, recordAsks } from './asks.ts';
 import { readItems } from './backlog.ts';
+import { recordBacklog } from './backlog-record.ts';
 import { cappedOutcome, excessOf, itemBudget, refuseSpent } from './budget.ts';
 import { capsOf } from './caps.ts';
 import {
@@ -620,6 +621,7 @@ const buildFrom = async (
     await build(run, item, stateDir);
     built = [...built, item];
     scope = freshScope(run);
+    recordBacklog(run.home, scope);
     const election = readElection(stateDir);
     endTurn(run, scope, { item, stateDir, election });
     item = itemToBuild(run, scope, election?.prompt);
@@ -652,6 +654,7 @@ export const start = async (asked: Start): Promise<void> => {
   await mergeDecided(run);
   await cleanUp(run);
   const scope = freshScope(run);
+  recordBacklog(home, scope);
   // The item that ended above is the one asked for: it is not built a second time.
   const wanted = ended?.item === item ? undefined : item;
   const named = namedItem(run, wanted ?? itemToRebuild(home, path));

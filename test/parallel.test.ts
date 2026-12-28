@@ -136,8 +136,10 @@ describe('several projects in one home', () => {
     // Assert
     expect(kindsBefore).toEqual([
       'start',
+      'backlog',
       'launch',
       'start',
+      'backlog',
       'launch',
       'session',
       'session',

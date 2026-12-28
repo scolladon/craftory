@@ -80,8 +80,9 @@ describe('the cleanup after a merge by the owner', () => {
     expect(scene.launchesOf('T-001')).toHaveLength(1);
     expect(scene.launchesOf('T-002')).toHaveLength(1);
     expect(scene.earlyLaunches()).toEqual([]);
-    expect(scene.kinds().slice(3, 21)).toEqual([
+    expect(scene.kinds().slice(3, 22)).toEqual([
       'start',
+      'backlog',
       'launch',
       'session',
       'status',
@@ -280,7 +281,7 @@ describe('the cleanup after a merge by the owner', () => {
     // Arrange
     const sut = start;
     scene = openScene('unmerged');
-    cutAt({ when: 'after', line: 3, kind: 'session' });
+    cutAt({ when: 'after', line: 4, kind: 'session' });
     await toEnd(sut(scene.run));
     cutAt(undefined);
 
@@ -298,13 +299,13 @@ describe('the cleanup after a merge by the owner', () => {
   });
 
   it.each<Cut>([
-    { when: 'after', line: 5, kind: 'done' },
-    { when: 'after', line: 9, kind: 'cleanup' },
-    { when: 'before', line: 10, kind: 'session' },
-    { when: 'after', line: 10, kind: 'session' },
-    { when: 'after', line: 11, kind: 'status' },
-    { when: 'before', line: 13, kind: 'settled' },
-    { when: 'after', line: 13, kind: 'settled' },
+    { when: 'after', line: 6, kind: 'done' },
+    { when: 'after', line: 10, kind: 'cleanup' },
+    { when: 'before', line: 11, kind: 'session' },
+    { when: 'after', line: 11, kind: 'session' },
+    { when: 'after', line: 12, kind: 'status' },
+    { when: 'before', line: 14, kind: 'settled' },
+    { when: 'after', line: 14, kind: 'settled' },
   ])(
     'Given craftory killed $when the line $kind of a merge, When it is started again, Then one cleanup is over before one launch',
     async (cut) => {

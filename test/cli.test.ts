@@ -2496,6 +2496,7 @@ describe('craftory', () => {
     expect(printed).toBe(`${[LIMIT, CAP_LIMIT, ...DECLARATION].join('\n')}\n`);
     expect(readJournal(join(home, 'journal')).map(({ kind }) => kind)).toEqual([
       'start',
+      'backlog',
       'launch',
       'session',
       'status',
