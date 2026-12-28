@@ -41,7 +41,7 @@ describe('a project with no cap', () => {
   it('Given a run launched before the caps, When start is asked, Then it is refused until they are set, then the run goes on', async () => {
     // Arrange
     const sut = start;
-    cutAt({ when: 'after', line: 3, kind: 'session' });
+    cutAt({ when: 'after', line: 4, kind: 'session' });
     await toEnd(sut(scene.run));
     cutAt(undefined);
 

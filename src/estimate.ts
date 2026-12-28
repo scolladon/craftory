@@ -182,7 +182,7 @@ const isDue = (
   return last.tokens !== tokens || last.cap !== cap;
 };
 
-const approvalState = (item: string, shown: string): ProjectState => ({
+export const approvalState = (item: string, shown: string): ProjectState => ({
   state: 'waiting',
   reason: `${item} has an estimate to approve: ${shown}`,
   endedBy: `craftory accept ${item} then craftory start ${item}, or craftory skip or park ${item}`,

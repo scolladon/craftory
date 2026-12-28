@@ -101,6 +101,7 @@ describe('an item at its cap', () => {
     expect(end).toBe(`T-001 is capped: ${REASON}`);
     expect(kindsFromStart()).toEqual([
       'start',
+      'backlog',
       'launch',
       'session',
       'stop',
@@ -136,8 +137,9 @@ describe('an item at its cap', () => {
     await end;
 
     // Assert
-    expect(kindsFromStart().slice(0, 7)).toEqual([
+    expect(kindsFromStart().slice(0, 8)).toEqual([
       'start',
+      'backlog',
       'launch',
       'session',
       'status',
@@ -166,7 +168,7 @@ describe('an item at its cap', () => {
     await end;
 
     // Assert
-    expect(kindsFromStart().slice(3, 7)).toEqual([
+    expect(kindsFromStart().slice(4, 8)).toEqual([
       'stop',
       'status',
       'done',
@@ -224,7 +226,7 @@ describe('an item at its cap', () => {
 
       // Assert
       expect(ended).toBe(`T-001 is blocked: ${reason}`);
-      expect(kindsFromStart().slice(3)).toEqual([
+      expect(kindsFromStart().slice(4)).toEqual([
         'stop',
         'blocked',
         'settled',
@@ -368,12 +370,12 @@ describe('an item at its cap', () => {
   });
 
   it.each<Cut>([
-    { when: 'before', line: 4, kind: 'stop' },
-    { when: 'after', line: 4, kind: 'stop' },
-    { when: 'before', line: 5, kind: 'capped' },
-    { when: 'after', line: 5, kind: 'capped' },
-    { when: 'before', line: 6, kind: 'settled' },
-    { when: 'after', line: 6, kind: 'settled' },
+    { when: 'before', line: 5, kind: 'stop' },
+    { when: 'after', line: 5, kind: 'stop' },
+    { when: 'before', line: 6, kind: 'capped' },
+    { when: 'after', line: 6, kind: 'capped' },
+    { when: 'before', line: 7, kind: 'settled' },
+    { when: 'after', line: 7, kind: 'settled' },
   ])(
     'Given craftory killed $when the line $kind of a stop at the cap, When it is started again, Then the item is capped and settled once, and nothing is resumed or launched',
     async (cut) => {

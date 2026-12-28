@@ -169,6 +169,13 @@ export type Transition =
     }
   | ({ readonly kind: 'state'; readonly path: string } & ProjectState)
   | {
+      // The ids of the backlog that no line before held, and the ids ticked since.
+      readonly kind: 'backlog';
+      readonly path: string;
+      readonly appeared: readonly string[];
+      readonly ticked: readonly string[];
+    }
+  | {
       readonly kind: 'election';
       readonly stateDir: string;
       readonly rationale: string;

@@ -113,7 +113,7 @@ const fullIdOf = (launch: Launch, shortId: string): string => {
 };
 
 // The listing at times prints nothing while the session lives.
-const listedSessions = (
+export const listedSessions = (
   claude: string,
 ): readonly ListedSession[] | undefined => {
   const { stdout } = spawnSync(claude, LISTING, { encoding: 'utf8' });

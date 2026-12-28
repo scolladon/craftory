@@ -275,6 +275,7 @@ describe('cutRun', () => {
     expect(stops()).toEqual([{ args: ['stop', '92888960'], cwd: path }]);
     expect(kinds()).toEqual([
       'start',
+      'backlog',
       'launch',
       'session',
       'stop',

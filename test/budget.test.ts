@@ -7,6 +7,7 @@ import {
   itemBudget,
   refuseNoRaise,
   refuseSpent,
+  spendLine,
 } from '../src/budget.ts';
 import { lastHandOff, type Run } from '../src/hand-off.ts';
 import { appendEvent, type Transition } from '../src/journal.ts';
@@ -234,6 +235,57 @@ describe('the budget of an item', () => {
     expect(result?.reason).toContain('is not JSON');
     expect(result?.reason).not.toContain('\u001b');
   });
+
+  const NOT_WHOLE = ': a session has no transcript';
+
+  it.each([
+    {
+      given: 'an item with two launches',
+      lines: [...launch('T-001', 'first'), ...launch('T-001', 'second')],
+      spent: ['first', 'second'],
+      expected: '20 of 100 tokens',
+    },
+    {
+      given: 'an item whose first launch has no transcript',
+      lines: [...launch('T-001', 'first'), ...launch('T-001', 'second')],
+      spent: ['second'],
+      expected: `at least 10 of 100 tokens${NOT_WHOLE}`,
+    },
+    {
+      given: 'a launch with no session line',
+      lines: launch('T-001', 'first').slice(0, 1),
+      spent: [],
+      expected: `at least 0 of 100 tokens${NOT_WHOLE}`,
+    },
+    {
+      given: 'a cleanup',
+      lines: [...launch('T-001', 'first'), ...cleanup('T-001', 'cleaner')],
+      spent: ['first', 'cleaner'],
+      expected: '10 of 5 tokens',
+    },
+    {
+      given: 'a cleanup with no transcript',
+      lines: [...launch('T-001', 'first'), ...cleanup('T-001', 'cleaner')],
+      spent: ['first'],
+      expected: `at least 0 of 5 tokens${NOT_WHOLE}`,
+    },
+  ])(
+    'Given $given, When its spend is told, Then the line is "$expected"',
+    ({ lines, spent, expected }) => {
+      // Arrange
+      const sut = spendLine;
+      openJournal(lines);
+      for (const name of spent) recordSpend(home, name, 10);
+      const run = lastHandOff(home, TOY);
+      if (run === undefined) throw new Error('no run');
+
+      // Act
+      const result = sut(home, PROJECT, run);
+
+      // Assert
+      expect(result).toBe(expected);
+    },
+  );
 });
 
 describe('refuseSpent', () => {

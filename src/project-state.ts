@@ -6,6 +6,7 @@ import { printable } from './printable.ts';
 import type { Project } from './registry.ts';
 import { nextItem, type Scope, unmetDependencies } from './scheduler.ts';
 import {
+  type AwaitingMerge,
   awaitedMerge,
   haltedItem,
   isDoneAndHalted,
@@ -20,11 +21,13 @@ export type ProjectState = {
   readonly endedBy: string;
 };
 
+const LINE_END = '\n';
 const REASON_SEPARATOR = '; ';
-const ID_SEPARATOR = ', ';
 const ITEM_ORDER = 'craftory retry, accept, skip or park <item>';
 const CAPPED_ORDER = 'craftory retry --cap <tokens>, skip or park <item>';
 const MIXED_ORDER = `${ITEM_ORDER}; for a capped item, ${CAPPED_ORDER}`;
+export const PROPOSED_ORDER = 'craftory accept or park <item>';
+export const ID_SEPARATOR = ', ';
 const DONE: ProjectState = {
   state: 'done',
   reason: 'every accepted item is done or skipped',
@@ -63,6 +66,11 @@ const pausedState = (
   };
 };
 
+export const MERGE_ORDER = 'the pull request merged or closed';
+
+export const mergeReason = ({ item, url }: AwaitingMerge): string =>
+  `${item} waits for the merge of ${url}`;
+
 const mergeState = (
   events: readonly JournalEvent[],
   path: string,
@@ -71,8 +79,8 @@ const mergeState = (
   if (merge === undefined) return undefined;
   return {
     state: 'waiting',
-    reason: `${merge.item} waits for the merge of ${merge.url}`,
-    endedBy: 'the pull request merged or closed',
+    reason: mergeReason(merge),
+    endedBy: MERGE_ORDER,
   };
 };
 
@@ -95,7 +103,7 @@ const stopsOf = ({ events, path, items }: Scope): readonly Stop[] =>
     return [last];
   });
 
-const reasonOf = ({ item, kind, reason }: Stop): string =>
+export const reasonOf = ({ item, kind, reason }: Stop): string =>
   `${item} is ${kind}: ${reason}`;
 
 const isCapped = ({ kind }: Stop): boolean => kind === 'capped';
@@ -145,21 +153,24 @@ const blockedState = (
   };
 };
 
-const proposedState = ({
+export const proposedIds = ({
   events,
   path,
   items,
-}: Scope): ProjectState | undefined => {
-  const proposed = items
+}: Scope): readonly string[] =>
+  items
     .filter(
       ({ done, id }) => !done && standingOf(events, path, id) === 'proposed',
     )
     .map(({ id }) => id);
+
+const proposedState = (scope: Scope): ProjectState | undefined => {
+  const proposed = proposedIds(scope);
   if (proposed.length === 0) return undefined;
   return {
     state: 'waiting',
     reason: `not accepted yet: ${proposed.join(ID_SEPARATOR)}`,
-    endedBy: 'craftory accept or park <item>',
+    endedBy: PROPOSED_ORDER,
   };
 };
 
@@ -205,14 +216,22 @@ const isTold = (
   );
 };
 
+export const endedBy = (order: string): string => `  ends with: ${order}`;
+
+export const stateLines = (
+  name: string,
+  state: ProjectState,
+): readonly string[] => [
+  `${name} is ${state.state}: ${state.reason}`,
+  endedBy(state.endedBy),
+];
+
 export const tell = (
   home: string,
   { name, path }: Project,
   state: ProjectState,
 ): void => {
-  console.log(
-    `${name} is ${state.state}: ${state.reason}\n  ends with: ${state.endedBy}`,
-  );
+  console.log(stateLines(name, state).join(LINE_END));
   const journal = journalPath(home);
   if (isTold(readJournalSoFar(journal), path, state)) return;
   appendEvent(journal, { kind: 'state', path, ...state });

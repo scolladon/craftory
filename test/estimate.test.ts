@@ -84,8 +84,9 @@ describe('the estimate of an item', () => {
     await sut({ S: 5 });
 
     // Assert
-    expect(scene.kinds().slice(before, before + 3)).toEqual([
+    expect(scene.kinds().slice(before, before + 4)).toEqual([
       'start',
+      'backlog',
       'estimate',
       'launch',
     ]);
@@ -342,9 +343,9 @@ describe('the estimate of an item', () => {
   });
 
   it.each<Cut>([
-    { when: 'before', line: 2, kind: 'estimate' },
-    { when: 'after', line: 2, kind: 'estimate' },
-    { when: 'before', line: 3, kind: 'launch' },
+    { when: 'before', line: 3, kind: 'estimate' },
+    { when: 'after', line: 3, kind: 'estimate' },
+    { when: 'before', line: 4, kind: 'launch' },
   ])(
     'Given craftory killed $when the line $kind, When it is started again, Then the same estimate is recorded once and the item is launched once',
     async (cut) => {
@@ -372,7 +373,7 @@ describe('the estimate of an item', () => {
     async ({ settings, cap, figures: expected }) => {
       // Arrange
       const sut = start;
-      cutAt({ when: 'after', line: 2, kind: 'estimate' });
+      cutAt({ when: 'after', line: 3, kind: 'estimate' });
       await startWith({ S: 5 });
       cutAt(undefined);
       const { project } = scene.run;
@@ -433,7 +434,7 @@ describe('the estimate of an item', () => {
 
       // Assert
       expect(end).toBe('ended');
-      expect(kinds).toEqual(['start', 'estimate', 'state']);
+      expect(kinds).toEqual(['start', 'backlog', 'estimate', 'state']);
       expect(scene.printed()).toContain(
         toldToApprove('T-001', 'estimate 5 tokens (default of size S)'),
       );
@@ -574,7 +575,7 @@ describe('the estimate of an item', () => {
     expect(launched()).toEqual(['T-002']);
   });
 
-  // The line lands at the first read of that setting that follows the line of this start.
+  // The line lands at the first read of that setting that follows the backlog line of this start.
   const startedWhileRead = (
     read: 'estimates' | 'caps',
     line: Transition,
@@ -583,7 +584,7 @@ describe('the estimate of an item', () => {
     const project = {
       ...settings,
       get [read]() {
-        if (scene.kinds().at(-1) === 'start') scene.append(line);
+        if (scene.kinds().at(-1) === 'backlog') scene.append(line);
         return settings[read];
       },
     };
@@ -805,10 +806,10 @@ describe('the estimate of an item', () => {
   });
 
   it.each<Cut>([
-    { when: 'before', line: 2, kind: 'estimate' },
-    { when: 'after', line: 2, kind: 'estimate' },
-    { when: 'before', line: 3, kind: 'state' },
-    { when: 'after', line: 3, kind: 'state' },
+    { when: 'before', line: 3, kind: 'estimate' },
+    { when: 'after', line: 3, kind: 'estimate' },
+    { when: 'before', line: 4, kind: 'state' },
+    { when: 'after', line: 4, kind: 'state' },
   ])(
     'Given craftory killed $when the line $kind of an estimate to approve, When it is started again, Then the estimate and the state are each recorded once, and nothing is launched',
     async (cut) => {
@@ -825,7 +826,7 @@ describe('the estimate of an item', () => {
       // Assert
       const recorded = scene
         .kinds()
-        .filter((kind) => kind !== 'accept' && kind !== 'start');
+        .filter((kind) => !['accept', 'start', 'backlog'].includes(kind));
       expect(killed).toBe(`killed ${cut.when} ${cut.kind}`);
       expect(end).toBe('ended');
       expect(recorded).toEqual(['estimate', 'state']);
@@ -836,7 +837,7 @@ describe('the estimate of an item', () => {
     // Arrange
     const sut = startWith;
     const { path } = scene;
-    cutAt({ when: 'after', line: 3, kind: 'session' });
+    cutAt({ when: 'after', line: 4, kind: 'session' });
     await toEnd(start({ ...scene.run, item: 'T-003' }));
     cutAt(undefined);
 

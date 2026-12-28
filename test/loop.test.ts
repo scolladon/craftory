@@ -38,6 +38,8 @@ const FINISHED_KINDS = [
   'run',
 ];
 const ITEM_ORDER = 'craftory retry, accept, skip or park <item>';
+const NEW_ITEM = '- [ ] **T-010** Found on the way\n  - deps: none\n';
+const EVERY_ID = ITEMS.map(({ id }) => id);
 const RED_TESTS = 'BLOCKED build: tests are red';
 // The record is read back from JSON as it is.
 const UNKNOWN_SETTING: Pick<Project, 'onBlocked'> = JSON.parse(
@@ -91,6 +93,12 @@ describe('the loop', () => {
     stubClaude(root, 'ok', fullIdOf(session));
   const publishTicked = (...ticked: readonly string[]) =>
     publish(author, 'BACKLOG.md', backlogWith(...ticked));
+  const publishNew = (...ticked: readonly string[]) =>
+    publish(author, 'BACKLOG.md', `${backlogWith(...ticked)}${NEW_ITEM}`);
+  const backlogLines = () =>
+    journal().flatMap((event) =>
+      event.kind === 'backlog' ? [[event.appeared, event.ticked]] : [],
+    );
 
   const launched = () => vi.advanceTimersByTimeAsync(0);
   const endSession = async (
@@ -204,10 +212,14 @@ describe('the loop', () => {
     expect(kinds()).toEqual([
       ...ITEMS.map(() => 'accept'),
       'start',
+      'backlog',
       ...FINISHED_KINDS,
+      'backlog',
       'election',
       ...FINISHED_KINDS,
+      'backlog',
       ...FINISHED_KINDS,
+      'backlog',
       'state',
     ]);
     expect(journal()).toContainEqual(
@@ -306,6 +318,7 @@ describe('the loop', () => {
     // Assert
     expect(kindsAfter).toEqual([
       'start',
+      'backlog',
       'launch',
       'session',
       'status',
@@ -315,6 +328,7 @@ describe('the loop', () => {
       'run',
       'state',
       'done',
+      'backlog',
       'launch',
       'session',
     ]);
@@ -600,6 +614,7 @@ describe('the loop', () => {
     // Assert
     expect(kinds().slice(ITEMS.length)).toEqual([
       'start',
+      'backlog',
       'launch',
       'session',
       'status',
@@ -878,6 +893,7 @@ describe('the loop', () => {
     expect(callsOf('stop')).toEqual([]);
     expect(kinds().slice(ITEMS.length)).toEqual([
       'start',
+      'backlog',
       'launch',
       'session',
       'blocked',
@@ -1101,5 +1117,100 @@ describe('the loop', () => {
     // Assert
     expect(prompts()).toEqual([promptOf('T-001'), promptOf('T-002')]);
     expect(states().map(({ state }) => state)).toEqual(['paused']);
+  });
+
+  describe('an item published while T-001 builds', () => {
+    const buildRest = async (): Promise<void> => {
+      await finish(2, 'MERGED');
+      publishNew(...EVERY_ID);
+      await finish(3, 'MERGED');
+    };
+
+    it.each([
+      { given: 'no election', prompt: undefined, ignored: [] },
+      {
+        given: 'an election that names it',
+        prompt: '/craft:run T-010\n',
+        ignored: ['T-010 is not open'],
+      },
+    ])(
+      'Given $given, When T-001 ends, Then the item is journaled with the tick of T-001, and is not built',
+      async ({ prompt, ignored }) => {
+        // Arrange
+        const sut = start;
+        const ended = sut(run);
+        await launched();
+        if (prompt !== undefined)
+          writeElection(launchArgs(1), 'It is new.\n', prompt);
+        publishNew('T-001');
+
+        // Act
+        await finish(1, 'MERGED');
+        await buildRest();
+        await ended;
+
+        // Assert
+        expect(backlogLines()).toEqual([
+          [EVERY_ID, []],
+          [['T-010'], ['T-001']],
+          [[], ['T-002', 'T-003']],
+        ]);
+        expect(prompts()).toEqual(EVERY_ID.map(promptOf));
+        expect(
+          journal().flatMap((event) =>
+            event.kind === 'election' ? [event.ignored] : [],
+          ),
+        ).toEqual(ignored);
+      },
+    );
+
+    it('Given a second start that adopts T-001, When T-001 ends, Then the lines are the same and the item is not built', async () => {
+      // Arrange
+      const sut = start;
+      const replaced = expect(sut(run)).rejects.toThrow('a newer craftory');
+      await launched();
+      const ended = sut(run);
+      await vi.advanceTimersByTimeAsync(POLL_MS);
+      await replaced;
+      publishNew('T-001');
+
+      // Act
+      await finish(1, 'MERGED');
+      await buildRest();
+      await ended;
+
+      // Assert
+      expect(backlogLines()).toEqual([
+        [EVERY_ID, []],
+        [['T-010'], ['T-001']],
+        [[], ['T-002', 'T-003']],
+      ]);
+      expect(prompts()).toEqual(EVERY_ID.map(promptOf));
+    });
+
+    it('Given the item accepted by the owner, When start is asked again, Then it is built', async () => {
+      // Arrange
+      const sut = start;
+      const first = sut(run);
+      await launched();
+      publishNew('T-001');
+      await finish(1, 'MERGED');
+      await buildRest();
+      await first;
+      appendEvent(join(home, 'journal'), {
+        kind: 'accept',
+        path: run.project.path,
+        item: 'T-010',
+        origin: 'cli',
+      });
+
+      // Act
+      const ended = sut(run);
+      await finish(4, 'MERGED');
+      await ended;
+
+      // Assert
+      expect(prompts()).toEqual([...EVERY_ID, 'T-010'].map(promptOf));
+    });
   });
 });

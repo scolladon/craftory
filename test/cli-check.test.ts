@@ -523,7 +523,7 @@ describe('a start that checks its CLI', () => {
       const reason = `claude 2.1.358: ${failure?.problem}`;
       expect(failure?.problem).toContain(problem);
       expect(end).toBe(`toy is halted: ${reason}`);
-      expect(scene.kinds().slice(3)).toEqual(['start', 'state']);
+      expect(scene.kinds().slice(3)).toEqual(['start', 'backlog', 'state']);
       expect(scene.journal().at(-1)).toMatchObject({
         state: 'halted',
         reason,

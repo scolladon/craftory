@@ -1,15 +1,16 @@
-import { type Ask, type AskKind, pendingAsks, recordAsks } from './asks.ts';
+import { askLine, pendingAsks, recordAsks } from './asks.ts';
 import { readItems } from './backlog.ts';
+import { recordBacklog } from './backlog-record.ts';
 import { cappedOutcome, excessOf, itemBudget, refuseSpent } from './budget.ts';
 import { capsOf } from './caps.ts';
 import {
   cleanupOutcome,
-  discardOf,
-  isCleaned,
   itemToRebuild,
   type Leftovers,
   launchCleanup,
   leftoversOf,
+  openRefusal,
+  refuse,
   tellCleanup,
   tellKept,
   tellKeptByDiscard,
@@ -33,9 +34,7 @@ import { type Offer, offerOf, recordOffer } from './estimate.ts';
 import {
   findLaunched,
   isCutCleanup,
-  isOver,
   lastHandOff,
-  lastRunOf,
   openRun,
   promptAfter,
   type Run,
@@ -135,15 +134,6 @@ const POLL_INTERVAL_MS = 1000;
 const POLLS_PER_LOOK = 5;
 const LOOK_INTERVAL_MS = POLLS_PER_LOOK * POLL_INTERVAL_MS;
 const MERGE_POLL_INTERVAL_MS = 60_000;
-
-const WAITS: Readonly<Record<AskKind, string>> = {
-  question: 'waits for the owner on a question',
-  permission: 'waits for the owner on a permission prompt',
-  sandbox: 'waits for the owner on a sandbox request',
-  dialog: 'waits for the owner on an open dialog',
-  // It can be a question or a stall: the state is the same.
-  prose: 'waits for the owner, its turn ended with no status',
-};
 
 const deliveryOutcome = (
   gh: string,
@@ -427,9 +417,6 @@ const canAsk = (
 ): listed is ListedSession =>
   livenessOf(listed) === 'alive' && silentRun(run, open.stateDir) !== undefined;
 
-const askLine = ({ name, shortId }: Run, { ask }: Ask): string =>
-  `${name} ${WAITS[ask]}: claude attach ${shortId} opens it`;
-
 const tellLook = (
   run: Ordered,
   open: Run,
@@ -511,19 +498,6 @@ const refuseBuilding = (run: Ordered): void => {
     throw new Error(`an item is building: ${building.name}`);
 };
 
-const refuseOpen = ({ home, project }: Start, item: string): void => {
-  const last = lastRunOf(home, project.path, item);
-  if (last === undefined || isCleaned(home, last)) return;
-  if (discardOf(home, last) !== undefined)
-    throw new Error(
-      `what the run of ${item} left is not removed: craftory retry ${item} discards it again`,
-    );
-  if (isOver(last.stateDir)) return;
-  throw new Error(
-    `the run of ${item} is still open: craftory retry ${item} continues it`,
-  );
-};
-
 const leftoversIn = (run: Start): Leftovers | undefined =>
   heldIn(run) === undefined
     ? leftoversOf(run.home, run.project.path)
@@ -577,7 +551,7 @@ const refuseToLaunch = (run: Ordered, scope: Scope, item: string): void => {
   refuseBuilding(run);
   refuseHeldBack(run, scope, item);
   refuseSpent(budget, item);
-  refuseOpen(run, item);
+  refuse(openRefusal(run.home, run.project.path, item));
 };
 
 const tellElected = (run: Start, scope: Scope, election?: Election): void => {
@@ -632,6 +606,7 @@ const buildFrom = async (
     await build(run, item, stateDir);
     built = [...built, item];
     scope = freshScope(run);
+    recordBacklog(run.home, scope);
     const election = readElection(stateDir);
     endTurn(run, scope, { item, stateDir, election });
     item = itemToBuild(run, scope, election?.prompt);
@@ -664,6 +639,7 @@ export const start = async (asked: Start): Promise<void> => {
   await mergeDecided(run);
   await cleanUp(run);
   const scope = freshScope(run);
+  recordBacklog(home, scope);
   // The item that ended above is the one asked for: it is not built a second time.
   const wanted = ended?.item === item ? undefined : item;
   const named = namedItem(run, wanted ?? itemToRebuild(home, path));

@@ -34,8 +34,8 @@ const POLL_MS = 1000;
 const MAX_POLLS = 60;
 const LATE_MS = 8 * POLL_MS;
 const PULL_REQUEST = 'https://example.test/toy/pull/1';
-const HAND_OFF_LINES = 12;
-const ELECTION_LINE = 9;
+const HAND_OFF_LINES = 13;
+const ELECTION_LINE = 10;
 const cutting = vi.hoisted(
   (): { cut: Cut | undefined; lines: number; last: string } => ({
     cut: undefined,
@@ -455,6 +455,7 @@ describe('a hand-off', () => {
         ...before,
         'start',
         ...others.map(({ kind }) => kind),
+        'backlog',
       ]);
     });
 
@@ -529,6 +530,7 @@ describe('a hand-off', () => {
         ...before,
         'start',
         ...others.map(({ kind }) => kind),
+        'backlog',
       ]);
       expect(() => spent()).toThrow('ENOENT');
     });

@@ -8,9 +8,9 @@ kind: trap
 trigger: code reads a setting of the project record or a line of the backlog, and one of the answers builds more or drops an error
 evidence:
   - src/on-blocked.ts:26
-  - src/start.ts:614
-  - test/loop.test.ts:938
-  - test/loop.test.ts:1066
+  - src/start.ts:588
+  - test/loop.test.ts:954
+  - test/loop.test.ts:1082
 source: { run: on-blocked-ask-or-next, phase: review, date: 2026-12-28 }
 status: active
 supersedes: []

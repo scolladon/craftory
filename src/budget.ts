@@ -1,6 +1,6 @@
 import { capsOf } from './caps.ts';
-import { pendingDiscard } from './cleanup.ts';
-import { linesOf, type Run } from './hand-off.ts';
+import { pendingDiscard, type Refusal, refuse } from './cleanup.ts';
+import { type HandOff, linesOf, type Run } from './hand-off.ts';
 import type { JournalEvent, Transition } from './journal.ts';
 import { type SessionSpend, spendOf } from './meter.ts';
 import { printable } from './printable.ts';
@@ -14,10 +14,19 @@ export type Excess = {
   readonly reason: string;
 };
 
+// Why a spend is not known: its transcript cannot be read.
+export type Unread = { readonly reason: string };
+
 const isReached = ({ spent, cap }: Budget): boolean => spent >= cap;
 
-const raiseHint = (item: string): string =>
-  `craftory retry --cap <tokens> ${item} raises its cap`;
+const raiseOrder = (item: string): string =>
+  `craftory retry --cap <tokens> ${item}`;
+
+const RAISE_EFFECT = 'raises its cap';
+
+// The retry that the budget of the item does not refuse.
+export const retryOrder = (budget: Budget, item: string): string =>
+  isReached(budget) ? raiseOrder(item) : `craftory retry ${item}`;
 
 // A session with no transcript is unknown, not zero: only what is known is compared.
 const sumOf = (rows: readonly SessionSpend[]): number =>
@@ -49,31 +58,106 @@ const cappedTokensOf = (
     .map(({ tokens }) => tokens);
 
 // The runs before a fresh retry count too, or each fresh retry would have a whole new cap.
-export const itemBudget = (
+const itemRows = (
   home: string,
-  project: Project,
+  path: string,
   item: string,
-): Budget => {
-  const { path } = project;
-  const lines = linesOf(home, path);
-  const rows = spendOf(
+): readonly SessionSpend[] =>
+  spendOf(
     home,
     path,
     (session) => session.kind === 'launch' && session.item === item,
   );
+
+const budgetOf = (
+  home: string,
+  project: Project,
+  item: string,
+  rows: readonly SessionSpend[],
+): Budget => {
+  const lines = linesOf(home, project.path);
   return {
     spent: Math.max(sumOf(rows), ...cappedTokensOf(lines, item)),
     cap: Math.max(capsOf(project).item, ...raisesOf(lines, item)),
   };
 };
 
-export const refuseSpent = (budget: Budget, item: string): void => {
-  if (!isReached(budget)) return;
-  const { spent, cap } = budget;
-  throw new Error(
-    `${item} spent ${spent} of ${cap} tokens: ${raiseHint(item)}`,
-  );
+export const itemBudget = (
+  home: string,
+  project: Project,
+  item: string,
+): Budget => budgetOf(home, project, item, itemRows(home, project.path, item));
+
+const readOrReason = <Spend>(
+  name: string,
+  read: () => Spend,
+): Spend | Unread => {
+  try {
+    return read();
+  } catch (error) {
+    const { message } = error as Error;
+    const reason = `the spend of ${name} cannot be read: ${message}`;
+    return { reason: printable(reason) };
+  }
 };
+
+export const itemBudgetIfRead = (
+  home: string,
+  project: Project,
+  item: string,
+): Budget | Unread => {
+  const rows = readOrReason(item, () => itemRows(home, project.path, item));
+  return 'reason' in rows ? rows : budgetOf(home, project, item, rows);
+};
+
+const runRows = (
+  home: string,
+  { path, item, name, cleans }: HandOff,
+): readonly SessionSpend[] =>
+  cleans === undefined
+    ? itemRows(home, path, item)
+    : spendOf(home, path, (session) => session.name === name);
+
+const runBudget = (
+  home: string,
+  project: Project,
+  { item, cleans }: HandOff,
+  rows: readonly SessionSpend[],
+): Budget =>
+  cleans === undefined
+    ? budgetOf(home, project, item, rows)
+    : { spent: sumOf(rows), cap: capsOf(project).system };
+
+export const spendLine = (
+  home: string,
+  project: Project,
+  run: HandOff,
+): string => {
+  const rows = readOrReason(run.name, () => runRows(home, run));
+  if ('reason' in rows) return rows.reason;
+  const { spent, cap } = runBudget(home, project, run, rows);
+  const shown = `${spent} of ${cap} tokens`;
+  const isWhole =
+    run.session !== undefined &&
+    rows.every(({ tokens }) => tokens !== undefined);
+  return isWhole ? shown : `at least ${shown}: a session has no transcript`;
+};
+
+export const spentRefusal = (
+  budget: Budget,
+  item: string,
+): Refusal | undefined => {
+  if (!isReached(budget)) return undefined;
+  const { spent, cap } = budget;
+  return {
+    reason: `${item} spent ${spent} of ${cap} tokens`,
+    endedBy: raiseOrder(item),
+    effect: RAISE_EFFECT,
+  };
+};
+
+export const refuseSpent = (budget: Budget, item: string): void =>
+  refuse(spentRefusal(budget, item));
 
 export const refuseNoRaise = (
   { spent, cap: held }: Budget,
@@ -94,20 +178,19 @@ const itemExcess = (
   const budget = itemBudget(home, project, item);
   if (!isReached(budget)) return undefined;
   const { spent, cap } = budget;
-  const reason = `${spent} of ${cap} tokens spent: ${raiseHint(item)}`;
+  const reason = `${spent} of ${cap} tokens spent: ${raiseOrder(item)} ${RAISE_EFFECT}`;
   return { tokens: spent, reason };
 };
 
 const cleanupExcess = (
   home: string,
   project: Project,
-  { path, name }: Run,
+  run: Run,
 ): Excess | undefined => {
-  const cap = capsOf(project).system;
-  const rows = spendOf(home, path, (session) => session.name === name);
-  const spent = sumOf(rows);
-  if (!isReached({ spent, cap })) return undefined;
-  const reason = `${name} spent ${spent} of ${cap} tokens: craftory policy system-cap=<tokens> raises the cap of the next one`;
+  const budget = runBudget(home, project, run, runRows(home, run));
+  if (!isReached(budget)) return undefined;
+  const { spent, cap } = budget;
+  const reason = `${run.name} spent ${spent} of ${cap} tokens: craftory policy system-cap=<tokens> raises the cap of the next one`;
   return { tokens: spent, reason };
 };
 
@@ -118,13 +201,7 @@ export const excessOf = (
   run: Run,
 ): Excess | undefined => {
   const read = run.cleans === undefined ? itemExcess : cleanupExcess;
-  try {
-    return read(home, project, run);
-  } catch (error) {
-    const { message } = error as Error;
-    const reason = `the spend of ${run.name} cannot be read: ${message}`;
-    return { reason: printable(reason) };
-  }
+  return readOrReason(run.name, () => read(home, project, run));
 };
 
 // After a merge the item is done: a cleanup that is stopped changes nothing for it.

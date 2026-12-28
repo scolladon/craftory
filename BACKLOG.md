@@ -393,7 +393,7 @@
   - engine: craft
   - Delivers: `on-blocked` is `ask` or `next`: `ask` waits for the owner's `retry`, `skip` or `pause`; `next` goes on with the next item that does not depend on the blocked one. The default is `ask`.
   - Evidence: tests against the stub: under `next` a blocked item does not stop an independent one, and its dependents are not started; under `ask` nothing starts before the order.
-- [ ] **F-040** `status`: the status view
+- [x] **F-040** `status`: the status view — [design](docs/design/status-view.md)
   - covers: OBS-1, ASK-6, BKL-5, H7
   - size: M
   - deps: F-010, F-028, F-029, F-033

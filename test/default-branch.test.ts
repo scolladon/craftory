@@ -11,6 +11,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
   fetchDefaultBranch,
+  LOOK_BRANCH,
   readFromDefaultBranch,
 } from '../src/default-branch.ts';
 import { commitFile, createAuthor, git, publish, remoteIn } from './git.ts';
@@ -94,6 +95,20 @@ describe('the default branch of the remote', () => {
 
     // Assert
     expect(text).toBe('replaced\n');
+  });
+
+  it('Given a branch that was fetched, When a newer one is fetched for a look, Then the look reads the new text and the first ref keeps the old one', () => {
+    // Arrange
+    const sut = fetchDefaultBranch;
+    sut(checkout);
+    publish(author, FILE, 'second\n');
+
+    // Act
+    sut(checkout, LOOK_BRANCH);
+
+    // Assert
+    expect(readFromDefaultBranch(checkout, FILE, LOOK_BRANCH)).toBe('second\n');
+    expect(readFromDefaultBranch(checkout, FILE)).toBe('first\n');
   });
 
   it('Given a remote that is gone after a first fetch, When the default branch is fetched again, Then it throws', () => {

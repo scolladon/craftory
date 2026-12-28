@@ -172,18 +172,19 @@ describe('start', () => {
       endTurn(launchArgs(), FULL_ID);
       await nextPoll();
       expect(readEvents(home)).toHaveLength(turn);
-      expect(kinds()).toEqual(['start', 'launch', 'session']);
+      expect(kinds()).toEqual(['start', 'backlog', 'launch', 'session']);
       expect(vi.getTimerCount()).toBe(1);
     }
     writeStatus(launchArgs(), `FINISHED ${URL}\n`);
     await vi.advanceTimersByTimeAsync(POLL_MS - 1);
-    expect(kinds()).toEqual(['start', 'launch', 'session']);
+    expect(kinds()).toEqual(['start', 'backlog', 'launch', 'session']);
     await vi.advanceTimersByTimeAsync(1);
     await ended;
 
     // Assert
     expect(journal()).toEqual([
       expect.objectContaining({ kind: 'start' }),
+      expect.objectContaining({ kind: 'backlog' }),
       expect.objectContaining({
         kind: 'launch',
         stateDir: join(root, 'home-runs', runs()[0] ?? ''),
@@ -254,7 +255,13 @@ describe('start', () => {
       // Assert
       expect(vi.getTimerCount()).toBe(1);
       expect(calls(root)).toHaveLength(2);
-      expect(kinds()).toEqual(['start', 'launch', 'session', 'start']);
+      expect(kinds()).toEqual([
+        'start',
+        'backlog',
+        'launch',
+        'session',
+        'start',
+      ]);
       expect(runs()).toHaveLength(1);
     },
   );
@@ -275,6 +282,7 @@ describe('start', () => {
     // Assert
     expect(kinds()).toEqual([
       'start',
+      'backlog',
       'launch',
       'session',
       'accept',
@@ -300,7 +308,14 @@ describe('start', () => {
     await replaced;
 
     // Assert
-    expect(kinds()).toEqual(['start', 'launch', 'session', 'accept', 'start']);
+    expect(kinds()).toEqual([
+      'start',
+      'backlog',
+      'launch',
+      'session',
+      'accept',
+      'start',
+    ]);
     expect(runs()).toHaveLength(1);
   });
 
@@ -346,6 +361,7 @@ describe('start', () => {
     // Assert
     expect(kinds()).toEqual([
       'start',
+      'backlog',
       'launch',
       'session',
       'election',
@@ -508,6 +524,7 @@ describe('start', () => {
       'session',
       'start',
       'settled',
+      'backlog',
       'launch',
       'session',
       'status',
@@ -538,6 +555,7 @@ describe('start', () => {
     // Assert
     expect(kinds()).toEqual([
       'start',
+      'backlog',
       'launch',
       'start',
       'settled',
@@ -615,7 +633,7 @@ describe('start', () => {
       // Assert
       const { path } = run.project;
       const at = expect.any(String);
-      expect(journal().slice(3)).toEqual([
+      expect(journal().slice(4)).toEqual([
         { kind: 'status', path, status, at },
         { kind: outcome, path, item: 'T-001', reason, at },
         { kind: 'stop', path, shortId: SHORT_ID, cause: 'status', at },
@@ -709,7 +727,7 @@ describe('start', () => {
         // Assert
         expect(printed()).toEqual([ESTIMATE, line]);
         expect(commands()).toEqual(['--bg', 'agents', 'agents', 'agents']);
-        expect(kinds()).toEqual(['start', 'launch', 'session']);
+        expect(kinds()).toEqual(['start', 'backlog', 'launch', 'session']);
         expect(vi.getTimerCount()).toBe(1);
         await finish(ended);
         expect(kinds()).toContain('done');
@@ -900,7 +918,7 @@ describe('start', () => {
         // Assert
         expect(atFirst).toEqual([ESTIMATE, QUESTION]);
         expect(printed()).toEqual(atFirst);
-        expect(journal().slice(3)).toEqual([
+        expect(journal().slice(4)).toEqual([
           {
             kind: 'ask',
             path: run.project.path,
@@ -1150,13 +1168,14 @@ describe('start', () => {
       // Assert
       expect(whileItRuns).toEqual([
         'start',
+        'backlog',
         'launch',
         'session',
         'status',
         'done',
         'stop',
       ]);
-      expect(journal().slice(5, 7)).toEqual([
+      expect(journal().slice(6, 8)).toEqual([
         {
           kind: 'stop',
           path: run.project.path,

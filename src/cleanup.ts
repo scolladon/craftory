@@ -1,7 +1,13 @@
 import { basename } from 'node:path';
 import { entriesOf } from './approvals.ts';
 import { findRunId } from './craft.ts';
-import { lastItemRun, lastRunOf, linesOf, type Run } from './hand-off.ts';
+import {
+  isOver,
+  lastItemRun,
+  lastRunOf,
+  linesOf,
+  type Run,
+} from './hand-off.ts';
 import { journalPath } from './home.ts';
 import { copyHooks, hookHash } from './hook-copy.ts';
 import { appendEvent, type JournalEvent, type Transition } from './journal.ts';
@@ -20,6 +26,13 @@ export type Leftovers = {
 };
 // The leftovers that a session can be told of.
 type NamedLeftovers = Leftovers & { readonly runId: string };
+
+// Why start does not launch an item, and the order that changes it.
+export type Refusal = {
+  readonly reason: string;
+  readonly endedBy: string;
+  readonly effect: string;
+};
 
 type Discard = Extract<JournalEvent, { readonly kind: 'discard' }>;
 
@@ -149,13 +162,56 @@ export const leftoversOf = (
   return { run, runId: findRunId(home, run), cause: 'merge' };
 };
 
+const discardedRun = (home: string, path: string): Run | undefined => {
+  const item = pendingDiscard(home, path)?.item;
+  return item === undefined ? undefined : lastRunOf(home, path, item);
+};
+
 export const itemToRebuild = (
   home: string,
   path: string,
 ): string | undefined => {
-  const item = pendingDiscard(home, path)?.item;
-  const run = item === undefined ? undefined : lastRunOf(home, path, item);
-  return run && isCleaned(home, run) ? item : undefined;
+  const run = discardedRun(home, path);
+  return run && isCleaned(home, run) ? run.item : undefined;
+};
+
+// The item that a start builds before any other, once what its run left is removed.
+export const itemOfDiscard = (
+  home: string,
+  path: string,
+): string | undefined => {
+  const run = discardedRun(home, path);
+  return run && !isCleanupOver(home, run)
+    ? run.item
+    : itemToRebuild(home, path);
+};
+
+export const openRefusal = (
+  home: string,
+  path: string,
+  item: string,
+): Refusal | undefined => {
+  const last = lastRunOf(home, path, item);
+  if (last === undefined || isCleaned(home, last)) return undefined;
+  const endedBy = `craftory retry ${item}`;
+  if (discardOf(home, last) !== undefined)
+    return {
+      reason: `what the run of ${item} left is not removed`,
+      endedBy,
+      effect: 'discards it again',
+    };
+  if (isOver(last.stateDir)) return undefined;
+  return {
+    reason: `the run of ${item} is still open`,
+    endedBy,
+    effect: 'continues it',
+  };
+};
+
+export const refuse = (refusal: Refusal | undefined): void => {
+  if (refusal === undefined) return;
+  const { reason, endedBy, effect } = refusal;
+  throw new Error(`${reason}: ${endedBy} ${effect}`);
 };
 
 // After a merge the item is done: a cleanup that failed changes nothing for it.
