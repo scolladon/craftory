@@ -84,16 +84,21 @@ export const isCompaction = ({
 }: HookPayload): boolean =>
   hook_event_name === 'SessionStart' && source === COMPACTION;
 
-// Where the main thread stands. A notification only tells of a wait, and a compaction ends none: nothing went on.
-export const lastOfMainThread = (
+// A notification only tells of a wait, and a compaction ends none: nothing went on.
+export const mainThreadOf = (
   events: readonly RecordedEvent[],
-): RecordedEvent | undefined =>
-  events.findLast(
+): readonly RecordedEvent[] =>
+  events.filter(
     ({ payload }) =>
       payload.agent_id === undefined &&
       payload.hook_event_name !== NOTIFICATION &&
       !isCompaction(payload),
   );
+
+// Where the main thread stands.
+export const lastOfMainThread = (
+  events: readonly RecordedEvent[],
+): RecordedEvent | undefined => mainThreadOf(events).at(-1);
 
 // By session id. A session that enters a worktree takes its transcript along: only its last event has the path.
 export const transcriptsIn = (
