@@ -13,7 +13,7 @@ evidence:
 source: { run: approvals-as-data, phase: review, date: 2026-12-25 }
 status: active
 supersedes: []
-last-verified: 2026-12-27
+last-verified: 2026-12-28
 ---
 # 003 — A value in a launched prompt is one word
 

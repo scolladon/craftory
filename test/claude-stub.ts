@@ -206,10 +206,19 @@ const LIVE = { pid: Number(pid), status: 'busy' };
 // Just after a restart of the supervisor, a live session has no status yet.
 const PROCESS_BY_MODE: Readonly<Record<string, object>> = {
   exited: {},
+  idle: { ...LIVE, status: 'idle' },
   copied: {},
   restarted: { pid: LIVE.pid },
 };
-const PROCESS = PROCESS_BY_MODE[mode] ?? LIVE;
+// Mode `waiting: <prompt>`: the session waits on that prompt.
+const WAITING = 'waiting: ';
+const WAITING_FOR = {
+  status: 'waiting',
+  waitingFor: mode.slice(WAITING.length),
+};
+const PROCESS = mode.startsWith(WAITING)
+  ? { ...LIVE, ...WAITING_FOR }
+  : (PROCESS_BY_MODE[mode] ?? LIVE);
 
 const listing = (): string =>
   JSON.stringify([

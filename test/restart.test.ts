@@ -23,7 +23,9 @@ const FULL_ID = '92888960-5d0c-4b7e-9f43-0c7a3f1f5b11';
 const WORKING_ID = `aaaaaaa1${FULL_ID.slice(8)}`;
 const ITEMS = ['T-001', 'T-002', 'T-003'];
 const POLL_MS = 1000;
-const LOOK_MS = 10 * POLL_MS;
+const LOOK_MS = 5 * POLL_MS;
+// The looks at a dead session that its grace period of 90 s holds. The next one resumes it.
+const GRACE_LOOKS = 18;
 const PULL_REQUEST = 'https://example.test/toy/pull/1';
 const FINISHED = `FINISHED ${PULL_REQUEST}\n`;
 const NEXT_VERSION = '2.1.359';
@@ -323,17 +325,17 @@ describe('a restart', () => {
     void sut(run);
     await pass(0);
     stubClaude(root, 'exited', WORKING_ID);
-    await pass(18 * LOOK_MS);
+    await pass((2 * GRACE_LOOKS + 1) * LOOK_MS);
     kill();
     const beforeKill = resumes();
 
     // Act
     void sut(run);
-    await pass(9 * LOOK_MS);
+    await pass(GRACE_LOOKS * LOOK_MS);
     const inGrace = resumes();
     await pass(LOOK_MS);
     const afterGrace = resumes();
-    await pass(12 * LOOK_MS);
+    await pass((GRACE_LOOKS + 1) * LOOK_MS);
 
     // Assert
     expect([beforeKill, inGrace, afterGrace, resumes()]).toEqual([1, 1, 2, 2]);
@@ -351,7 +353,7 @@ describe('a restart', () => {
     await pass(LOOK_MS);
     const atWork = restarted.end;
     endWork(FINISHED);
-    await pass(2 * LOOK_MS);
+    await pass(4 * LOOK_MS);
 
     // Assert
     expect(atWork).toBe('still waiting');
@@ -379,7 +381,7 @@ describe('a restart', () => {
     );
 
     // Act
-    await pass(12 * LOOK_MS);
+    await pass(24 * LOOK_MS);
 
     // Assert
     expect(crashed.end).toContain(
@@ -404,7 +406,7 @@ describe('a restart', () => {
     );
 
     // Act
-    await pass(12 * LOOK_MS);
+    await pass(24 * LOOK_MS);
 
     // Assert
     expect(crashed.end).toContain('toy is halted: claude 2.1.359: ');
@@ -427,7 +429,7 @@ describe('a restart', () => {
     );
 
     // Act
-    await pass(12 * LOOK_MS);
+    await pass((GRACE_LOOKS + 1) * LOOK_MS);
 
     // Assert
     expect(crashed.end).toBe('still waiting');
@@ -467,7 +469,7 @@ describe('a restart', () => {
     const older = follow(sut(run));
     await pass(0);
     stubClaude(root, 'exited', WORKING_ID);
-    await pass(9 * LOOK_MS);
+    await pass(GRACE_LOOKS * LOOK_MS);
     startDuring('agents');
 
     // Act

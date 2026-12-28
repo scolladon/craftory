@@ -1,6 +1,6 @@
 import { RESUME_LIMIT, resumesOf } from './crash.ts';
 import { printable } from './printable.ts';
-import { type BackgroundTask, eventsOf } from './recorder.ts';
+import { type BackgroundTask, eventsOf, lastOfMainThread } from './recorder.ts';
 import type { Liveness } from './session-host.ts';
 
 type Session = {
@@ -16,14 +16,11 @@ const deadLine = (home: string, session: Session): string => {
   return `${line}, after ${RESUME_LIMIT} resumes: claude attach ${session.shortId} opens it, craftory pause --now cuts it`;
 };
 
-// The hooks of a sub-agent carry the session id of its parent, and its own agent id.
 const taskInFlight = (
   home: string,
   fullId: string,
 ): BackgroundTask | undefined =>
-  eventsOf(home, fullId).findLast(
-    ({ payload }) => payload.agent_id === undefined,
-  )?.payload.background_tasks?.[0];
+  lastOfMainThread(eventsOf(home, fullId))?.payload.background_tasks?.[0];
 
 // Undefined when no sign says more: the absence of a status alone decides nothing.
 export const silenceOf = (

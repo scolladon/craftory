@@ -14,7 +14,7 @@ evidence:
 source: { run: declared-cli-capability-checks, phase: review, date: 2026-12-27 }
 status: active
 supersedes: []
-last-verified: 2026-12-27
+last-verified: 2026-12-28
 ---
 # 006 — A stub answers before the real claude does
 

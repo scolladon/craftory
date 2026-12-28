@@ -30,6 +30,10 @@ export type ListedSession = {
   readonly name?: string;
   readonly sessionId?: string;
   readonly pid?: number;
+  // None just after a restart of the supervisor, and none once the session ended.
+  readonly status?: string;
+  // What a session whose status is `waiting` waits for.
+  readonly waitingFor?: string;
 };
 
 const FIRST_SEQUENCE = 1;
@@ -116,7 +120,7 @@ const listedSessions = (
   return stdout ? JSON.parse(stdout) : undefined;
 };
 
-const listedSession = (
+export const listedSession = (
   claude: string,
   fullId: string,
 ): ListedSession | undefined =>
@@ -141,8 +145,7 @@ export const isUnlisted = (claude: string, fullId: string): boolean => {
 export const pidOf = (claude: string, fullId: string): number | undefined =>
   listedSession(claude, fullId)?.pid;
 
-export const livenessOf = (claude: string, fullId: string): Liveness => {
-  const session = listedSession(claude, fullId);
+export const livenessOf = (session: ListedSession | undefined): Liveness => {
   if (session === undefined) return 'unknown';
   return session.pid === undefined ? 'dead' : 'alive';
 };

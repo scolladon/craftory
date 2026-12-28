@@ -704,13 +704,13 @@ CLI.
 | M3 | Safety and budget, on a toy repository | PRJ-4, PRJ-5, SES-7, SAF-1..6, BUD-1..5, ORD-5 | an unapproved push is denied live; a cap stops a session; a session cannot accept an item |
 | M4 | Asks over Remote Control, and the status view | ASK-1..3, ASK-6, ASK-9, BKL-5, SCH-5, OBS-1, H7, H10 | a question of a session is answered from the phone and the build goes on; `status` shows a blocked item with its reason |
 | | **Gate: I1 to I8 are shown to hold on the toy repository. The first real project starts here. It is craftory itself (D6).** | | |
-| M5 | Cuts | CUT-2..7, H3, H8, H14 | four items of the same size are delivered: one per mode and one with a 200k auto-compact window, each boundary's outcome recorded (PB5) |
+| M5 | Cuts | CUT-2..7, H3, H8, H14, NF-11 | four items of the same size are delivered: one per mode and one with a 200k auto-compact window, each boundary's outcome recorded (PB5); the events file is capped in size |
 | M6 | Resilience | SUP-2..6, ASK-7 | a reboot in the middle of an item ends in a merged PR |
 | M7 | Orders and digest | ORD-1..3, OBS-3, OBS-4 | an order typed on the phone into the console session changes the build |
 | M9 | Plain engine | HND-3 | a plain item is built by the same loop |
 | M10 | Lifecycle | LIF-1..4 | a PRD goes to `done` with no unaccepted item built |
 | M11 | Measured cuts | CUT-8 | `auto` picks between two modes that each hold three finished items of one size |
-| M12 | Acceptance | SC1, SC8, SC10, SC11, NF-1..8, NF-11, I1..I8 | an acceptance report lands by PR with the NF measurements; SC1, SC10 and SC11 pass on a second repository with a five-item backlog; the other criteria are cited from the milestone that showed them |
+| M12 | Acceptance | SC1, SC8, SC10, SC11, NF-1..8, I1..I8 | an acceptance report lands by PR with the NF measurements; SC1, SC10 and SC11 pass on a second repository with a five-item backlog; the other criteria are cited from the milestone that showed them |
 
 ## 14. Success criteria
 
