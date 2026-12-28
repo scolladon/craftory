@@ -357,13 +357,14 @@
   - Delivers: a record of what Remote Control carries for a `--bg` session.
   - Evidence: a question reaches the phone and the answer returns.
   - Record: `../craft-autonomy-ask-relay-spike/spike/autonomy/evidence/Q1.5-remote-control.md`, on CLI 2.1.337: pass, run before this backlog (PRD E10). A permission prompt works too (owner, 2026-12-26). Run again on 2.1.358 with `remoteControlAtStartup` set and no flag: the question was answered from the phone, and a message typed in the desktop app reached the session.
-- [ ] **PB9** Probe: a long wait on a question under Remote Control
+- [x] **PB9** Probe: a long wait on a question under Remote Control
   - covers: ASK-3
   - size: S
   - deps: none
   - engine: plain
   - Delivers: a record of a question left unanswered for 20 h under Remote Control. It takes 20 h of wall clock: start it first.
   - Evidence: an answer after 20 h resumes the run. The record lands by PR.
+  - Record: `docs/probes/PB9.md`, on CLI 2.1.358: pass. Two questions were answered from the phone after 20 h 07 min, and both runs went on in the same process, through 41 restarts of the supervisor. The Mac stayed awake and online. The evidence is in `docs/probes/PB9/`.
 - [ ] **PB11** Probe: a `--bg` session when an API key is exported in the shell
   - covers: ASK-3
   - size: S
