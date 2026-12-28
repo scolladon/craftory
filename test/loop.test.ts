@@ -1063,6 +1063,25 @@ describe('the loop', () => {
     expect(states().map(({ state }) => state)).toEqual(['done']);
   });
 
+  it('Given a project that goes on after a block, When T-001 is blocked, then its line is lost while T-002 builds, Then start throws that T-001 is blocked', async () => {
+    // Arrange
+    const sut = start;
+
+    // Act
+    const refusal = expect(sut(goingOn())).rejects.toThrow('T-001 is blocked');
+    await endSession(1, `${RED_TESTS}\n`);
+    publish(
+      author,
+      'BACKLOG.md',
+      backlogWith('T-003').replace('**T-001**', 'T-001'),
+    );
+    await finish(2, 'MERGED');
+    await refusal;
+
+    // Assert
+    expect(prompts()).toEqual([promptOf('T-001'), promptOf('T-002')]);
+  });
+
   it('Given a project that goes on after a block and three independent items, When it is paused while T-002 builds, Then T-003 is not launched and start throws that T-001 is blocked', async () => {
     // Arrange
     const sut = start;

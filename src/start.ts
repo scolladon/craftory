@@ -612,8 +612,8 @@ const offerToLaunch = async (
 
 // An item that was passed over is blocked still at the end, unless the owner gave an order or ticked it.
 const refuseLeftBlocked = (scope: Scope, built: readonly string[]): void => {
-  const open = built.filter((id) =>
-    scope.items.some((item) => item.id === id && !item.done),
+  const open = built.filter(
+    (id) => !scope.items.some((item) => item.id === id && item.done),
   );
   for (const id of open) refuseStopped(scope, id);
 };
