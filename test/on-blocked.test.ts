@@ -61,7 +61,7 @@ describe('onBlockedFrom', () => {
       const result = sut(entries);
 
       // Assert
-      expect(result).toEqual(expected);
+      expect(result).toStrictEqual(expected);
     },
   );
 
