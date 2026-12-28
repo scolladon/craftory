@@ -20,11 +20,13 @@ export type ProjectState = {
   readonly endedBy: string;
 };
 
+const LINE_END = '\n';
 const REASON_SEPARATOR = '; ';
-const ID_SEPARATOR = ', ';
 const ITEM_ORDER = 'craftory retry, accept, skip or park <item>';
 const CAPPED_ORDER = 'craftory retry --cap <tokens>, skip or park <item>';
 const MIXED_ORDER = `${ITEM_ORDER}; for a capped item, ${CAPPED_ORDER}`;
+export const PROPOSED_ORDER = 'craftory accept or park <item>';
+export const ID_SEPARATOR = ', ';
 const DONE: ProjectState = {
   state: 'done',
   reason: 'every accepted item is done or skipped',
@@ -145,21 +147,24 @@ const blockedState = (
   };
 };
 
-const proposedState = ({
+export const proposedIds = ({
   events,
   path,
   items,
-}: Scope): ProjectState | undefined => {
-  const proposed = items
+}: Scope): readonly string[] =>
+  items
     .filter(
       ({ done, id }) => !done && standingOf(events, path, id) === 'proposed',
     )
     .map(({ id }) => id);
+
+const proposedState = (scope: Scope): ProjectState | undefined => {
+  const proposed = proposedIds(scope);
   if (proposed.length === 0) return undefined;
   return {
     state: 'waiting',
     reason: `not accepted yet: ${proposed.join(ID_SEPARATOR)}`,
-    endedBy: 'craftory accept or park <item>',
+    endedBy: PROPOSED_ORDER,
   };
 };
 
@@ -205,14 +210,22 @@ const isTold = (
   );
 };
 
+export const endedBy = (order: string): string => `  ends with: ${order}`;
+
+export const stateLines = (
+  name: string,
+  state: ProjectState,
+): readonly string[] => [
+  `${name} is ${state.state}: ${state.reason}`,
+  endedBy(state.endedBy),
+];
+
 export const tell = (
   home: string,
   { name, path }: Project,
   state: ProjectState,
 ): void => {
-  console.log(
-    `${name} is ${state.state}: ${state.reason}\n  ends with: ${state.endedBy}`,
-  );
+  console.log(stateLines(name, state).join(LINE_END));
   const journal = journalPath(home);
   if (isTold(readJournalSoFar(journal), path, state)) return;
   appendEvent(journal, { kind: 'state', path, ...state });
