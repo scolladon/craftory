@@ -57,7 +57,7 @@ const makePipe = (record: string, pending: string): void => {
   execFileSync('mkfifo', [record]);
   const writer = spawn('/bin/sh', [
     '-c',
-    'cat "$1" > "$2"',
+    'exec cat "$1" > "$2"',
     'sh',
     pending,
     record,

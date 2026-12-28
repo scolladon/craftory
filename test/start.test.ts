@@ -69,6 +69,13 @@ const [ASKED = '', ANSWERED = '', WRITE = '', TURN_ENDED = ''] = readFileSync(
   .filter((_, index) => [6, 8, 17, 21].includes(index))
   .map((line) => ({ ...JSON.parse(line).payload, session_id: FULL_ID }))
   .map((payload) => JSON.stringify(payload));
+// The same write, asked for by a sub-agent.
+const SUBAGENT_WRITE = JSON.stringify({
+  ...JSON.parse(WRITE),
+  agent_id: 'a7e00773686aa29f4',
+});
+const PERMISSION =
+  'toy-T-001-1 waits for the owner on a permission prompt: claude attach 92888960 opens it';
 const PROSE =
   'toy-T-001-1 waits for the owner, its turn ended with no status: claude attach 92888960 opens it';
 const QUESTION =
@@ -876,7 +883,7 @@ describe('start', () => {
     describe('a session that asks', () => {
       const asks = () => kinds().filter((kind) => kind.startsWith('ask'));
 
-      it('Given a recorded question with no answer, When start looks twice, Then it is journaled and printed at the first look, and claude is only asked for its listing', async () => {
+      it('Given a recorded question with no answer, When start looks three times, Then it is journaled and printed at the first look only, and claude is only asked for its listing', async () => {
         // Arrange
         const sut = start;
         const ended = sut(run);
@@ -887,6 +894,7 @@ describe('start', () => {
         // Act
         await nextLook();
         const atFirst = [...printed()];
+        await nextLook();
         await nextLook();
 
         // Assert
@@ -902,7 +910,49 @@ describe('start', () => {
             at: new Date(Date.parse(since) + LOOK_MS).toISOString(),
           },
         ]);
-        expect(commands()).toEqual(['--bg', 'agents', 'agents', 'agents']);
+        expect(commands()).toEqual([
+          '--bg',
+          ...Array.from({ length: 4 }, () => 'agents'),
+        ]);
+        await finish(ended);
+      });
+
+      it('Given a recorded question and a write built as the one of a sub-agent, When start looks once, Then both asks are journaled and printed', async () => {
+        // Arrange
+        const sut = start;
+        const ended = sut(run);
+        await launched();
+        recordEvent(home, ASKED);
+        await vi.advanceTimersByTimeAsync(1);
+        recordEvent(home, SUBAGENT_WRITE);
+
+        // Act
+        await nextLook();
+
+        // Assert
+        expect(asks()).toEqual(['ask', 'ask']);
+        expect(printed()).toEqual([ESTIMATE, QUESTION, PERMISSION]);
+        await finish(ended);
+      });
+
+      it('Given a turn end built with a task in flight and a write built as the one of its sub-agent, When start looks once, Then the wait and the permission prompt are printed, and the prompt is journaled', async () => {
+        // Arrange
+        const sut = start;
+        const ended = sut(run);
+        await launched();
+        waitOn('Design');
+        recordEvent(home, SUBAGENT_WRITE);
+
+        // Act
+        await nextLook();
+
+        // Assert
+        expect(asks()).toEqual(['ask']);
+        expect(printed()).toEqual([
+          ESTIMATE,
+          'toy-T-001-1 waits on a background task: Design',
+          PERMISSION,
+        ]);
         await finish(ended);
       });
 
@@ -918,10 +968,7 @@ describe('start', () => {
 
         // Assert
         expect(asks()).toEqual(['ask']);
-        expect(printed()).toEqual([
-          ESTIMATE,
-          'toy-T-001-1 waits for the owner on a permission prompt: claude attach 92888960 opens it',
-        ]);
+        expect(printed()).toEqual([ESTIMATE, PERMISSION]);
         await finish(ended);
       });
 

@@ -460,6 +460,51 @@ describe('asks', () => {
       },
     );
 
+    it('Given a write with no recorded input and no answer, When it ends, Then the ask is over', () => {
+      // Arrange
+      const sut = recordAsks;
+      const asked = [
+        ...WRITE.slice(0, -1),
+        changed(lineOf(WRITE, 18), { tool_input: undefined }),
+      ];
+      lookAfter(sut, asked);
+      const before = pending();
+
+      // Act
+      lookAfter(sut, [...asked, lineOf(MANUAL, 20)]);
+
+      // Assert
+      expect(before).toEqual(PENDING_WRITE);
+      expect(pending()).toEqual([]);
+    });
+
+    it.each([
+      { answered: 'the main thread', agent: undefined, left: 1 },
+      { answered: 'the sub-agent', agent: SUBAGENT, left: 0 },
+    ])(
+      'Given a write that the main thread asks for and one that a sub-agent asks for, When $answered has its answer, Then only the other ask stays pending',
+      ({ agent, left }) => {
+        // Arrange
+        const sut = recordAsks;
+        const at = '2026-12-20T23:24:30.000Z';
+        const { payload } = changed(lineOf(MANUAL, 18), { agent_id: SUBAGENT });
+        const both = [...WRITE, { at, payload }];
+        const asks = [...PENDING_WRITE, { ask: 'permission', since: at }];
+        lookAfter(sut, both);
+        const before = pending();
+
+        // Act
+        lookAfter(sut, [
+          ...both,
+          changed(lineOf(MANUAL, 20), { agent_id: agent }),
+        ]);
+
+        // Assert
+        expect(before).toEqual(asks);
+        expect(pending()).toEqual([asks[left]]);
+      },
+    );
+
     it.each([
       { given: 'the end of another tool', event: lineOf(MANUAL, 12) },
       {
