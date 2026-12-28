@@ -35,6 +35,14 @@ import {
 import { journalPath } from './home.ts';
 import { init, linesToCommit } from './init.ts';
 import { appendEvent, readJournalSoFar } from './journal.ts';
+import {
+  isOnBlockedEntry,
+  type OnBlocked,
+  onBlockedEntryOf,
+  onBlockedFrom,
+  onBlockedOf,
+  widenedOnBlocked,
+} from './on-blocked.ts';
 import { cutRun } from './pause.ts';
 import { type Failure, failuresOf } from './preflight.ts';
 import { printable } from './printable.ts';
@@ -62,7 +70,8 @@ const USAGE = [
   'usage: craftory init [--name <name>] [--path <dir>] [--backlog <file>] [--prd <file>]',
   '                     [--engine <engine>] [--config <name>] [--channel <channel>]',
   '                     [--policy <action>=<verdict>|item-cap=<tokens>|system-cap=<tokens>|',
-  '                               estimate-<size>=<tokens>|estimate-approval=always|never|<tokens>]...',
+  '                               estimate-<size>=<tokens>|estimate-approval=always|never|<tokens>|',
+  '                               on-blocked=ask|next]...',
   '       craftory start [<item>]',
   '       craftory accept <item>',
   '       craftory park <item>',
@@ -70,7 +79,8 @@ const USAGE = [
   '       craftory retry [--fresh] [--cap <tokens>] <item> [<message>]',
   '       craftory pause [--now]',
   '       craftory policy [<action>=<verdict>|item-cap=<tokens>|system-cap=<tokens>|',
-  '                        estimate-<size>=<tokens>|estimate-approval=always|never|<tokens>]...',
+  '                        estimate-<size>=<tokens>|estimate-approval=always|never|<tokens>|',
+  '                        on-blocked=ask|next]...',
   '       craftory backlog lint',
   '       craftory preflight',
 ].join(LINE_END);
@@ -96,19 +106,21 @@ const NEXT_START = 'applies from the next craftory start';
 // The item and the config name are parts of the launched prompt: a space in one would add a flag.
 const PROMPT_WORD = /^\w[\w-]*$/;
 
-type Settings = Pick<Project, 'policy' | 'caps' | 'estimates'>;
+type Settings = Pick<Project, 'policy' | 'caps' | 'estimates' | 'onBlocked'>;
 type SettledProject = Project & {
   readonly caps: Partial<Caps>;
   readonly estimates: EstimateSettings;
+  readonly onBlocked: OnBlocked;
 };
 
 const isApprovalEntry = (entry: string): boolean =>
-  !isCapEntry(entry) && !isEstimateEntry(entry);
+  !isCapEntry(entry) && !isEstimateEntry(entry) && !isOnBlockedEntry(entry);
 
 const settingsFrom = (entries: readonly string[]): Settings => ({
   policy: approvalsFrom(entries.filter(isApprovalEntry)),
   caps: capsFrom(entries.filter(isCapEntry)),
   estimates: estimatesFrom(entries.filter(isEstimateEntry)),
+  ...onBlockedFrom(entries.filter(isOnBlockedEntry)),
 });
 
 const projectFrom = (args: readonly string[], directory: string): Project => {
@@ -183,17 +195,15 @@ const confirmChanges = async (
     );
 };
 
-const wideningOf = (
-  { name, policy, caps, estimates }: Project,
-  after: Settings,
-): readonly string[] => {
+const wideningOf = (before: Project, after: Settings): readonly string[] => {
   const widened = [
-    ...widenedBy(policy, after.policy),
-    ...widenedCaps(caps, after.caps),
-    ...widenedEstimates(estimates, after.estimates),
+    ...widenedBy(before.policy, after.policy),
+    ...widenedCaps(before.caps, after.caps),
+    ...widenedEstimates(before.estimates, after.estimates),
+    ...widenedOnBlocked(before, after),
   ];
   if (widened.length === 0) return [];
-  return [`approve ${widened.join(LIST_SEPARATOR)} in ${name}`];
+  return [`approve ${widened.join(LIST_SEPARATOR)} in ${before.name}`];
 };
 
 // A record lost to its name would make the next init of its path a first one, which asks nothing.
@@ -352,7 +362,7 @@ const orderPause = async (
 };
 
 const writePolicy = (home: string, project: SettledProject): void => {
-  const { path, policy, caps, estimates } = project;
+  const { path, policy, caps, estimates, onBlocked } = project;
   registerProject(home, project);
   appendEvent(journalPath(home), {
     kind: 'policy',
@@ -360,6 +370,7 @@ const writePolicy = (home: string, project: SettledProject): void => {
     approvals: policy,
     caps,
     estimates,
+    onBlocked,
     origin: 'cli',
   });
 };
@@ -369,6 +380,7 @@ const settledBy = (project: Project, given: Settings): SettledProject => ({
   policy: approvalsOf({ ...project.policy, ...given.policy }),
   caps: { ...project.caps, ...given.caps },
   estimates: { ...project.estimates, ...given.estimates },
+  onBlocked: given.onBlocked ?? onBlockedOf(project),
 });
 
 const setPolicy = async (
@@ -396,6 +408,7 @@ const runPolicy = async (
     ...entriesOf(policy),
     ...capEntriesOf(caps),
     ...estimateEntriesOf(estimates),
+    onBlockedEntryOf(project),
   ];
   for (const entry of shown) console.log(entry);
   console.log(LIMIT);

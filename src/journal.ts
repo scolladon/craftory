@@ -2,6 +2,7 @@ import { appendFileSync, lstatSync, readFileSync } from 'node:fs';
 import type { AskKind } from './asks.ts';
 import type { Caps } from './caps.ts';
 import type { EstimateSettings } from './estimate-settings.ts';
+import type { OnBlocked } from './on-blocked.ts';
 import type { ProjectState } from './project-state.ts';
 import type { Status } from './status.ts';
 
@@ -163,6 +164,7 @@ export type Transition =
       readonly approvals: Readonly<Record<string, string>>;
       readonly caps: Partial<Caps>;
       readonly estimates: EstimateSettings;
+      readonly onBlocked: OnBlocked;
       readonly origin: Origin;
     }
   | ({ readonly kind: 'state'; readonly path: string } & ProjectState)
