@@ -799,6 +799,11 @@ describe('statusView', () => {
     expect(result[0]).toBe('toy is halted: claude 9.9.9: no hook  ran');
   });
 
+  const toApprove = (item: string, figure: string): string =>
+    `${item} has an estimate to approve: ${figure}, cap 20 tokens`;
+  const approval = (item: string): string =>
+    `  ends with: craftory accept ${item} then craftory start ${item}, or craftory skip or park ${item}`;
+
   const NEXT_IS_DISCARDED = ['toy builds nothing: T-002 is next', START];
 
   it.each([
@@ -866,6 +871,41 @@ describe('statusView', () => {
       ],
     },
     {
+      given: 'and its estimate is to approve',
+      events: () => [
+        ...run('T-002', blocked('T-002')),
+        discarded('T-002'),
+        estimate('T-002', 5),
+      ],
+      settings: { estimates: ALWAYS },
+      lines: [
+        `toy is waiting: ${toApprove('T-002', '5 tokens')}`,
+        approval('T-002'),
+      ],
+    },
+    {
+      given: 'and the last check of the CLI failed',
+      events: () => {
+        failCheck();
+        return [...run('T-002', blocked('T-002')), discarded('T-002')];
+      },
+      settings: {},
+      lines: [
+        'toy is halted: claude 9.9.9: no hook  ran',
+        '  ends with: claude  install',
+      ],
+    },
+    {
+      given: 'and T-001 is halted',
+      events: () => [
+        ...run('T-002', blocked('T-002')),
+        ...run('T-001', halted('T-001')),
+        discarded('T-002'),
+      ],
+      settings: {},
+      lines: ['toy is halted: T-001: a new verb', `  ends with: ${ANY_ORDER}`],
+    },
+    {
       given: 'and the project is paused',
       events: () => [
         ...run('T-002', blocked('T-002')),
@@ -890,11 +930,6 @@ describe('statusView', () => {
       expect(result.slice(0, 2)).toEqual(lines);
     },
   );
-
-  const toApprove = (item: string, figure: string): string =>
-    `${item} has an estimate to approve: ${figure}, cap 20 tokens`;
-  const approval = (item: string): string =>
-    `  ends with: craftory accept ${item} then craftory start ${item}, or craftory skip or park ${item}`;
 
   it('Given an estimate to approve on the next item, When the view is read, Then the project waits for it', () => {
     // Arrange
@@ -1146,6 +1181,20 @@ describe('statusView', () => {
         `  silence: ${NAME} is dead, with no status`,
         UNSPENT,
       ]);
+    });
+
+    it('Given a pending ask of a session that is not listed, When the view is read, Then the ask is still shown', () => {
+      // Arrange
+      const sut = view;
+      openRun();
+      append(asked('question'));
+      listed({});
+
+      // Act
+      const result = sut();
+
+      // Assert
+      expect(result).toContain(QUESTION);
     });
 
     it('Given an idle session with a background task, When the view is read, Then the task it waits on is shown', () => {
