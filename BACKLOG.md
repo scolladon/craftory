@@ -386,7 +386,7 @@
   - engine: craft
   - Delivers: sessions start with Remote Control on. Preflight checks the Remote Control flag, and the channel as the settings a session will load set it up. It refuses this channel when a session would run on an API key. A channel with no route is a failure; its fix is the file and the lines to change.
   - Evidence: tests against the stub: a launch carries the Remote Control flag; a fixture with an exported API key fails preflight with the fix PB11 recorded.
-- [ ] **F-038** `on-blocked`: wait for an order, or go on with the next item
+- [x] **F-038** `on-blocked`: wait for an order, or go on with the next item — [design](docs/design/on-blocked-ask-or-next.md)
   - covers: SCH-5
   - size: S
   - deps: F-014
