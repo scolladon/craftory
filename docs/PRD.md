@@ -676,7 +676,7 @@ otherwise.
 | PB6 | A session killed with edits written and not committed. | what the engine does on resume | SUP-5 | M6 |
 | PB7 | craft's own worktree beside Claude Code's background isolation on the current CLI. | a driven toy run writes only in craft's worktree | SES-1 | M1 |
 | PB8 | craft's metrics for a run split over several sessions. | the run total matches the transcripts | CUT-6, BUD-2 | M5 |
-| PB9 | A long wait on a question under Remote Control. | an answer after 20 h resumes the run | ASK-3 | M4 |
+| PB9 | A long wait on a question under Remote Control. | **Done** (`docs/probes/PB9.md`): two answers from the phone after 20 h 07 min resumed both runs (CLI 2.1.358) | ASK-3 | M4 |
 | PB10 | `compact` in a `--bg` session on the current CLI, with and without the auto-compact window of CUT-7. | the run record shows a boundary crossed as compacted | CUT-3, CUT-5, CUT-7 | M5 |
 | PB11 | A `--bg` session when an API key is exported in the shell. | which login the session uses, and how to keep it on the subscription | ASK-3 | M4 |
 | PB12 | A retry of a blocked item. | continued: `status` removed, session resumed, the run goes on. Fresh: what is left of the old run and its worktree | HND-7 | M2 |

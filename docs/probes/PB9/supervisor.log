@@ -1,0 +1,126 @@
+[2026-12-28T01:58:52.163Z] [supervisor] ─── daemon start ─── version=2.1.358 pid=42642 origin=transient
+[2026-12-28T01:58:52.294Z] [bg] bg claimed-spare 720f0654 (shell)
+[2026-12-28T01:58:52.861Z] [bg] bg claimed-spare bcb1139f (shell)
+[2026-12-28T02:04:52.230Z] [supervisor] shutting down (cause=upgrade, uptime=360s, leases=0, live_workers=2)
+[2026-12-28T02:04:52.357Z] [supervisor] ─── daemon start ─── version=2.1.358 pid=13296 origin=transient
+[2026-12-28T02:04:52.378Z] [bg] bg adopt: adopted=2 respawned=0 dead=0
+[2026-12-28T02:34:52.443Z] [supervisor] shutting down (cause=upgrade, uptime=1800s, leases=0, live_workers=2)
+[2026-12-28T02:34:52.560Z] [supervisor] ─── daemon start ─── version=2.1.358 pid=25739 origin=transient
+[2026-12-28T02:34:52.580Z] [bg] bg adopt: adopted=2 respawned=0 dead=0
+[2026-12-28T03:04:52.677Z] [supervisor] shutting down (cause=upgrade, uptime=1800s, leases=0, live_workers=2)
+[2026-12-28T03:04:52.907Z] [supervisor] ─── daemon start ─── version=2.1.358 pid=93955 origin=transient
+[2026-12-28T03:04:52.954Z] [bg] bg adopt: adopted=2 respawned=0 dead=0
+[2026-12-28T03:34:53.015Z] [supervisor] shutting down (cause=upgrade, uptime=1800s, leases=0, live_workers=2)
+[2026-12-28T03:34:53.436Z] [supervisor] ─── daemon start ─── version=2.1.358 pid=41626 origin=transient
+[2026-12-28T03:34:53.481Z] [bg] bg adopt: adopted=2 respawned=0 dead=0
+[2026-12-28T04:04:53.644Z] [supervisor] shutting down (cause=upgrade, uptime=1800s, leases=0, live_workers=2)
+[2026-12-28T04:04:53.905Z] [supervisor] ─── daemon start ─── version=2.1.358 pid=38286 origin=transient
+[2026-12-28T04:04:53.953Z] [bg] bg adopt: adopted=2 respawned=0 dead=0
+[2026-12-28T04:34:54.146Z] [supervisor] shutting down (cause=upgrade, uptime=1800s, leases=0, live_workers=2)
+[2026-12-28T04:34:54.608Z] [supervisor] ─── daemon start ─── version=2.1.358 pid=33159 origin=transient
+[2026-12-28T04:34:54.659Z] [bg] bg adopt: adopted=2 respawned=0 dead=0
+[2026-12-28T05:04:54.752Z] [supervisor] shutting down (cause=upgrade, uptime=1800s, leases=0, live_workers=2)
+[2026-12-28T05:04:55.017Z] [supervisor] ─── daemon start ─── version=2.1.358 pid=87699 origin=transient
+[2026-12-28T05:04:55.139Z] [bg] bg adopt: adopted=2 respawned=0 dead=0
+[2026-12-28T05:34:55.179Z] [supervisor] shutting down (cause=upgrade, uptime=1800s, leases=0, live_workers=2)
+[2026-12-28T05:34:55.787Z] [supervisor] ─── daemon start ─── version=2.1.358 pid=44630 origin=transient
+[2026-12-28T05:34:55.865Z] [bg] bg adopt: adopted=2 respawned=0 dead=0
+[2026-12-28T06:04:55.985Z] [supervisor] shutting down (cause=upgrade, uptime=1800s, leases=0, live_workers=2)
+[2026-12-28T06:04:56.248Z] [supervisor] ─── daemon start ─── version=2.1.358 pid=72948 origin=transient
+[2026-12-28T06:04:56.295Z] [bg] bg adopt: adopted=2 respawned=0 dead=0
+[2026-12-28T06:34:56.371Z] [supervisor] shutting down (cause=upgrade, uptime=1800s, leases=0, live_workers=2)
+[2026-12-28T06:34:56.914Z] [supervisor] ─── daemon start ─── version=2.1.358 pid=75978 origin=transient
+[2026-12-28T06:34:56.971Z] [bg] bg adopt: adopted=2 respawned=0 dead=0
+[2026-12-28T07:04:57.068Z] [supervisor] shutting down (cause=upgrade, uptime=1800s, leases=0, live_workers=2)
+[2026-12-28T07:04:57.358Z] [supervisor] ─── daemon start ─── version=2.1.358 pid=81425 origin=transient
+[2026-12-28T07:04:57.454Z] [bg] bg adopt: adopted=2 respawned=0 dead=0
+[2026-12-28T07:34:57.532Z] [supervisor] shutting down (cause=upgrade, uptime=1800s, leases=0, live_workers=2)
+[2026-12-28T07:34:57.977Z] [supervisor] ─── daemon start ─── version=2.1.358 pid=76734 origin=transient
+[2026-12-28T07:34:58.029Z] [bg] bg adopt: adopted=2 respawned=0 dead=0
+[2026-12-28T08:04:58.139Z] [supervisor] shutting down (cause=upgrade, uptime=1800s, leases=0, live_workers=2)
+[2026-12-28T08:04:58.398Z] [supervisor] ─── daemon start ─── version=2.1.358 pid=47482 origin=transient
+[2026-12-28T08:04:58.455Z] [bg] bg adopt: adopted=2 respawned=0 dead=0
+[2026-12-28T08:34:58.516Z] [supervisor] shutting down (cause=upgrade, uptime=1800s, leases=0, live_workers=2)
+[2026-12-28T08:34:58.907Z] [supervisor] ─── daemon start ─── version=2.1.358 pid=54118 origin=transient
+[2026-12-28T08:34:58.959Z] [bg] bg adopt: adopted=2 respawned=0 dead=0
+[2026-12-28T09:04:59.030Z] [supervisor] shutting down (cause=upgrade, uptime=1800s, leases=0, live_workers=2)
+[2026-12-28T09:04:59.462Z] [supervisor] ─── daemon start ─── version=2.1.358 pid=71987 origin=transient
+[2026-12-28T09:04:59.510Z] [bg] bg adopt: adopted=2 respawned=0 dead=0
+[2026-12-28T09:34:59.635Z] [supervisor] shutting down (cause=upgrade, uptime=1800s, leases=0, live_workers=2)
+[2026-12-28T09:35:00.081Z] [supervisor] ─── daemon start ─── version=2.1.358 pid=82616 origin=transient
+[2026-12-28T09:35:00.124Z] [bg] bg adopt: adopted=2 respawned=0 dead=0
+[2026-12-28T10:05:00.172Z] [supervisor] shutting down (cause=upgrade, uptime=1800s, leases=0, live_workers=2)
+[2026-12-28T10:05:00.552Z] [supervisor] ─── daemon start ─── version=2.1.358 pid=92475 origin=transient
+[2026-12-28T10:05:00.607Z] [bg] bg adopt: adopted=2 respawned=0 dead=0
+[2026-12-28T10:35:00.709Z] [supervisor] shutting down (cause=upgrade, uptime=1800s, leases=0, live_workers=2)
+[2026-12-28T10:35:01.131Z] [supervisor] ─── daemon start ─── version=2.1.358 pid=46856 origin=transient
+[2026-12-28T10:35:01.176Z] [bg] bg adopt: adopted=2 respawned=0 dead=0
+[2026-12-28T11:05:01.258Z] [supervisor] shutting down (cause=upgrade, uptime=1800s, leases=0, live_workers=2)
+[2026-12-28T11:05:01.743Z] [supervisor] ─── daemon start ─── version=2.1.358 pid=75083 origin=transient
+[2026-12-28T11:05:01.793Z] [bg] bg adopt: adopted=2 respawned=0 dead=0
+[2026-12-28T11:35:01.855Z] [supervisor] shutting down (cause=upgrade, uptime=1800s, leases=0, live_workers=2)
+[2026-12-28T11:35:02.236Z] [supervisor] ─── daemon start ─── version=2.1.358 pid=42085 origin=transient
+[2026-12-28T11:35:02.280Z] [bg] bg adopt: adopted=2 respawned=0 dead=0
+[2026-12-28T12:05:02.346Z] [supervisor] shutting down (cause=upgrade, uptime=1800s, leases=0, live_workers=2)
+[2026-12-28T12:05:02.819Z] [supervisor] ─── daemon start ─── version=2.1.358 pid=50195 origin=transient
+[2026-12-28T12:05:02.869Z] [bg] bg adopt: adopted=2 respawned=0 dead=0
+[2026-12-28T12:35:02.940Z] [supervisor] shutting down (cause=upgrade, uptime=1800s, leases=0, live_workers=2)
+[2026-12-28T12:35:03.327Z] [supervisor] ─── daemon start ─── version=2.1.358 pid=57901 origin=transient
+[2026-12-28T12:35:03.371Z] [bg] bg adopt: adopted=2 respawned=0 dead=0
+[2026-12-28T13:05:03.438Z] [supervisor] shutting down (cause=upgrade, uptime=1800s, leases=0, live_workers=2)
+[2026-12-28T13:05:03.873Z] [supervisor] ─── daemon start ─── version=2.1.358 pid=65613 origin=transient
+[2026-12-28T13:05:03.923Z] [bg] bg adopt: adopted=2 respawned=0 dead=0
+[2026-12-28T13:35:03.983Z] [supervisor] shutting down (cause=upgrade, uptime=1800s, leases=0, live_workers=2)
+[2026-12-28T13:35:04.399Z] [supervisor] ─── daemon start ─── version=2.1.358 pid=73277 origin=transient
+[2026-12-28T13:35:04.445Z] [bg] bg adopt: adopted=2 respawned=0 dead=0
+[2026-12-28T14:05:04.522Z] [supervisor] shutting down (cause=upgrade, uptime=1800s, leases=0, live_workers=2)
+[2026-12-28T14:05:04.957Z] [supervisor] ─── daemon start ─── version=2.1.358 pid=81028 origin=transient
+[2026-12-28T14:05:05.006Z] [bg] bg adopt: adopted=2 respawned=0 dead=0
+[2026-12-28T14:35:05.050Z] [supervisor] shutting down (cause=upgrade, uptime=1800s, leases=0, live_workers=2)
+[2026-12-28T14:35:05.665Z] [supervisor] ─── daemon start ─── version=2.1.358 pid=2388 origin=transient
+[2026-12-28T14:35:05.760Z] [bg] bg adopt: adopted=2 respawned=0 dead=0
+[2026-12-28T15:05:05.852Z] [supervisor] shutting down (cause=upgrade, uptime=1800s, leases=0, live_workers=2)
+[2026-12-28T15:05:06.425Z] [supervisor] ─── daemon start ─── version=2.1.358 pid=2832 origin=transient
+[2026-12-28T15:05:06.486Z] [bg] bg adopt: adopted=2 respawned=0 dead=0
+[2026-12-28T15:35:06.564Z] [supervisor] shutting down (cause=upgrade, uptime=1800s, leases=0, live_workers=2)
+[2026-12-28T15:35:07.874Z] [supervisor] ─── daemon start ─── version=2.1.358 pid=88119 origin=transient
+[2026-12-28T15:35:08.026Z] [bg] bg adopt: adopted=2 respawned=0 dead=0
+[2026-12-28T16:05:08.025Z] [supervisor] shutting down (cause=upgrade, uptime=1800s, leases=0, live_workers=2)
+[2026-12-28T16:05:08.496Z] [supervisor] ─── daemon start ─── version=2.1.358 pid=68660 origin=transient
+[2026-12-28T16:05:08.572Z] [bg] bg adopt: adopted=2 respawned=0 dead=0
+[2026-12-28T16:35:08.613Z] [supervisor] shutting down (cause=upgrade, uptime=1800s, leases=0, live_workers=2)
+[2026-12-28T16:35:08.886Z] [supervisor] ─── daemon start ─── version=2.1.358 pid=28369 origin=transient
+[2026-12-28T16:35:08.938Z] [bg] bg adopt: adopted=2 respawned=0 dead=0
+[2026-12-28T17:05:08.971Z] [supervisor] shutting down (cause=upgrade, uptime=1800s, leases=0, live_workers=2)
+[2026-12-28T17:05:09.083Z] [supervisor] ─── daemon start ─── version=2.1.358 pid=74760 origin=transient
+[2026-12-28T17:05:09.104Z] [bg] bg adopt: adopted=2 respawned=0 dead=0
+[2026-12-28T17:35:09.152Z] [supervisor] shutting down (cause=upgrade, uptime=1800s, leases=0, live_workers=2)
+[2026-12-28T17:35:09.329Z] [supervisor] ─── daemon start ─── version=2.1.358 pid=78576 origin=transient
+[2026-12-28T17:35:09.510Z] [bg] bg adopt: adopted=2 respawned=0 dead=0
+[2026-12-28T18:05:09.561Z] [supervisor] shutting down (cause=upgrade, uptime=1800s, leases=0, live_workers=2)
+[2026-12-28T18:05:10.071Z] [supervisor] ─── daemon start ─── version=2.1.358 pid=94749 origin=transient
+[2026-12-28T18:05:10.154Z] [bg] bg adopt: adopted=2 respawned=0 dead=0
+[2026-12-28T18:35:10.181Z] [supervisor] shutting down (cause=upgrade, uptime=1800s, leases=0, live_workers=2)
+[2026-12-28T18:35:10.578Z] [supervisor] ─── daemon start ─── version=2.1.358 pid=9871 origin=transient
+[2026-12-28T18:35:10.641Z] [bg] bg adopt: adopted=2 respawned=0 dead=0
+[2026-12-28T19:05:10.691Z] [supervisor] shutting down (cause=upgrade, uptime=1800s, leases=0, live_workers=2)
+[2026-12-28T19:05:10.786Z] [supervisor] ─── daemon start ─── version=2.1.358 pid=81524 origin=transient
+[2026-12-28T19:05:10.810Z] [bg] bg adopt: adopted=2 respawned=0 dead=0
+[2026-12-28T19:35:10.849Z] [supervisor] shutting down (cause=upgrade, uptime=1800s, leases=0, live_workers=2)
+[2026-12-28T19:35:11.018Z] [supervisor] ─── daemon start ─── version=2.1.358 pid=49412 origin=transient
+[2026-12-28T19:35:11.131Z] [bg] bg adopt: adopted=2 respawned=0 dead=0
+[2026-12-28T20:05:11.132Z] [supervisor] shutting down (cause=upgrade, uptime=1800s, leases=0, live_workers=2)
+[2026-12-28T20:05:11.534Z] [supervisor] ─── daemon start ─── version=2.1.358 pid=17892 origin=transient
+[2026-12-28T20:05:11.596Z] [bg] bg adopt: adopted=2 respawned=0 dead=0
+[2026-12-28T20:35:11.647Z] [supervisor] shutting down (cause=upgrade, uptime=1800s, leases=0, live_workers=2)
+[2026-12-28T20:35:11.766Z] [supervisor] ─── daemon start ─── version=2.1.358 pid=85527 origin=transient
+[2026-12-28T20:35:11.784Z] [bg] bg adopt: adopted=2 respawned=0 dead=0
+[2026-12-28T21:05:11.842Z] [supervisor] shutting down (cause=upgrade, uptime=1800s, leases=0, live_workers=2)
+[2026-12-28T21:05:11.964Z] [supervisor] ─── daemon start ─── version=2.1.358 pid=97850 origin=transient
+[2026-12-28T21:05:11.980Z] [bg] bg adopt: adopted=2 respawned=0 dead=0
+[2026-12-28T21:35:12.054Z] [supervisor] shutting down (cause=upgrade, uptime=1800s, leases=0, live_workers=2)
+[2026-12-28T21:35:12.385Z] [supervisor] ─── daemon start ─── version=2.1.358 pid=23909 origin=transient
+[2026-12-28T21:35:12.429Z] [bg] bg adopt: adopted=2 respawned=0 dead=0
+[2026-12-28T22:05:12.463Z] [supervisor] shutting down (cause=upgrade, uptime=1800s, leases=0, live_workers=2)
+[2026-12-28T22:05:12.699Z] [supervisor] ─── daemon start ─── version=2.1.358 pid=83818 origin=transient
+[2026-12-28T22:05:12.728Z] [bg] bg adopt: adopted=2 respawned=0 dead=0
