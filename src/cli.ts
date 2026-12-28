@@ -23,7 +23,11 @@ import {
   widenedCaps,
 } from './caps.ts';
 import { checkCli, lastCheck, untestedWarning } from './cli-check.ts';
-import { fetchDefaultBranch, readFromDefaultBranch } from './default-branch.ts';
+import {
+  fetchDefaultBranch,
+  LOOK_BRANCH,
+  readFromDefaultBranch,
+} from './default-branch.ts';
 import { pendingEstimate } from './estimate.ts';
 import {
   type EstimateSettings,
@@ -239,8 +243,8 @@ const runInit = async (
 };
 
 const lintBacklog = ({ path, backlog }: Project): void => {
-  fetchDefaultBranch(path);
-  const faults = findFaults(readFromDefaultBranch(path, backlog));
+  fetchDefaultBranch(path, LOOK_BRANCH);
+  const faults = findFaults(readFromDefaultBranch(path, backlog, LOOK_BRANCH));
   for (const { line, reason } of faults)
     console.log(`${backlog}:${line}: ${printable(reason)}`);
   if (faults.length > 0) throw new Error(`${backlog} has faulty lines`);

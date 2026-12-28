@@ -16,6 +16,10 @@ import { PassThrough } from 'node:stream';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { craftory, type Invocation } from '../src/cli.ts';
 import { launchCraft } from '../src/craft.ts';
+import {
+  fetchDefaultBranch,
+  readFromDefaultBranch,
+} from '../src/default-branch.ts';
 import { runsPath } from '../src/home.ts';
 import { appendEvent, readJournal } from '../src/journal.ts';
 import { recordEvent } from '../src/recorder.ts';
@@ -2120,6 +2124,21 @@ describe('craftory', () => {
 
       // Assert
       expect(print).not.toHaveBeenCalled();
+    });
+
+    it('Given a backlog that a start fetched, When a newer one is linted, Then the ref of start stays where it was', async () => {
+      // Arrange
+      const sut = invoke;
+      await sut(...INIT);
+      fetchDefaultBranch(checkout);
+      const before = readFromDefaultBranch(checkout, 'BACKLOG.md');
+      publish(author, 'BACKLOG.md', '- [ ] **F-1** One\n');
+
+      // Act
+      await sut('backlog', 'lint');
+
+      // Assert
+      expect(readFromDefaultBranch(checkout, 'BACKLOG.md')).toBe(before);
     });
   });
 
