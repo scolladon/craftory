@@ -764,6 +764,25 @@ describe('the estimate of an item', () => {
     expect(estimates().map(({ item }) => item)).toEqual(['T-001', 'T-003']);
   });
 
+  it('Given a project that goes on after a block, When the item after the blocked one has an estimate to approve, Then the project waits and start throws that the first one is blocked', async () => {
+    // Arrange
+    const sut = start;
+    const estimates = { S: 5, M: 20, approval: 10 };
+    const project = {
+      ...scene.run.project,
+      estimates,
+      onBlocked: 'next',
+    } as const;
+
+    // Act
+    const end = await toEnd(sut({ ...scene.run, project }));
+
+    // Assert
+    expect(end).toContain('T-001 is blocked');
+    expect(launched()).toEqual(['T-001']);
+    expect(scene.printed().at(-1)).toContain('toy is waiting: T-002');
+  });
+
   it('Given a size published while an item builds, When the next item of the loop comes, Then its estimate follows that size', async () => {
     // Arrange
     const sut = startWith;

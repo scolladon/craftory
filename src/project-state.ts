@@ -1,6 +1,7 @@
 import type { Item } from './backlog.ts';
 import { journalPath } from './home.ts';
 import { appendEvent, type JournalEvent, readJournalSoFar } from './journal.ts';
+import { type OnBlocked, onBlockedOf } from './on-blocked.ts';
 import { printable } from './printable.ts';
 import type { Project } from './registry.ts';
 import { nextItem, type Scope, unmetDependencies } from './scheduler.ts';
@@ -119,9 +120,23 @@ const stalledState = (scope: Scope): ProjectState | undefined => {
   };
 };
 
-const blockedState = (scope: Scope): ProjectState | undefined => {
+// A capped item waits for the owner whatever the setting.
+const isHeldBy = (
+  scope: Scope,
+  stops: readonly Stop[],
+  onBlocked: OnBlocked,
+): boolean =>
+  stops.length > 0 &&
+  (onBlocked === 'ask' ||
+    stops.some(isCapped) ||
+    nextItem(scope) === undefined);
+
+const blockedState = (
+  scope: Scope,
+  onBlocked: OnBlocked,
+): ProjectState | undefined => {
   const stops = stopsOf(scope);
-  if (stops.length === 0) return undefined;
+  if (!isHeldBy(scope, stops, onBlocked)) return undefined;
   const mixed = stops.some(isCapped) ? MIXED_ORDER : ITEM_ORDER;
   return {
     state: 'waiting',
@@ -149,13 +164,32 @@ const proposedState = ({
 };
 
 // Undefined when an item can be built.
-export const restingState = (scope: Scope): ProjectState | undefined => {
+export const restingState = (
+  scope: Scope,
+  onBlocked: OnBlocked,
+): ProjectState | undefined => {
   const resting =
     heldState(scope.events, scope.path) ??
     stalledState(scope) ??
-    blockedState(scope);
+    blockedState(scope, onBlocked);
   if (resting !== undefined || nextItem(scope) !== undefined) return resting;
   return proposedState(scope) ?? DONE;
+};
+
+export const isPassedOver = (
+  project: Project,
+  { events, path }: Scope,
+  item: string,
+): boolean =>
+  onBlockedOf(project) === 'next' &&
+  standingOf(events, path, item) === 'blocked';
+
+// No accept: it does not help while the run of the item is open.
+export const tellPassedOver = ({ name }: Project, scope: Scope): void => {
+  for (const { item, reason } of stopsOf(scope))
+    console.log(
+      `${name} goes on without ${item}, blocked: ${reason}\n  ends with: craftory skip or park ${item}, or craftory retry ${item} once craftory start has ended`,
+    );
 };
 
 const isTold = (

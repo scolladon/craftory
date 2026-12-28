@@ -10,6 +10,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { appendEvent, readJournal } from '../src/journal.ts';
 import { cutRun } from '../src/pause.ts';
+import type { Project } from '../src/registry.ts';
 import { type Start, start } from '../src/start.ts';
 import { calls, keepCheck, stubClaude } from './claude.ts';
 import { breakGh, ghCalls, stubGh } from './gh.ts';
@@ -37,6 +38,13 @@ const FINISHED_KINDS = [
   'run',
 ];
 const ITEM_ORDER = 'craftory retry, accept, skip or park <item>';
+const RED_TESTS = 'BLOCKED build: tests are red';
+// The record is read back from JSON as it is.
+const UNKNOWN_SETTING: Pick<Project, 'onBlocked'> = JSON.parse(
+  '{"onBlocked":"wait"}',
+);
+const passedOver = (item: string, reason: string): string =>
+  `toy goes on without ${item}, blocked: ${reason}\n  ends with: craftory skip or park ${item}, or craftory retry ${item} once craftory start has ended`;
 const told = (state: string, reason: string, endedBy: string): string =>
   `toy is ${state}: ${reason}\n  ends with: ${endedBy}`;
 
@@ -103,6 +111,23 @@ describe('the loop', () => {
     stubGh(root, { state, url: pullRequest(1) });
     await vi.advanceTimersByTimeAsync(MERGE_POLL_MS);
   };
+
+  const goingOn = (): Start => ({
+    ...run,
+    project: { ...run.project, onBlocked: 'next' },
+  });
+  const skip = (item: string) =>
+    appendEvent(join(home, 'journal'), {
+      kind: 'skip',
+      origin: 'cli',
+      path: run.project.path,
+      item,
+    });
+  const passedOverLines = () =>
+    vi
+      .mocked(console.log)
+      .mock.calls.flat()
+      .filter((line) => String(line).includes('goes on without'));
 
   const cutByGh = async (): Promise<void> => {
     const cut = expect(start(run)).rejects.toThrow('Command failed');
@@ -905,5 +930,176 @@ describe('the loop', () => {
 
     // Assert
     expect(states().at(-1)?.state).toBe('waiting');
+  });
+
+  it.each([
+    { setting: {} },
+    { setting: { onBlocked: 'ask' } as const },
+    { setting: UNKNOWN_SETTING },
+  ])(
+    'Given the setting $setting and the blocked item T-001, When start is asked for no item, Then T-002 is built only once T-001 is skipped',
+    async ({ setting }) => {
+      // Arrange
+      const sut = start;
+      const asking = { ...run, project: { ...run.project, ...setting } };
+      const refusal = expect(sut(asking)).rejects.toThrow(
+        `T-001 is blocked: ${RED_TESTS}`,
+      );
+      await endSession(1, `${RED_TESTS}\n`);
+      await refusal;
+
+      // Act
+      await sut(asking);
+      const promptsBefore = prompts();
+      skip('T-001');
+      const ended = sut(asking);
+      await finish(2, 'MERGED');
+      await ended;
+
+      // Assert
+      expect(promptsBefore).toEqual([promptOf('T-001')]);
+      expect(prompts()).toEqual([promptOf('T-001'), promptOf('T-002')]);
+      expect(passedOverLines()).toEqual([]);
+    },
+  );
+
+  it('Given a project that goes on after a block, When T-001 is blocked, then skipped while T-002 builds, Then T-002 is built, the item that depends on T-001 is not, and start ends', async () => {
+    // Arrange
+    const sut = start;
+
+    // Act
+    const ended = sut(goingOn());
+    await endSession(1, `${RED_TESTS}\n`);
+    const statesBefore = states();
+    skip('T-001');
+    await finish(2, 'MERGED');
+    await ended;
+
+    // Assert
+    expect(prompts()).toEqual([promptOf('T-001'), promptOf('T-002')]);
+    expect(statesBefore).toEqual([]);
+    expect(passedOverLines()).toEqual([passedOver('T-001', RED_TESTS)]);
+    expect(states()).toEqual([
+      expect.objectContaining({
+        state: 'stalled',
+        reason: 'T-003 depends on T-001 (skipped)',
+      }),
+    ]);
+  });
+
+  it('Given a project that goes on after a block, When the pull request of T-001 is closed and T-002 ends with an unknown verb, Then T-002 was built and start throws that it is halted', async () => {
+    // Arrange
+    const sut = start;
+
+    // Act
+    const refusal = expect(sut(goingOn())).rejects.toThrow('T-002 is halted');
+    await finish(1, 'CLOSED');
+    await endSession(2, 'DONE\n');
+    await refusal;
+
+    // Assert
+    expect(prompts()).toEqual([promptOf('T-001'), promptOf('T-002')]);
+    expect(passedOverLines()).toEqual([
+      passedOver('T-001', `${CLOSED_REASON}${pullRequest(1)}`),
+    ]);
+    expect(states().map(({ state }) => state)).toEqual(['halted']);
+  });
+
+  it('Given T-001 blocked by a start that asks, When a start that goes on is asked for no item, Then T-001 is named before T-002 is launched', async () => {
+    // Arrange
+    const sut = start;
+    const refusal = expect(sut(run)).rejects.toThrow('T-001 is blocked');
+    await endSession(1, `${RED_TESTS}\n`);
+    await refusal;
+
+    // Act
+    const halt = expect(sut(goingOn())).rejects.toThrow('T-002 is halted');
+    await launched();
+    const linesAtLaunch = passedOverLines();
+    await endSession(2, 'DONE\n');
+    await halt;
+
+    // Assert
+    expect(prompts()).toEqual([promptOf('T-001'), promptOf('T-002')]);
+    expect(linesAtLaunch).toEqual([passedOver('T-001', RED_TESTS)]);
+  });
+
+  it('Given a project that goes on after a block, When T-001 is blocked and T-002 is merged, Then the project is stalled and start throws that T-001 is blocked', async () => {
+    // Arrange
+    const sut = start;
+
+    // Act
+    const refusal = expect(sut(goingOn())).rejects.toThrow(
+      new Error(`T-001 is blocked: ${RED_TESTS}`),
+    );
+    await endSession(1, `${RED_TESTS}\n`);
+    await finish(2, 'MERGED');
+    await refusal;
+
+    // Assert
+    expect(prompts()).toEqual([promptOf('T-001'), promptOf('T-002')]);
+    expect(passedOverLines()).toEqual([passedOver('T-001', RED_TESTS)]);
+    expect(states()).toEqual([
+      expect.objectContaining({
+        state: 'stalled',
+        reason: `T-001 is blocked: ${RED_TESTS}; T-003 depends on T-001 (blocked)`,
+      }),
+    ]);
+  });
+
+  it('Given a project that goes on after a block, When T-001 is blocked, then ticked while T-002 builds, Then the project is done and start ends', async () => {
+    // Arrange
+    const sut = start;
+
+    // Act
+    const ended = sut(goingOn());
+    await endSession(1, `${RED_TESTS}\n`);
+    publishTicked('T-001', 'T-003');
+    await finish(2, 'MERGED');
+    await ended;
+
+    // Assert
+    expect(prompts()).toEqual([promptOf('T-001'), promptOf('T-002')]);
+    expect(states().map(({ state }) => state)).toEqual(['done']);
+  });
+
+  it('Given a project that goes on after a block, When T-001 is blocked, then its line is lost while T-002 builds, Then start throws that T-001 is blocked', async () => {
+    // Arrange
+    const sut = start;
+
+    // Act
+    const refusal = expect(sut(goingOn())).rejects.toThrow('T-001 is blocked');
+    await endSession(1, `${RED_TESTS}\n`);
+    publish(
+      author,
+      'BACKLOG.md',
+      backlogWith('T-003').replace('**T-001**', 'T-001'),
+    );
+    await finish(2, 'MERGED');
+    await refusal;
+
+    // Assert
+    expect(prompts()).toEqual([promptOf('T-001'), promptOf('T-002')]);
+  });
+
+  it('Given a project that goes on after a block and three independent items, When it is paused while T-002 builds, Then T-003 is not launched and start throws that T-001 is blocked', async () => {
+    // Arrange
+    const sut = start;
+    publish(
+      author,
+      'BACKLOG.md',
+      ITEMS.map(({ id }) => `- [ ] **${id}** Item\n`).join(''),
+    );
+
+    // Act
+    const refusal = expect(sut(goingOn())).rejects.toThrow('T-001 is blocked');
+    await endSession(1, `${RED_TESTS}\n`);
+    pause();
+    await finish(2, 'MERGED');
+    await refusal;
+
+    // Assert
+    expect(prompts()).toEqual([promptOf('T-001'), promptOf('T-002')]);
+    expect(states().map(({ state }) => state)).toEqual(['paused']);
   });
 });

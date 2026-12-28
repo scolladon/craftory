@@ -484,6 +484,35 @@ describe('craftory', () => {
       expect(readProjects(home)[0]?.estimates).toEqual({});
     });
 
+    it('Given a registered path and a terminal, When it is initialised again to go on after a blocked item, Then one question names it and the yes registers it', async () => {
+      // Arrange
+      const sut = craftory;
+      await invoke(...INIT);
+      const { input, output, questions } = terminal('y');
+      const goingOn = ['--policy', 'on-blocked=next', ...AS_BEFORE];
+
+      // Act
+      await sut({ ...invocation(...INIT, ...goingOn), input, output });
+
+      // Assert
+      expect(questions).toEqual(['approve on-blocked=next in toy? [y/N] ']);
+      expect(readProjects(home)[0]?.onBlocked).toBe('next');
+    });
+
+    it('Given a project that goes on after a blocked item and no terminal, When it is initialised again without the choice, Then the record holds none', async () => {
+      // Arrange
+      const sut = invoke;
+      await sut(...INIT, '--policy', 'on-blocked=next');
+      const before = readProjects(home)[0]?.onBlocked;
+
+      // Act
+      await sut(...INIT);
+
+      // Assert
+      expect(before).toBe('next');
+      expect(readProjects(home)[0]).not.toHaveProperty('onBlocked');
+    });
+
     it('Given a name registered at another path and a path registered under another name, When one init takes the name and widens the path, Then one question names both changes', async () => {
       // Arrange
       const sut = craftory;
@@ -1655,6 +1684,7 @@ describe('craftory', () => {
       expect(print.mock.calls).toEqual([
         ...SIX_LINES,
         ...CAP_ENTRIES.map((entry) => [entry]),
+        ['on-blocked=ask'],
         [LIMIT],
         [CAP_LIMIT],
       ]);
@@ -1689,6 +1719,7 @@ describe('craftory', () => {
           approvals,
           caps: CAPS,
           estimates: {},
+          onBlocked: 'ask',
           origin: 'cli',
           at,
         })),
@@ -1701,6 +1732,7 @@ describe('craftory', () => {
         ['external-send=always'],
         ['backlog-write=always'],
         ...CAP_ENTRIES.map((entry) => [entry]),
+        ['on-blocked=ask'],
         [LIMIT],
         [CAP_LIMIT],
         ['applies from the next craftory start'],
@@ -1770,6 +1802,7 @@ describe('craftory', () => {
           approvals: APPROVALS,
           caps: CAPS,
           estimates: {},
+          onBlocked: 'ask',
           origin: 'cli',
           at,
         },
@@ -1786,7 +1819,12 @@ describe('craftory', () => {
       await sut('policy');
 
       // Assert
-      expect(print.mock.calls).toEqual([...SIX_LINES, [LIMIT], [CAP_LIMIT]]);
+      expect(print.mock.calls).toEqual([
+        ...SIX_LINES,
+        ['on-blocked=ask'],
+        [LIMIT],
+        [CAP_LIMIT],
+      ]);
     });
 
     it('Given a project with both caps and no terminal, When one is lowered, Then it is set and the other one is kept', async () => {
@@ -1828,6 +1866,7 @@ describe('craftory', () => {
         'estimate-S=8000000',
         'estimate-M=12000000',
         'estimate-approval=always',
+        'on-blocked=ask',
         LIMIT,
         CAP_LIMIT,
         'applies from the next craftory start',
@@ -1937,6 +1976,101 @@ describe('craftory', () => {
         expect(print).not.toHaveBeenCalled();
       },
     );
+
+    it.each(NOT_YES)(
+      'Given $given, When the policy goes on after a blocked item, Then it throws and nothing changes',
+      async ({ answer }) => {
+        // Arrange
+        const sut = answered;
+        await invoke(...INIT);
+        const before = readProjects(home);
+
+        // Act / Assert
+        await expect(sut(answer, 'policy', 'on-blocked=next')).rejects.toThrow(
+          new Error(
+            'nothing changed: approve on-blocked=next in toy needs your yes at a terminal',
+          ),
+        );
+        expect(readProjects(home)).toEqual(before);
+        expect(readdirSync(home)).not.toContain('journal');
+      },
+    );
+
+    it('Given a terminal, When the policy goes on after a blocked item, Then one yes is asked, and the choice is registered, journaled and printed', async () => {
+      // Arrange
+      const sut = craftory;
+      await invoke(...INIT);
+      print.mockClear();
+      const { input, output, questions } = terminal('y');
+
+      // Act
+      await sut({ ...invocation('policy', 'on-blocked=next'), input, output });
+
+      // Assert
+      expect(questions).toEqual(['approve on-blocked=next in toy? [y/N] ']);
+      expect(recordOf('toy')).toMatchObject({
+        policy: APPROVALS,
+        caps: CAPS,
+        onBlocked: 'next',
+      });
+      expect(readJournal(journalFile())).toMatchObject([
+        { kind: 'policy', approvals: APPROVALS, onBlocked: 'next' },
+      ]);
+      expect(print.mock.calls.flat().slice(SIX_LINES.length)).toEqual([
+        ...CAP_ENTRIES,
+        'on-blocked=next',
+        LIMIT,
+        CAP_LIMIT,
+        'applies from the next craftory start',
+      ]);
+    });
+
+    it.each([
+      { entry: 'push=never', expected: 'next' },
+      { entry: 'on-blocked=ask', expected: 'ask' },
+    ])(
+      'Given a project that goes on after a blocked item and no terminal, When the policy is given $entry, Then its choice is $expected',
+      async ({ entry, expected }) => {
+        // Arrange
+        const sut = invoke;
+        await sut(...INIT, '--policy', 'on-blocked=next');
+
+        // Act
+        await sut('policy', entry);
+
+        // Assert
+        expect(recordOf('toy')?.onBlocked).toBe(expected);
+      },
+    );
+
+    it('Given a terminal and a wider entry then an unknown choice, When the policy is changed, Then it throws, asks nothing and nothing changes', async () => {
+      // Arrange
+      const sut = craftory;
+      await invoke(...INIT);
+      const before = readProjects(home);
+      const { input, output, questions } = terminal('y');
+      const order = invocation('policy', 'integrate=always', 'on-blocked=wait');
+
+      // Act / Assert
+      await expect(sut({ ...order, input, output })).rejects.toThrow(
+        new Error('not ask or next: on-blocked=wait'),
+      );
+      expect(questions).toEqual([]);
+      expect(readProjects(home)).toEqual(before);
+      expect(readdirSync(home)).not.toContain('journal');
+    });
+
+    it('Given a project that goes on after a blocked item, When an item is started, Then its prompt does not hold the choice', async () => {
+      // Arrange
+      const sut = invoke;
+      await sut(...INIT, '--policy', 'on-blocked=next');
+
+      // Act
+      await sut('start', 'T-001');
+
+      // Assert
+      expect(calls(root)[0]?.args.at(-1)).toBe(promptOf('T-001'));
+    });
 
     it('Given a directory that is not registered, When its policy is changed, Then it throws and nothing is journaled', async () => {
       // Arrange
@@ -2343,7 +2477,7 @@ describe('craftory', () => {
 
       // Act / Assert
       await expect(sut(...args)).rejects.toThrow(
-        /^usage: craftory init [^\n]+\n {21}\[--engine <engine>\] \[--config <name>\] \[--channel <channel>\]\n {21}\[--policy <action>=<verdict>\|item-cap=<tokens>\|system-cap=<tokens>\|\n {31}estimate-<size>=<tokens>\|estimate-approval=always\|never\|<tokens>\]\.\.\.\n {7}craftory start \[<item>\]\n {7}craftory accept <item>\n {7}craftory park <item>\n {7}craftory skip <item>\n {7}craftory retry \[--fresh\] \[--cap <tokens>\] <item> \[<message>\]\n {7}craftory pause \[--now\]\n {7}craftory policy \[<action>=<verdict>\|item-cap=<tokens>\|system-cap=<tokens>\|\n {24}estimate-<size>=<tokens>\|estimate-approval=always\|never\|<tokens>\]\.\.\.\n {7}craftory backlog lint\n {7}craftory preflight$/,
+        /^usage: craftory init [^\n]+\n {21}\[--engine <engine>\] \[--config <name>\] \[--channel <channel>\]\n {21}\[--policy <action>=<verdict>\|item-cap=<tokens>\|system-cap=<tokens>\|\n {31}estimate-<size>=<tokens>\|estimate-approval=always\|never\|<tokens>\|\n {31}on-blocked=ask\|next\]\.\.\.\n {7}craftory start \[<item>\]\n {7}craftory accept <item>\n {7}craftory park <item>\n {7}craftory skip <item>\n {7}craftory retry \[--fresh\] \[--cap <tokens>\] <item> \[<message>\]\n {7}craftory pause \[--now\]\n {7}craftory policy \[<action>=<verdict>\|item-cap=<tokens>\|system-cap=<tokens>\|\n {24}estimate-<size>=<tokens>\|estimate-approval=always\|never\|<tokens>\|\n {24}on-blocked=ask\|next\]\.\.\.\n {7}craftory backlog lint\n {7}craftory preflight$/,
       );
     },
   );

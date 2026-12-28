@@ -1,4 +1,9 @@
-import { appendFileSync, readFileSync, writeFileSync } from 'node:fs';
+import {
+  appendFileSync,
+  existsSync,
+  readFileSync,
+  writeFileSync,
+} from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type * as Journal from '../src/journal.ts';
@@ -230,6 +235,62 @@ describe('an item at its cap', () => {
       ).not.toContain('SECRET');
     },
   );
+
+  const goingOn = (): Start => ({
+    ...run,
+    project: { ...run.project, onBlocked: 'next' },
+  });
+
+  it('Given a project that goes on after a block, When a session is over its cap, Then no other item is launched', async () => {
+    // Arrange
+    const sut = start;
+    recordSpend(scene.home, FIRST_ID, 20);
+
+    // Act
+    const end = await toEnd(sut(goingOn()));
+
+    // Assert
+    expect(end).toBe(`T-001 is capped: ${REASON}`);
+    expect(countOf('launch')).toBe(1);
+    expect(scene.printed()).toContainEqual(
+      expect.stringContaining(`toy is waiting: T-001 is capped: ${REASON}`),
+    );
+  });
+
+  it('Given a project that goes on after a block, When the spend of T-001 cannot be read, Then T-001 is blocked with no status, T-001 is named before each next item is built, and start throws that T-001 is blocked', async () => {
+    // Arrange
+    const sut = start;
+    recordTranscript(scene.home, FIRST_ID, BROKEN_LINE);
+    const end = toEnd(sut(goingOn()));
+    await nextPolls(0);
+    const launch = firstLaunch();
+    scene.answerAs('faithful');
+
+    // Act
+    const ended = await end;
+
+    // Assert
+    expect(ended).toContain(
+      `T-001 is blocked: the spend of ${NAME} cannot be read`,
+    );
+    expect(existsSync(join(stateDirIn(launch), 'status'))).toBe(false);
+    expect(
+      scene
+        .journal()
+        .flatMap((line) => (line.kind === 'launch' ? [line.item] : [])),
+    ).toEqual(['T-001', 'T-002', 'T-003']);
+    expect(
+      scene.printed().map((line) => String(line).split(/[:,]/, 1)[0]),
+    ).toEqual([
+      'T-001',
+      `${NAME} stops`,
+      'toy goes on without T-001',
+      'T-002',
+      'toy goes on without T-001',
+      'T-003',
+      'toy is waiting',
+    ]);
+  });
 
   // Another process ended the run, then the owner raised its cap.
   const raisedMeanwhile = (): readonly Transition[] => {
