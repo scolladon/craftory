@@ -1,7 +1,7 @@
-import { existsSync, globSync, readFileSync } from 'node:fs';
+import { existsSync, globSync } from 'node:fs';
 import { join } from 'node:path';
 import { isOpening, linesOf } from './hand-off.ts';
-import { parsedLine, transcriptsIn } from './recorder.ts';
+import { endedLinesOf, transcriptsIn } from './recorder.ts';
 
 const USAGE_FIELDS = [
   'input_tokens',
@@ -38,7 +38,6 @@ export type SessionSpend = {
 type Session = Pick<SessionSpend, 'kind' | 'item' | 'name'>;
 type Recorded = Session & { readonly fullId: string };
 
-const LINE_END = '\n';
 const TRANSCRIPT_END = '.jsonl';
 const SUB_AGENT_FILES = 'subagents/**/*.jsonl*';
 
@@ -58,13 +57,6 @@ const tokensIn = (file: string, usage: Usage): number => {
   return sumOf(counts);
 };
 
-// What follows the last line end is a line that the session still writes.
-const entriesOf = (file: string): readonly Entry[] =>
-  readFileSync(file, 'utf8')
-    .split(LINE_END)
-    .slice(0, -1)
-    .map(parsedLine<Entry>(file));
-
 const callOf = ({ requestId, message, attachment }: Entry): Billed =>
   attachment?.came ?? { requestId, usage: message?.usage };
 
@@ -77,7 +69,7 @@ const filesOf = (transcript: string): readonly string[] => {
 const turnsOf = (
   file: string,
 ): readonly (readonly [string | undefined, number])[] =>
-  entriesOf(file)
+  endedLinesOf<Entry>(file)
     .map(callOf)
     .flatMap(({ requestId, usage }) =>
       usage === undefined ? [] : [[requestId, tokensIn(file, usage)] as const],

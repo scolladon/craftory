@@ -40,7 +40,7 @@ export const recordEvent = (
 };
 
 // The error of `JSON.parse` holds a piece of the line: a transcript can hold a secret.
-export const parsedLine =
+const parsedLine =
   <Entry>(file: string) =>
   (line: string): Entry => {
     try {
@@ -49,6 +49,13 @@ export const parsedLine =
       throw new Error(`a line of ${file} is not JSON`);
     }
   };
+
+// What follows the last line end is a line that the session still writes.
+export const endedLinesOf = <Entry>(file: string): readonly Entry[] =>
+  readFileSync(file, 'utf8')
+    .split(LINE_END)
+    .slice(0, -1)
+    .map(parsedLine<Entry>(file));
 
 export const readEvents = (home: string): readonly RecordedEvent[] => {
   const events = join(home, EVENTS_FILE);

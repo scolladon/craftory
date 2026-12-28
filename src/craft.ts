@@ -1,10 +1,10 @@
-import { readFileSync, statSync } from 'node:fs';
+import { statSync } from 'node:fs';
 import { approvalsOf, entriesOf } from './approvals.ts';
 import type { Run } from './hand-off.ts';
 import { journalPath } from './home.ts';
 import { copyHooks, hookHash } from './hook-copy.ts';
 import { appendEvent, type Transition } from './journal.ts';
-import { parsedLine, transcriptOf } from './recorder.ts';
+import { endedLinesOf, transcriptOf } from './recorder.ts';
 import type { Project } from './registry.ts';
 import { launchSession, nextName } from './session-host.ts';
 import { sessionSettings } from './session-settings.ts';
@@ -26,7 +26,6 @@ type TranscriptEntry = {
 
 const RUN_COMMAND = '/craft:run';
 const WORD_SEPARATOR = ' ';
-const LINE_END = '\n';
 // What craft prints when it opens a run: its id, the time to the second, the path of its ledger.
 // The name of a file holds 255 bytes, `.md` included: a longer id names no ledger.
 const RUN_KEY =
@@ -85,17 +84,13 @@ const openedSince = (stdout: string, launchedAt: string): string | undefined =>
   )?.[1];
 
 // Claude Code removes old transcripts: one that is gone names no run.
-// What follows the last line end is a line that the session still writes.
 const runIdIn = (
   transcript: string,
   launchedAt: string,
 ): string | undefined => {
   if (statSync(transcript, { throwIfNoEntry: false }) === undefined)
     return undefined;
-  return readFileSync(transcript, 'utf8')
-    .split(LINE_END)
-    .slice(0, -1)
-    .map(parsedLine<TranscriptEntry>(transcript))
+  return endedLinesOf<TranscriptEntry>(transcript)
     .map((entry) => openedSince(stdoutOf(entry), launchedAt))
     .find((runId) => runId !== undefined);
 };
