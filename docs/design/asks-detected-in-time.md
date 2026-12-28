@@ -144,7 +144,7 @@ export const pendingAsks = (home: string, fullId: string): readonly Ask[] => …
 |---|---|---|
 | `PostToolUse` of the same tool, whose input holds every field of the request | the same `agent_id`, or none on both | the answered question, the allowed call. `AskUserQuestion` adds `answers` to its input, so equality would fail |
 | `PostToolBatch`, `Stop`, `SubagentStop`, `UserPromptSubmit` | the same | a denied call whose batch or turn went on |
-| `SessionStart`, `SessionEnd` | any | the prompt died with its process. The resume text tells the session to ask again (R-139): a new request, a new ask |
+| `SessionStart`, `SessionEnd` | any | the prompt died with its process. The resume text tells the session to ask again (R-139): a new request, a new ask. A `SessionStart` whose `source` is `compact` closes nothing: the process goes on (PB12, `events-t003.jsonl`:174) |
 
 `Notification` and `PreToolUse` close nothing. Neither does the `PostToolUse` of a parallel call.
 
@@ -173,7 +173,7 @@ export const pendingAsks = (home: string, fullId: string): readonly Ask[] => …
 
 **Prose.** All of these hold:
 
-1. The last event with no `agent_id`, but for a `Notification`, is a `Stop` with no background task.
+1. The last event with no `agent_id`, but for a `Notification` and a compaction, is a `Stop` with no background task.
 2. Its `at` is 60 s old or more (`PROSE_DELAY_MS`). No timer is kept, so a restart of `start` loses nothing.
 3. The listing says `idle`, or has no `status`.
 4. No boundary is pending. This is read last, only when 1 to 3 hold and the ask has no line yet.
@@ -196,7 +196,9 @@ export const isAtBoundary = (home: string, run: Run): boolean => …
 - The run id is the one `runIdIfAny` finds in the transcript. The directory is what
   `git rev-parse --path-format=absolute --git-common-dir` answers in the project.
 - No run id or no record means no boundary: a cleanup session has none, a closed run has removed its own.
-- The file is only read.
+- The file is only read, and only when it is a regular file: anything else, or a file that cannot be read, shows no
+  boundary. The owner is then told of a wait that may be a boundary, never the reverse.
+- The transcript is live: what follows its last line end is left out. A run id too long for a file name is no run id.
 
 ### `src/start.ts`
 
@@ -204,15 +206,11 @@ export const isAtBoundary = (home: string, run: Run): boolean => …
 const POLLS_PER_LOOK = 5;
 
 // `claude` takes time: the run may be over, or another start may have it.
-const asksAt = (run: Ordered, open: Run, listed: ListedSession | undefined): readonly Ask[] => {
-  if (listed === undefined || livenessOf(listed) !== 'alive') return [];
-  if (silentRun(run, open.stateDir) === undefined) return [];
-  recordAsks(run.home, open, listed);
-  return pendingAsks(run.home, open.fullId);
-};
+const canAsk = (run: Ordered, open: Run, listed: ListedSession | undefined): listed is ListedSession =>
+  livenessOf(listed) === 'alive' && silentRun(run, open.stateDir) !== undefined;
 ```
 
-`handedOff` keeps the `since` of each ask it printed, beside `told`. It prints the others:
+A look that `canAsk` calls `recordAsks`, then `pendingAsks`. `handedOff` keeps the `since` of each ask it printed, beside `told`. It prints the others:
 
 ```
 toy-T-003-1 waits for the owner on a question: claude attach 12c837a3 opens it
@@ -264,6 +262,10 @@ Limits, none of them seen:
 - A turn ended by an API error fires `StopFailure`, and an interrupted one `Interrupt`. Neither is recorded
   (R-034): no `prose` is raised.
 - A run that stalls at a pending boundary stays silent, as today, until H8 and H14 (M5).
+- Two requests raised in the same millisecond share their identity: they are not told apart.
+- `Esc` at the prompt of a sub-agent may leave its ask pending until the session ends: no record says which event follows.
+- A turn that ended with a wake-up planned (`session_crons`) raises a `prose`, though the session may go on by itself.
+- A `git` that fails, or a transcript line that is ended and is not JSON, ends `start` with the error.
 
 ### Tried
 
