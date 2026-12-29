@@ -679,7 +679,7 @@ otherwise.
 | PB5 | Four real craft items of the same size: one per mode, and one in `continue` with a 200k auto-compact window. Paid: an estimate and the owner's yes first. | all finish; tokens recorded per run | CUT-4, CUT-7 | M5, as its exit |
 | PB6 | A session killed with edits written and not committed. | what the engine does on resume | SUP-5 | M6 |
 | PB7 | craft's own worktree beside Claude Code's background isolation on the current CLI. | a driven toy run writes only in craft's worktree | SES-1 | M1 |
-| PB8 | craft's metrics for a run split over several sessions. | the run total matches the transcripts | CUT-6, BUD-2 | M5 |
+| PB8 | craft's metrics for a run split over several sessions. | **Done** (`docs/probes/PB8.md`): craft's rows match on the sub-agents and leave out the main thread, 86.6 % of the run; its miner matches, one entry per session (CLI 2.1.358) | CUT-6, BUD-2 | M5 |
 | PB9 | A long wait on a question under Remote Control. | **Done** (`docs/probes/PB9.md`): two answers from the phone after 20 h 07 min resumed both runs (CLI 2.1.358) | ASK-3 | M4 |
 | PB10 | `compact` in a `--bg` session on the current CLI, with and without the auto-compact window of CUT-7. | the run record shows a boundary crossed as compacted | CUT-3, CUT-5, CUT-7 | M5 |
 | PB11 | A `--bg` session when an API key is exported in the shell. | **Done** (`docs/probes/PB11.md`): the session runs on a key once approved when the supervisor holds it; an empty `ANTHROPIC_API_KEY` in the session's settings keeps the subscription (CLI 2.1.358) | ASK-3 | M4 |
