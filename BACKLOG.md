@@ -6,7 +6,7 @@
 > SoT — *intent:* `docs/PRD.md` (v0.5) · *architecture:* `docs/PRD.md` §10, a sketch, until a design doc lands
 > · *decisions:* `docs/PRD.md` §16, every row ruled · *spikes:* the two reports named in `docs/PRD.md` §2
 
-## Status — the gate passed, M5 next
+## Status — the gate passed, M5 sliced
 
 | Phase | What | State |
 |---|---|---|
@@ -16,7 +16,7 @@
 | M3 | Safety and budget, on a toy repository | ✅ done |
 | M4 | Asks over Remote Control, and the status view | ✅ done |
 | Gate | I1 to I8 shown on the toy repository; the first real project starts here: craftory itself (D6) | ✅ done |
-| M5 | Cuts | ⏭️ next, to slice |
+| M5 | Cuts | ⏭️ next: PB8, PB10 and F-044 can start |
 | M6 to M12 | Resilience, orders, plain engine, lifecycle, measured cuts, acceptance | ⬜ parked, one line each |
 
 > ✅ M0 is done. `npm test` passes locally and in CI on `main`, on Node 22.18.0, 22.x, 24.2.0 and 24.x:
@@ -31,14 +31,15 @@
 ## How to read this file
 
 - An item is one line: `- [ ] **<id>** <title>`. craft ticks that line and nothing else.
-- Every list line that opens with a checkbox is read as an item, M5 to M12 included. An id holds letters, digits, `_` and `-`, does not start with `-`, and is used once.
+- Every list line that opens with a checkbox is read as an item, M6 to M12 included. An id holds letters, digits, `_` and `-`, does not start with `-`, and is used once.
 - Under it, one indented line each: `covers` (PRD requirement ids and hand-off rows), `size` (`S`, `M` or `L`), `deps` (`none`, or the ids of items of this file, separated by commas), `engine` (`craft` or `plain`), then the brief: what is delivered, the evidence that shows it done, and what is left to a later item.
 - `craftory backlog lint` reads the id, the checkbox, the title, `size`, `deps`, `engine` and `Evidence`, which is the done-check. Each field may be left out. Every other line is prose.
 - `F-nnn` is an item: one run, one PR. `PBn` is a probe of PRD §12: plain work, its record lands by PR. `Mn` is a parked milestone.
 - A probe heads its milestone. An item that needs its result names it in `deps`. An item with no probe in its `deps` can start before the probe ends: F-001 is the first craft run.
 - A clause that needs a later milestone lands with that one (PRD §13). Until then craftory journals the event and prints it on the CLI. The brief names it under "Not here".
-- Until the gate the owner starts each run by hand, on toy repositories only. craftory drives no real project before F-042.
-- M5 to M12 are parked, one line each. Each is sliced into items when it is reached: its slicing depends on probes that have not run.
+- The first real project is craftory itself (D6). Its first item is F-044, started by hand by the owner, with `item-cap=45000000` and `system-cap=1000000` (owner, 2026-12-29).
+- `craftory accept` takes the `craft` items only: `start` does not read the `engine` of an item, so it would launch a `plain` one as a craft run (until M9).
+- M6 to M12 are parked, one line each. Each is sliced into items when it is reached: its slicing depends on probes that have not run.
 
 ## Candidate phases
 
@@ -422,6 +423,81 @@
 
 **Surface gate:** a question of a session is answered from the phone and the build goes on; `status` shows a blocked item with its reason. Then the gate: I1 to I8 are shown to hold on the toy repository.
 
+### M5 — Cuts
+
+Order (owner, 2026-12-29): the probes head the milestone, and F-044 and F-049 can start before they end.
+M6 is sliced just before PB5: M5 leaves no four items of one size to measure.
+
+- [ ] **PB8** Probe: craft's metrics for a run split over several sessions
+  - covers: CUT-6, BUD-2, H3
+  - size: S
+  - deps: none
+  - engine: plain
+  - Delivers: one toy craft run in `--boundaries split`, joined by hand in a new `--bg` session with the same state directory, and a record of what each session leaves. One toy item is about $2: the owner's yes first.
+  - Evidence: the total of craft's metrics for the run is compared with the sum of the transcripts of its sessions, and the gap is stated. The record holds a real `YIELDED` line, a real `resume.prompt`, and the run record before and after the join. It lands by PR.
+- [ ] **PB10** Probe: `compact` in a `--bg` session, with the auto-compact window
+  - covers: CUT-3, CUT-5, CUT-7
+  - size: S
+  - deps: none
+  - engine: plain
+  - Delivers: a record of a `compact` run in a `--bg` session with an auto-compact window in its inline settings. The case without the window is shown already: `docs/probes/F-041/ledger.txt` holds `compacted 129256->31175`, on CLI 2.1.358. One toy item is about $2: the owner's yes first.
+  - Evidence: the window reaches the session: it compacts at the size the window sets. The run record shows what each boundary then did: compacted, or not and why. The record lands by PR.
+- [ ] **F-044** Cut mode: a project default and a per-item override
+  - covers: CUT-2, CUT-3, CUT-4
+  - size: M
+  - deps: none
+  - engine: craft
+  - Delivers: the cut mode of an item, `continue` or `compact`: a project default and a per-item override, both set by the owner. It is `continue` when nothing is set. craftory passes it as `--boundaries <mode>` and journals it with the launch, so it is fixed for the run. Today no flag is passed, and a run takes craft's own default, `compact`.
+  - Evidence: tests against the stub: with nothing set the launched prompt holds `--boundaries continue`; the project default and the override each change it, and the override wins; a mode changed during a run changes neither its retry nor its resume; `split` is refused with its reason.
+  - Not here: `split` (F-045); `auto` (M11).
+- [ ] **F-045** `split`: follow `YIELDED` and join in a new session
+  - covers: H3, CUT-3, SCH-3
+  - size: M
+  - deps: PB8, F-044
+  - engine: craft
+  - Delivers: the mode `split` is accepted. On `YIELDED <run-id> <phase>` craftory journals the hand-off, removes `status` and `resume.prompt`, stops the session, waits until its process has exited, and starts a joining session in the same directory with the same state directory. craftory builds the join prompt itself, from the run id and its own policy.
+  - Evidence: tests against the stub, on the files PB8 recorded: an item that yields, then finishes, is done in two sessions and one run; craftory killed at each step of the join, then restarted, never has two live sessions and never loses the join; text or flags in `resume.prompt` change nothing in the launched prompt; the cap counts both sessions.
+  - Not here: a yield whose status write failed (F-046).
+- [ ] **F-046** A boundary that stalls is continued or joined
+  - covers: H8, H14, CUT-5
+  - size: S
+  - deps: PB10, F-045
+  - engine: craft
+  - Delivers: with no `status`, a turn that ended and a run record whose last line is a boundary, craftory waits for the stall delay (a setting, 5 min by default). Then a `compact` boundary is continued through HND-7, and a `split` one is joined as F-045 does, with the run id of the run record. Today such a wait raises no ask and prints nothing.
+  - Evidence: tests against the stub, on recorded lines: nothing happens before the delay; after it a `compact` boundary resumes the same session, once; a `split` one starts one joining session; a boundary crossed in time does neither.
+- [ ] **F-047** Auto-compact window: a project setting passed to each session
+  - covers: CUT-7
+  - size: S
+  - deps: PB10
+  - engine: craft
+  - Delivers: a project setting gives the auto-compact window. craftory passes it in the inline settings of each session it starts. With none set, it passes nothing.
+  - Evidence: tests against the stub: the window set is in the settings of an item session and of a cleanup session; with none set the settings hold no such key.
+- [ ] **F-048** The cuts of each item, and `craftory cuts`
+  - covers: CUT-6
+  - size: M
+  - deps: PB8, F-045
+  - engine: craft
+  - Delivers: craftory records per item: the mode, the window, the outcome of each boundary as craft reports it, the number of sessions, the tokens of the main thread and of the sub-agents, the work time and the owner's wait. craft removes its run record when it closes a run, so the outcomes are read before. `craftory cuts` compares the modes on finished items of the same size.
+  - Evidence: tests: the record of an item holds the outcomes of its run record although craft removed it; `cuts` shows two items of one size in two modes, and never compares two sizes; a `compact` run with no compacted boundary is shown as not compacted; the tokens equal those of the meter.
+  - Not here: the work timer that pauses during an ask (ASK-7, M6); the pick of a mode (M11).
+- [ ] **F-049** The events file is capped in size
+  - covers: NF-11
+  - size: M
+  - deps: none
+  - engine: craft
+  - Delivers: the events file stays under a fixed size. What craftory still reads from older events is kept: the state of a live session, its pending asks, and the transcript path of each session, which the meter needs.
+  - Evidence: tests: past the cap the file is under it again; the spend of a finished item, the pending asks and the liveness of a live session are the same before and after; an event recorded during the cut is not lost; craftory polls no more often than once a second.
+  - Not here: a cap on the journal: the state is rebuilt from it.
+- [ ] **PB5** M5 exit: four real items, one per mode and one with a 200k auto-compact window
+  - covers: CUT-4, CUT-7, SC2
+  - size: L
+  - deps: F-046, F-047, F-048, F-049
+  - engine: plain
+  - Delivers: four items of the same size, taken from M6 and built by craftory on its own repository: one in `continue`, one in `compact`, one in `split`, and one in `continue` with a 200k auto-compact window. Paid: an estimate and the owner's yes first.
+  - Evidence: the four are delivered; `craftory cuts` shows the tokens of each run and the outcome of each boundary; no run ever had two live sessions; the events file is under its cap. The record lands by PR. The owner then rules on the default mode (CUT-4).
+
+**Surface gate:** four items of the same size are delivered, one per mode and one with a 200k auto-compact window, each boundary's outcome recorded; the events file is capped in size.
+
 ## Parked
 
 ### Condition-gated — milestones after the gate
@@ -429,8 +505,7 @@
 Each line is one milestone, not an item. It is sliced into items when it is reached, and not
 before: its slicing depends on probes that have not run.
 
-- [ ] **M5** Cuts: CUT-2 to CUT-7, H3, H8, H14, NF-11; probes PB8 and PB10, and PB5 as its exit (unblocked when: F-042 is done; slice it first)
-- [ ] **M6** Resilience: SUP-2 to SUP-6, ASK-7; probes PB4 and PB6 (unblocked when: M5 is done; slice it first)
+- [ ] **M6** Resilience: SUP-2 to SUP-6, ASK-7; probes PB4 and PB6 (unblocked when: F-046 to F-049 are done; slice it before PB5, which runs on four of its items)
 - [ ] **M7** Orders and digest: ORD-1 to ORD-3, OBS-3, OBS-4; probe PB13 (unblocked when: M6 is done; slice it first)
 - [ ] **M9** Plain engine: HND-3 (unblocked when: M7 is done; slice it first)
 - [ ] **M10** Lifecycle: LIF-1 to LIF-4 (unblocked when: M9 is done; slice it first)
@@ -442,7 +517,7 @@ before: its slicing depends on probes that have not run.
 - F-035, F-036, F-037 and F-039 are dropped: only the launched sessions reach the owner, through Remote Control (PRD D11, owner, 2026-12-26). The list of proposed items went to F-040. PB13 waits for M7.
 - M8, the Slack channel, is dropped (PRD D11, owner, 2026-12-26). Switch is not planned: it can be put on top later.
 
-## Trace — M1 to M4, id to items
+## Trace — M1 to M5, id to items
 
 | Id | Milestone | Items |
 |---|---|---|
@@ -478,7 +553,7 @@ before: its slicing depends on probes that have not run.
 | ORD-4 | M2 | F-014 |
 | SCH-1 | M2 | F-011, F-021 |
 | SCH-2 | M2 | F-011 |
-| SCH-3 | M2 | F-011 |
+| SCH-3 | M2 | F-011, F-045 |
 | SCH-4 | M2 | F-014 |
 | SES-3 | M2 | PB2, F-015 |
 | SES-4 | M2 | F-015 |
@@ -486,7 +561,7 @@ before: its slicing depends on probes that have not run.
 | SES-6 | M2 | F-016 |
 | SUP-1 | M2 | F-018 |
 | BUD-1 | M3 | F-028 |
-| BUD-2 | M3 | F-027 |
+| BUD-2 | M3 | F-027, PB8 |
 | BUD-3 | M3 | F-028, F-032 |
 | BUD-4 | M3 | F-029 |
 | BUD-5 | M3 | F-028 |
@@ -510,8 +585,18 @@ before: its slicing depends on probes that have not run.
 | H10 | M4 | F-033 |
 | OBS-1 | M4 | F-040 |
 | SCH-5 | M4 | F-038 |
+| CUT-2 | M5 | F-044 |
+| CUT-3 | M5 | PB10, F-044, F-045 |
+| CUT-4 | M5 | F-044, PB5 |
+| CUT-5 | M5 | PB10, F-046 |
+| CUT-6 | M5 | PB8, F-048 |
+| CUT-7 | M5 | PB10, F-047, PB5 |
+| H3 | M5 | PB8, F-045 |
+| H8 | M5 | F-046 |
+| H14 | M5 | F-046 |
+| NF-11 | M5 | F-049 |
 
-Ids outside the Covers column of M1 to M4 that an item also shows:
+Ids outside the Covers column of M1 to M5 that an item also shows:
 
 | Id | PRD place | Items |
 |---|---|---|
@@ -523,8 +608,9 @@ Ids outside the Covers column of M1 to M4 that an item also shows:
 | I6 | invariant, §9, the gate | F-042 |
 | I7 | invariant, §9, the gate | F-042 |
 | I8 | invariant, §9, the gate | F-042 |
+| SC2 | success criterion, §14 | PB5 |
 | SC4 | success criterion, §14 | F-041 |
 | SC5 | success criterion, §14 | F-032 |
 | SC6 | success criterion, §14 | F-032 |
 
-Gaps: none. Every id in the Covers column of M1 to M4 is covered by at least one item.
+Gaps: none. Every id in the Covers column of M1 to M5 is covered by at least one item.
