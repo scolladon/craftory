@@ -11,11 +11,11 @@ evidence:
   - test/guard.test.ts:225
   - test/guard.test.ts:132
   - test/guard.test.ts:80
-  - src/preflight.ts:44
+  - src/preflight.ts:46
 source: { run: guard-deny-unapproved, phase: review, date: 2026-12-25 }
 status: active
 supersedes: []
-last-verified: 2026-12-27
+last-verified: 2026-12-29
 ---
 # 004 — Check a reader against the real parser
 
