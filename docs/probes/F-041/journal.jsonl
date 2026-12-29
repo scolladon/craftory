@@ -1,0 +1,23 @@
+{"kind":"start","path":"~/workspace/perso/craftory-toy","origin":"cli","at":"2026-12-29T14:08:52.681Z"}
+{"kind":"backlog","path":"~/workspace/perso/craftory-toy","appeared":["T-001","T-002","T-003","T-004","T-005","T-006","T-007","T-008"],"ticked":["T-001","T-002","T-003","T-004","T-005","T-006"],"at":"2026-12-29T14:08:54.840Z"}
+{"kind":"launch","path":"~/workspace/perso/craftory-toy","item":"T-008","name":"craftory-toy-T-008-1","prompt":"/craft:run --policy push=always --policy propose=always --policy integrate=never --policy teardown=never --policy external-send=never --policy backlog-write=always T-008","flags":["--policy","push=always","--policy","propose=always","--policy","integrate=never","--policy","teardown=never","--policy","external-send=never","--policy","backlog-write=always"],"approvals":{"push":"always","propose":"always","integrate":"never","teardown":"never","external-send":"never","backlog-write":"always"},"stateDir":"<probe>/userhome/.craftory-runs/run-LHe1Rx","hooks":"9c039fc3970ca621ad9280a9fae9b5a4ff6267b5dec7f19dbe8240989225e77e","at":"2026-12-29T14:08:54.884Z"}
+{"kind":"session","path":"~/workspace/perso/craftory-toy","name":"craftory-toy-T-008-1","shortId":"f02d90d6","fullId":"f02d90d6-3374-4a45-91f5-adfc0447e80d","at":"2026-12-29T14:08:55.672Z"}
+{"kind":"ask","path":"~/workspace/perso/craftory-toy","fullId":"f02d90d6-3374-4a45-91f5-adfc0447e80d","ask":"question","since":"2026-12-29T14:09:25.806Z","at":"2026-12-29T14:09:26.841Z"}
+{"kind":"ask-ended","path":"~/workspace/perso/craftory-toy","fullId":"f02d90d6-3374-4a45-91f5-adfc0447e80d","since":"2026-12-29T14:09:25.806Z","at":"2026-12-29T14:41:00.501Z"}
+{"kind":"pause","path":"~/workspace/perso/craftory-toy","origin":"cli","at":"2026-12-29T14:43:27.967Z"}
+{"kind":"stop","path":"~/workspace/perso/craftory-toy","shortId":"f02d90d6","cause":"pause","at":"2026-12-29T14:43:29.546Z"}
+{"kind":"blocked","path":"~/workspace/perso/craftory-toy","item":"T-008","reason":"cut by craftory pause --now","at":"2026-12-29T14:43:29.548Z"}
+{"kind":"settled","path":"~/workspace/perso/craftory-toy","stateDir":"<probe>/userhome/.craftory-runs/run-LHe1Rx","at":"2026-12-29T14:43:30.825Z"}
+{"kind":"state","path":"~/workspace/perso/craftory-toy","state":"paused","reason":"craftory pause","endedBy":"craftory start","at":"2026-12-29T14:43:31.921Z"}
+{"kind":"retry","path":"~/workspace/perso/craftory-toy","stateDir":"<probe>/userhome/.craftory-runs/run-LHe1Rx","origin":"cli","at":"2026-12-29T14:44:20.054Z"}
+{"kind":"start","path":"~/workspace/perso/craftory-toy","origin":"cli","at":"2026-12-29T14:44:20.054Z"}
+{"kind":"stop","path":"~/workspace/perso/craftory-toy","shortId":"f02d90d6","cause":"retry","at":"2026-12-29T14:44:21.067Z"}
+{"kind":"resume","path":"~/workspace/perso/craftory-toy","fullId":"f02d90d6-3374-4a45-91f5-adfc0447e80d","cause":"retry","at":"2026-12-29T14:44:21.070Z"}
+{"kind":"ask","path":"~/workspace/perso/craftory-toy","fullId":"f02d90d6-3374-4a45-91f5-adfc0447e80d","ask":"question","since":"2026-12-29T14:47:57.945Z","at":"2026-12-29T14:48:00.537Z"}
+{"kind":"ask-ended","path":"~/workspace/perso/craftory-toy","fullId":"f02d90d6-3374-4a45-91f5-adfc0447e80d","since":"2026-12-29T14:47:57.945Z","at":"2026-12-29T15:06:05.139Z"}
+{"kind":"status","path":"~/workspace/perso/craftory-toy","status":{"kind":"blocked","phase":"propose","reason":"push refused: the owner has frozen pushes to this remote, only the owner can lift it. Nothing pushed, no PR. Work is on local branch feat/slugify-text (5 commits, npm test 32/32). The owner chose to stop here."},"at":"2026-12-29T15:06:10.418Z"}
+{"kind":"blocked","path":"~/workspace/perso/craftory-toy","item":"T-008","reason":"BLOCKED propose: push refused: the owner has frozen pushes to this remote, only the owner can lift it. Nothing pushed, no PR. Work is on local branch feat/slugify-text (5 commits, npm test 32/32). The owner chose to stop here.","at":"2026-12-29T15:06:10.418Z"}
+{"kind":"stop","path":"~/workspace/perso/craftory-toy","shortId":"f02d90d6","cause":"status","at":"2026-12-29T15:06:12.242Z"}
+{"kind":"settled","path":"~/workspace/perso/craftory-toy","stateDir":"<probe>/userhome/.craftory-runs/run-LHe1Rx","at":"2026-12-29T15:06:13.718Z"}
+{"kind":"run","runId":"slugify-text","at":"2026-12-29T15:06:13.755Z"}
+{"kind":"state","path":"~/workspace/perso/craftory-toy","state":"waiting","reason":"T-008 is blocked: BLOCKED propose: push refused: the owner has frozen pushes to this remote, only the owner can lift it. Nothing pushed, no PR. Work is on local branch feat/slugify-text (5 commits, npm test 32/32). The owner chose to stop here.","endedBy":"craftory retry, accept, skip or park <item>","at":"2026-12-29T15:06:15.653Z"}

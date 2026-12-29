@@ -1,0 +1,43 @@
+# craft run record (append-only)
+slugify-text resolve RESOLVE: --policy push=always --policy propose=always --policy integrate=never --policy teardown=never --policy external-send=never --policy backlog-write=always
+slugify-text resolve EFFECTIVE: workspace,design,planning,implementation,documentation,propose,integrate
+slugify-text resolve default-skip: requirements (descriptor enabled:false)
+slugify-text resolve skip: decisions (manifest pipeline.skip)
+slugify-text resolve skip: review (manifest pipeline.skip)
+slugify-text resolve skip: refactoring (manifest pipeline.skip)
+slugify-text resolve skip: validation (manifest pipeline.skip)
+slugify-text resolve default-skip: architecture (descriptor enabled:false)
+slugify-text resolve skip: lessons (manifest pipeline.skip)
+slugify-text resolve skip: impact-triage (manifest pipeline.skip)
+slugify-text resolve backlog: source "file" (ref: BACKLOG.md) — Backlog.resolve required at input-classify.
+slugify-text resolve WAIVER: validation (pipeline.skip) — executing-harness skipped; propose-gate for validation is released. Quality guarantee waived — this must be visible in the run record.
+slugify-text resolve BOUNDARIES: compact before=implementation,documentation,documentation
+slugify-text resolve load: no intention corpus, empty view
+slugify-text resolve WAIVER: review (pipeline.skip) — phase skipped; quality guarantee waived
+slugify-text resolve WAIVER: refactoring (pipeline.skip) — phase skipped; quality guarantee waived
+slugify-text resolve AWAITING(propose): none
+slugify-text resolve SESSION: f02d90d6-3374-4a45-91f5-adfc0447e80d
+slugify-text resolve OWNER-CHOICE: separator = hyphen (asked before design, answered by the owner)
+slugify-text workspace PHASE-START(workspace): 2026-12-29T14:41:03Z
+slugify-text workspace POLICY(always:isolate)
+slugify-text workspace inline: workspace — ran in-session
+slugify-text workspace PHASE-DONE(workspace): worktree craftory-toy-slugify-text on feat/slugify-text; no lockfile, install skipped
+slugify-text design PHASE-START(design): 2026-12-29T14:41:33Z
+slugify-text design PHASE-DONE(design): docs/design/slugify-text.md at 5d1861e; D1-D5 resolved from sources, no ASK rows; decisions phase skipped by manifest
+slugify-text planning PHASE-START(planning): 2026-12-29T14:43:11Z
+slugify-text planning GATE(planning): green
+slugify-text planning PHASE-DONE(planning): docs/plan/slugify-text.md at 8e701fd; 1 part, plan-lint green, context spot-checked
+slugify-text implementation BOUNDARY(implementation): compact
+slugify-text implementation BOUNDARY-CROSSED(implementation): compacted 129256->31175
+slugify-text implementation PHASE-START(implementation): 2026-12-29T14:45:45Z
+slugify-text implementation PART(1): 46d0b92 size=pure-function outcome=pass
+slugify-text implementation GATE(implementation): green
+slugify-text implementation PHASE-DONE(implementation): 1 part at 46d0b92; npm test 32/32 in-session; gate-cmd npm test; no impacts
+slugify-text documentation BOUNDARY(documentation): compact
+slugify-text documentation BOUNDARY-CROSSED(documentation): not compacted: context 100089 below 120000
+slugify-text documentation PHASE-START(documentation): 2026-12-29T14:46:42Z
+slugify-text documentation POLICY(always:backlog-write)
+slugify-text documentation PHASE-DONE(documentation): README count refreshed at 3a10a9c; T-008 ticked at c0f9af8 (one line); no findings, nothing folded or deferred
+slugify-text propose PHASE-START(propose): 2026-12-29T14:47:19Z
+slugify-text propose GATE(propose): green
+slugify-text propose POLICY(always:push)
