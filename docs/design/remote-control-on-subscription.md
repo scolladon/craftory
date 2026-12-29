@@ -22,7 +22,7 @@
 3. R3. An exported key passes preflight.
 4. R4. A login other than `claude.ai` fails preflight, with its fix.
 5. R5. `disableRemoteControl: true` in a settings file that the session loads fails preflight. The fix names the file and the line.
-6. R6. Preflight never prints the email that `claude auth status` holds beside a login.
+6. R6. When the answer of `claude auth status` names a login, preflight prints that name alone, never the email beside it.
 
 ## Design
 
@@ -62,12 +62,13 @@ The last seven rows ran in a throwaway home with no login.
 | The same, `CLAUDE_CODE_USE_BEDROCK=1` exported | 0 | `third_party` | refused |
 | The same, `ANTHROPIC_BASE_URL` or `CLAUDE_CODE_DISABLE_FEATURE_FLAGS` exported | 0 | `claude.ai` | **passes**: a limit |
 | The same, `disableRemoteControl: true` in the repository | 0 | `claude.ai` | the switch row refuses it |
+| The same, `ANTHROPIC_AUTH_TOKEN` in the `env` of `.claude/settings.json`, repository not trusted (2 runs) | 0 | `claude.ai` | **passes**: a limit |
 | No login | **1** | `none`, in the same JSON | refused |
 | A Console key kept by `/login` | 0 | `api_key` | refused |
 | `ANTHROPIC_API_KEY` in the `env` of any of the three files | 1 | `none`: the key is emptied | refused, for want of a login |
 | `apiKeyHelper` in any of the three files | 0 | `api_key_helper` | refused |
 | `ANTHROPIC_AUTH_TOKEN` in the `env` of the owner's file | 0 | `oauth_token` | refused |
-| The same in a file of the trusted repository | 1 | `none`: not seen | **the token is not named**: a limit |
+| The same in a file of the trusted repository | 1 | `none`: the token is not seen | refused, for want of a login |
 | `CLAUDE_CODE_USE_BEDROCK` in the `env` of any of the three files | 0 | `third_party` | refused |
 
 - "No login" exits 1 and still answers. So the login alone decides, whatever the exit is.
@@ -133,6 +134,9 @@ A CLI that refuses the flag fails check 1, `claude starts no background session:
 - **Not looked at:** managed settings, the policy of an organisation, `ANTHROPIC_BASE_URL`, and `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC`, `CLAUDE_CODE_DISABLE_FEATURE_FLAGS` or `DISABLE_GROWTHBOOK`. By the docs, each can turn Remote Control off.
 - **`ANTHROPIC_AUTH_TOKEN` and `apiKeyHelper` were not tried in a session.** Preflight refuses what `auth status` names. It reads the shell of preflight, not the supervisor:
   a token that only the supervisor holds passes; one that only the shell holds is refused, though the session may not get it. After the fix, a supervisor that runs keeps its copy until it exits.
+- **A token in a settings file of the repository is not seen.** With a `claude.ai` login, preflight passes.
+  Measured with `auth status`: with the login, in a repository not trusted; in a trusted one, in a home with no login.
+  Not tried: the login and a trusted repository together, and whether a session takes the token. No session was started.
 - What a `--bg` launch does under `disableRemoteControl` was not tried. The docs say that the flag is refused.
 - The owner's file is looked for in `~/.claude`: a `CLAUDE_CONFIG_DIR` is not followed.
 - The switch is found by its text. A key of that name nested elsewhere is a false failure.

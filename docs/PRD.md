@@ -344,7 +344,8 @@ Each requirement is one checkable statement. Ids are stable: the backlog traces 
 
 - **SES-1** Each launch is one fresh background session in the project's main checkout.
   craftory's own settings are passed inline, on top of the ones the session loads by itself
-  (SAF-7). They carry the state directory, the event recorder and the guard.
+  (SAF-7). They carry the state directory, the emptied `ANTHROPIC_API_KEY` (ASK-3), the event
+  recorder and the guard.
 - **SES-2** Each session has a name the owner can read in `claude agents` and in the Claude
   app: project, item or system purpose, sequence number. craftory records its short id and
   its full id.
