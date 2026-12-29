@@ -1,0 +1,48 @@
+{"at":"2026-12-29T22:08:40.636Z","step":"launched","name":"craftory-toy-T-007-1","prompt":"/craft:run --policy push=always --policy propose=never --policy integrate=never --policy teardown=never --policy external-send=never --policy backlog-write=always --boundaries split T-007"}
+{"at":"2026-12-29T22:08:41.070Z","step":"listing","id":"116ebf14","cwd":"~/workspace/perso/craftory-toy","kind":"background","startedAt":1798582119699,"sessionId":"116ebf14-e6d4-4510-bbd2-ab130a34b345","name":"craftory-toy-T-007-1","state":"working","usd":0}
+{"at":"2026-12-29T22:08:46.274Z","step":"listing","pid":80953,"id":"116ebf14","cwd":"~/workspace/perso/craftory-toy","kind":"background","startedAt":1798582121140,"sessionId":"116ebf14-e6d4-4510-bbd2-ab130a34b345","name":"craftory-toy-T-007-1","status":"busy","state":"working","usd":0.271}
+{"at":"2026-12-29T22:09:03.916Z","step":"run file","file":"swap-case-text.impacts.md","size":41}
+{"at":"2026-12-29T22:09:03.917Z","step":"run file","file":"swap-case-text.md","size":1711}
+{"at":"2026-12-29T22:09:03.918Z","step":"run file","file":"swap-case-text.pointer","size":116}
+{"at":"2026-12-29T22:09:06.929Z","step":"run file","file":"swap-case-text.md","size":1781}
+{"at":"2026-12-29T22:09:19.952Z","step":"run file","file":"swap-case-text.md","size":1900}
+{"at":"2026-12-29T22:09:20.955Z","step":"run file","file":"swap-case-text.md","size":1964}
+{"at":"2026-12-29T22:11:04.493Z","step":"run file","file":"swap-case-text.md","size":2147}
+{"at":"2026-12-29T22:12:19.737Z","step":"run file","file":"swap-case-text.md","size":2372}
+{"at":"2026-12-29T22:12:21.826Z","step":"status","status":"YIELDED swap-case-text implementation\n","files":["resume.prompt","status"],"pid":80953,"usd":0.747}
+{"at":"2026-12-29T22:12:30Z","step":"stop 116ebf14"}
+{"at":"2026-12-29T22:12:31Z","step":"process 80953 has exited"}
+{"at":"2026-12-29T22:12:31Z","step":"status and resume.prompt removed: 0 files left"}
+{"at":"2026-12-29T22:12:48.477Z","step":"launched","name":"craftory-toy-T-007-2","prompt":"/craft:run --policy push=always --policy propose=never --policy integrate=never --policy teardown=never --policy external-send=never --policy backlog-write=always --join swap-case-text"}
+{"at":"2026-12-29T22:12:48.480Z","step":"run file","file":"swap-case-text.impacts.md","size":41}
+{"at":"2026-12-29T22:12:48.480Z","step":"run file","file":"swap-case-text.md","size":2372}
+{"at":"2026-12-29T22:12:48.481Z","step":"run file","file":"swap-case-text.pointer","size":116}
+{"at":"2026-12-29T22:12:48.563Z","step":"listing","pid":32954,"id":"b667dadc","cwd":"~/workspace/perso/craftory-toy","kind":"background","startedAt":1798582368357,"sessionId":"b667dadc-0f26-4dce-b22d-a320966e13fb","name":"craftory-toy-T-007-2","status":"idle","state":"working","usd":0.762}
+{"at":"2026-12-29T22:12:53.654Z","step":"listing","pid":32954,"id":"b667dadc","cwd":"~/workspace/perso/craftory-toy","kind":"background","startedAt":1798582368357,"sessionId":"b667dadc-0f26-4dce-b22d-a320966e13fb","name":"craftory-toy-T-007-2","status":"busy","state":"working","usd":0.933}
+{"at":"2026-12-29T22:13:04.344Z","step":"run file","file":"swap-case-text.md","size":2715}
+{"at":"2026-12-29T22:13:04.345Z","step":"run file","file":"swap-case-text.pointer","size":116}
+{"at":"2026-12-29T22:13:04.346Z","step":"run file","file":"swap-case-text.crossings/implementation","size":0}
+{"at":"2026-12-29T22:13:16.054Z","step":"run file","file":"swap-case-text.md","size":2795}
+{"at":"2026-12-29T22:14:00.464Z","step":"run file","file":"swap-case-text.md","size":3117}
+{"at":"2026-12-29T22:14:03.067Z","step":"status","status":"YIELDED swap-case-text documentation\n","files":["resume.prompt","status"],"pid":32954,"usd":1.303}
+{"at":"2026-12-29T22:14:13Z","step":"stop b667dadc"}
+{"at":"2026-12-29T22:14:14Z","step":"process 32954 has exited"}
+{"at":"2026-12-29T22:14:14Z","step":"status and resume.prompt removed: 0 files left"}
+{"at":"2026-12-29T22:14:21.719Z","step":"launched","name":"craftory-toy-T-007-3","prompt":"/craft:run --policy push=always --policy propose=never --policy integrate=never --policy teardown=never --policy external-send=never --policy backlog-write=always --join swap-case-text"}
+{"at":"2026-12-29T22:14:21.723Z","step":"run file","file":"swap-case-text.impacts.md","size":41}
+{"at":"2026-12-29T22:14:21.723Z","step":"run file","file":"swap-case-text.md","size":3117}
+{"at":"2026-12-29T22:14:21.724Z","step":"run file","file":"swap-case-text.pointer","size":116}
+{"at":"2026-12-29T22:14:21.724Z","step":"run file","file":"swap-case-text.crossings/implementation","size":0}
+{"at":"2026-12-29T22:14:21.849Z","step":"listing","pid":37514,"id":"8e858c97","cwd":"~/workspace/perso/craftory-toy","kind":"background","startedAt":1798582461580,"sessionId":"8e858c97-0e94-4712-bcc0-40aa20605ac6","name":"craftory-toy-T-007-3","status":"idle","state":"working","usd":1.319}
+{"at":"2026-12-29T22:14:26.969Z","step":"listing","pid":37514,"id":"8e858c97","cwd":"~/workspace/perso/craftory-toy","kind":"background","startedAt":1798582461580,"sessionId":"8e858c97-0e94-4712-bcc0-40aa20605ac6","name":"craftory-toy-T-007-3","status":"busy","state":"working","usd":1.49}
+{"at":"2026-12-29T22:14:35.630Z","step":"run file","file":"swap-case-text.md","size":3458}
+{"at":"2026-12-29T22:14:35.631Z","step":"run file","file":"swap-case-text.pointer","size":116}
+{"at":"2026-12-29T22:14:35.632Z","step":"run file","file":"swap-case-text.crossings/documentation","size":0}
+{"at":"2026-12-29T22:14:47.376Z","step":"run file","file":"swap-case-text.md","size":3536}
+{"at":"2026-12-29T22:15:21.103Z","step":"run file","file":"swap-case-text.md","size":3717}
+{"at":"2026-12-29T22:15:21.605Z","step":"run file","file":"swap-case-text.md","size":3783}
+{"at":"2026-12-29T22:15:36.911Z","step":"run file","file":"swap-case-text.md","size":3915}
+{"at":"2026-12-29T22:15:45.770Z","step":"run file","file":"swap-case-text.md","size":4020}
+{"at":"2026-12-29T22:15:46.272Z","step":"run file","file":"swap-case-text.md","size":4090}
+{"at":"2026-12-29T22:15:48.779Z","step":"run file","file":"swap-case-text.md","size":4276}
+{"at":"2026-12-29T22:16:07.608Z","step":"status","status":"BLOCKED integrate: not merged feat/swap-case-text\n","files":["status"],"pid":37514,"usd":2.067}

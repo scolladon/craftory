@@ -16,7 +16,7 @@
 | M3 | Safety and budget, on a toy repository | ✅ done |
 | M4 | Asks over Remote Control, and the status view | ✅ done |
 | Gate | I1 to I8 shown on the toy repository; the first real project starts here: craftory itself (D6) | ✅ done |
-| M5 | Cuts | ⏭️ next: PB8, PB10 and F-044 can start |
+| M5 | Cuts | 🚧 PB8 done; PB10 and F-044 can start |
 | M6 to M12 | Resilience, orders, plain engine, lifecycle, measured cuts, acceptance | ⬜ parked, one line each |
 
 > ✅ M0 is done. `npm test` passes locally and in CI on `main`, on Node 22.18.0, 22.x, 24.2.0 and 24.x:
@@ -428,13 +428,14 @@
 Order (owner, 2026-12-29): the probes head the milestone, and F-044 and F-049 can start before they end.
 M6 is sliced just before PB5: M5 leaves no four items of one size to measure.
 
-- [ ] **PB8** Probe: craft's metrics for a run split over several sessions
+- [x] **PB8** Probe: craft's metrics for a run split over several sessions
   - covers: CUT-6, BUD-2, H3
   - size: S
   - deps: none
   - engine: plain
   - Delivers: one toy craft run in `--boundaries split`, joined by hand in a new `--bg` session with the same state directory, and a record of what each session leaves. One toy item is about $2: the owner's yes first.
   - Evidence: the total of craft's metrics for the run is compared with the sum of the transcripts of its sessions, and the gap is stated. The record holds a real `YIELDED` line, a real `resume.prompt`, and the run record before and after the join. It lands by PR.
+  - Record: `docs/probes/PB8.md`, on CLI 2.1.358: two joins, three sessions, $2.12. craft's rows hold the sub-agents of the three sessions to the token, and leave out the main thread, 86.6 % of the run. Its miner and craftory's meter match the transcripts, 6,638,546 tokens; the transcripts are 3.4 % under Claude Code's own total. For F-045: `findRunId` finds no run id in a joining session. The evidence is in `docs/probes/PB8/`.
 - [ ] **PB10** Probe: `compact` in a `--bg` session, with the auto-compact window
   - covers: CUT-3, CUT-5, CUT-7
   - size: S

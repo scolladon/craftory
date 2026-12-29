@@ -1,0 +1,28 @@
+# craft run record (append-only)
+swap-case-text resolve RESOLVE: --policy push=always --policy propose=never --policy integrate=never --policy teardown=never --policy external-send=never --policy backlog-write=always --boundaries split
+swap-case-text resolve EFFECTIVE: workspace,design,planning,implementation,documentation,propose,integrate
+swap-case-text resolve default-skip: requirements (descriptor enabled:false)
+swap-case-text resolve skip: decisions (manifest pipeline.skip)
+swap-case-text resolve skip: review (manifest pipeline.skip)
+swap-case-text resolve skip: refactoring (manifest pipeline.skip)
+swap-case-text resolve skip: validation (manifest pipeline.skip)
+swap-case-text resolve default-skip: architecture (descriptor enabled:false)
+swap-case-text resolve skip: lessons (manifest pipeline.skip)
+swap-case-text resolve skip: impact-triage (manifest pipeline.skip)
+swap-case-text resolve backlog: source "file" (ref: BACKLOG.md) — Backlog.resolve required at input-classify.
+swap-case-text resolve WAIVER: validation (pipeline.skip) — executing-harness skipped; propose-gate for validation is released. Quality guarantee waived — this must be visible in the run record.
+swap-case-text resolve BOUNDARIES: split before=implementation,documentation,documentation
+swap-case-text resolve memory: loaded .claude/craft-memory.md
+swap-case-text resolve intention: load no-op — no living pages in corpus
+swap-case-text resolve WAIVER: review (pipeline.skip) — phase skipped by manifest
+swap-case-text resolve WAIVER: refactoring (pipeline.skip) — phase skipped by manifest
+swap-case-text resolve AWAITING(propose): none
+swap-case-text resolve SESSION: 116ebf14-e6d4-4510-bbd2-ab130a34b345
+swap-case-text workspace PHASE-START(workspace): 2026-12-29T22:09:06Z
+swap-case-text workspace PHASE-DONE(workspace): branch feat/swap-case-text in <worktree>; no lockfile, install skipped
+swap-case-text design PHASE-START(design): 2026-12-29T22:09:20Z
+swap-case-text design PHASE-DONE(design): docs/design/swap-case-text.md committed af4462d; 5 decision rows, no ASK
+swap-case-text planning PHASE-START(planning): 2026-12-29T22:11:04Z
+swap-case-text planning PHASE-DONE(planning): docs/plan/swap-case-text.md committed 2f4d4cb; 1 part, plan-lint green
+swap-case-text planning GATE(planning): green
+swap-case-text implementation BOUNDARY(implementation): split

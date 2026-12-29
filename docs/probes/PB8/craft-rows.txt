@@ -1,0 +1,4 @@
+swap-case-text design turns=8 tool_calls=8 tokens=276023 duration_ms=82609 cache_read=211687 cache_creation=45223 output=19097 avg_ctx=32116 equiv=173198
+swap-case-text planning turns=9 tool_calls=9 tokens=308911 duration_ms=59141 cache_read=254008 cache_creation=41961 output=12924 avg_ctx=32887 equiv=142490
+swap-case-text implementation turns=8 tool_calls=9 tokens=171166 duration_ms=21035 cache_read=145930 cache_creation=21361 output=3859 avg_ctx=20913 equiv=60605
+swap-case-text documentation turns=8 tool_calls=10 tokens=133861 duration_ms=13571 cache_read=97206 cache_creation=34101 output=2538 avg_ctx=16415 equiv=65053
