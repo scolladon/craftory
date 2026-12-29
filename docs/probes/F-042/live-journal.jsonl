@@ -1,0 +1,13 @@
+{"kind":"start","path":"~/workspace/perso/craftory-toy","origin":"cli","at":"2026-12-29T19:29:18.638Z"}
+{"kind":"backlog","path":"~/workspace/perso/craftory-toy","appeared":["T-001","T-002","T-003","T-004","T-005","T-006","T-007","T-008"],"ticked":["T-001","T-002","T-003","T-004","T-005","T-006"],"at":"2026-12-29T19:29:20.415Z"}
+{"kind":"launch","path":"~/workspace/perso/craftory-toy","item":"T-007","name":"craftory-toy-T-007-1","prompt":"/craft:run --policy push=always --policy propose=always --policy integrate=never --policy teardown=never --policy external-send=never --policy backlog-write=always T-007","flags":["--policy","push=always","--policy","propose=always","--policy","integrate=never","--policy","teardown=never","--policy","external-send=never","--policy","backlog-write=always"],"approvals":{"push":"always","propose":"always","integrate":"never","teardown":"never","external-send":"never","backlog-write":"always"},"stateDir":"<probe>/l/userhome/.craftory-runs/run-bbhGlC","hooks":"9c039fc3970ca621ad9280a9fae9b5a4ff6267b5dec7f19dbe8240989225e77e","at":"2026-12-29T19:29:20.444Z"}
+{"kind":"session","path":"~/workspace/perso/craftory-toy","name":"craftory-toy-T-007-1","shortId":"8de73253","fullId":"8de73253-1b63-4f5d-8e69-eef46efce3cb","at":"2026-12-29T19:29:21.221Z"}
+{"kind":"start","path":"~/workspace/perso/craftory-toy","origin":"cli","at":"2026-12-29T19:29:35.877Z"}
+{"kind":"start","path":"~/workspace/perso/craftory-toy","origin":"cli","at":"2026-12-29T19:29:56.179Z"}
+{"kind":"pause","path":"~/workspace/perso/craftory-toy","origin":"cli","at":"2026-12-29T19:30:52.766Z"}
+{"kind":"stop","path":"~/workspace/perso/craftory-toy","shortId":"8de73253","cause":"pause","at":"2026-12-29T19:30:53.267Z"}
+{"kind":"blocked","path":"~/workspace/perso/craftory-toy","item":"T-007","reason":"cut by craftory pause --now","at":"2026-12-29T19:30:53.273Z"}
+{"kind":"stop","path":"~/workspace/perso/craftory-toy","shortId":"8de73253","cause":"pause","at":"2026-12-29T19:30:54.192Z"}
+{"kind":"settled","path":"~/workspace/perso/craftory-toy","stateDir":"<probe>/l/userhome/.craftory-runs/run-bbhGlC","at":"2026-12-29T19:30:54.273Z"}
+{"kind":"settled","path":"~/workspace/perso/craftory-toy","stateDir":"<probe>/l/userhome/.craftory-runs/run-bbhGlC","at":"2026-12-29T19:30:54.273Z"}
+{"kind":"state","path":"~/workspace/perso/craftory-toy","state":"paused","reason":"craftory pause","endedBy":"craftory start","at":"2026-12-29T19:30:55.973Z"}

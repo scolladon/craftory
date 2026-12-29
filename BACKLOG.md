@@ -6,7 +6,7 @@
 > SoT — *intent:* `docs/PRD.md` (v0.5) · *architecture:* `docs/PRD.md` §10, a sketch, until a design doc lands
 > · *decisions:* `docs/PRD.md` §16, every row ruled · *spikes:* the two reports named in `docs/PRD.md` §2
 
-## Status — M4 done, the gate next
+## Status — the gate passed, M5 next
 
 | Phase | What | State |
 |---|---|---|
@@ -15,8 +15,9 @@
 | M2 | The loop, on a toy repository | ✅ done |
 | M3 | Safety and budget, on a toy repository | ✅ done |
 | M4 | Asks over Remote Control, and the status view | ✅ done |
-| Gate | I1 to I8 shown on the toy repository; the first real project starts here: craftory itself (D6) | ⏭️ next |
-| M5 to M12 | Cuts, resilience, orders, plain engine, lifecycle, measured cuts, acceptance | ⬜ parked, one line each |
+| Gate | I1 to I8 shown on the toy repository; the first real project starts here: craftory itself (D6) | ✅ done |
+| M5 | Cuts | ⏭️ next, to slice |
+| M6 to M12 | Resilience, orders, plain engine, lifecycle, measured cuts, acceptance | ⬜ parked, one line each |
 
 > ✅ M0 is done. `npm test` passes locally and in CI on `main`, on Node 22.18.0, 22.x, 24.2.0 and 24.x:
 > <https://github.com/scolladon/craftory/actions/runs/50648715782>. The mutation step is skipped
@@ -410,13 +411,14 @@
   - Delivers: the live runs that end M4, on the toy repository, with the phone.
   - Evidence: a question of a session is answered from the phone and the build goes on; the question reached the phone in 60 s or less; `status` shows a blocked item with its reason. The record lands by PR.
   - Record: `docs/probes/F-041.md`, on CLI 2.1.358: done, no defect found. T-008 of the toy raised two questions. Both reached the phone in 60 s or less, by the owner's word, and were answered there. The build went on after the first; the second ended in a blocked item that `status` shows with its reason. The evidence is in `docs/probes/F-041/`.
-- [ ] **F-042** Gate: I1 to I8 shown on the toy repository
+- [x] **F-042** Gate: I1 to I8 shown on the toy repository
   - covers: I1, I2, I3, I4, I5, I6, I7, I8
   - size: M
   - deps: F-021, F-032, F-041
   - engine: plain
   - Delivers: the gate record: for each invariant, the test or the live run that shows it holds on the toy repository. I4 is shown on the approvals of SAF-1 (owner's ruling, 2026-12-20); the limit SAF-7 states is cited, not tested away.
   - Evidence: the record lands by PR and leaves no invariant without its proof. The first real project starts after it: craftory itself (D6). M5 is sliced then.
+  - Record: `docs/probes/F-042.md`, on CLI 2.1.358: the eight hold, no defect found. New here: a whole `start` leaves the toy as it was, but for craftory's two fetch refs (I3); two starts at once, craftory killed, then the session killed, and never more than one live session (I1, I8). craftory's own resume after a crash was not seen live: Claude Code restarted the session first. The evidence is in `docs/probes/F-042/`.
 
 **Surface gate:** a question of a session is answered from the phone and the build goes on; `status` shows a blocked item with its reason. Then the gate: I1 to I8 are shown to hold on the toy repository.
 

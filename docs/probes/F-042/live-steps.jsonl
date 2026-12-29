@@ -1,0 +1,21 @@
+{"at":"2026-12-29T19:29:18.548Z","step":"craftory A runs","args":["start","T-007"],"pid":3305}
+{"at":"2026-12-29T19:29:18.619Z","step":"listing","live":0,"sessions":[{"id":"c69bd790","name":"craftory-toy-T-007-4","state":"stopped","cwd":"~/workspace/perso/craftory-toy"}]}
+{"at":"2026-12-29T19:29:20.803Z","step":"listing","live":0,"sessions":[{"id":"c69bd790","name":"craftory-toy-T-007-4","state":"stopped","cwd":"~/workspace/perso/craftory-toy"},{"id":"8de73253","name":"craftory-toy-T-007-1","state":"working","cwd":"~/workspace/perso/craftory-toy"}]}
+{"at":"2026-12-29T19:29:21.871Z","step":"listing","live":1,"sessions":[{"id":"c69bd790","name":"craftory-toy-T-007-4","state":"stopped","cwd":"~/workspace/perso/craftory-toy"},{"id":"8de73253","name":"craftory-toy-T-007-1","pid":3476,"status":"busy","state":"working","cwd":"~/workspace/perso/craftory-toy"}]}
+{"at":"2026-12-29T19:29:35.795Z","step":"craftory B runs","args":["start"],"pid":4655}
+{"at":"2026-12-29T19:29:36.507Z","step":"craftory A exited","by":"0"}
+{"at":"2026-12-29T19:29:42.969Z","step":"craftory B killed with SIGKILL","events":24}
+{"at":"2026-12-29T19:29:42.970Z","step":"craftory B exited","by":"SIGKILL"}
+{"at":"2026-12-29T19:29:56.094Z","step":"12 s with no craftory","events":33,"sessionAlive":false}
+{"at":"2026-12-29T19:29:56.096Z","step":"craftory C runs","args":["start"],"pid":5772}
+{"at":"2026-12-29T19:30:05.239Z","step":"session killed with SIGKILL","pid":3476,"command":"claude bg-spare --bg-spare /tmp/cc-daemon-501/50d4dc3c/spare/64f3d41c.claim.sock\n","events":43}
+{"at":"2026-12-29T19:30:05.303Z","step":"listing","live":0,"sessions":[{"id":"c69bd790","name":"craftory-toy-T-007-4","state":"stopped","cwd":"~/workspace/perso/craftory-toy"},{"id":"8de73253","name":"craftory-toy-T-007-1","state":"working","cwd":"~/workspace/perso/craftory-toy"}]}
+{"at":"2026-12-29T19:30:15.680Z","step":"listing","live":1,"sessions":[{"id":"c69bd790","name":"craftory-toy-T-007-4","state":"stopped","cwd":"~/workspace/perso/craftory-toy"},{"id":"8de73253","name":"craftory-toy-T-007-1","pid":6417,"state":"working","cwd":"~/workspace/perso/craftory-toy"}]}
+{"at":"2026-12-29T19:30:15.680Z","step":"the session lives again","resumedByCraftory":false}
+{"at":"2026-12-29T19:30:16.817Z","step":"listing","live":1,"sessions":[{"id":"c69bd790","name":"craftory-toy-T-007-4","state":"stopped","cwd":"~/workspace/perso/craftory-toy"},{"id":"8de73253","name":"craftory-toy-T-007-1","pid":6417,"status":"busy","state":"working","cwd":"~/workspace/perso/craftory-toy"}]}
+{"at":"2026-12-29T19:30:52.682Z","step":"craftory pause runs","args":["pause","--now"],"pid":11407}
+{"at":"2026-12-29T19:30:53.819Z","step":"listing","live":0,"sessions":[{"id":"c69bd790","name":"craftory-toy-T-007-4","state":"stopped","cwd":"~/workspace/perso/craftory-toy"},{"id":"8de73253","name":"craftory-toy-T-007-1","state":"stopped","cwd":"~/workspace/perso/craftory-toy"}]}
+{"at":"2026-12-29T19:30:54.277Z","step":"craftory pause exited","by":"0"}
+{"at":"2026-12-29T19:30:55.994Z","step":"craftory C exited","by":"0"}
+{"at":"2026-12-29T19:30:57.087Z","step":"craftory status runs","args":["status"],"pid":11741}
+{"at":"2026-12-29T19:30:58.922Z","step":"craftory status exited","by":"0"}
