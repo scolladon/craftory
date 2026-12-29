@@ -381,7 +381,7 @@
   - Delivers: an ask is a question, a permission prompt, a sandbox request, an open dialog or a question in prose. The first four are detected within 10 s. A turn that ended with nothing running and no boundary pending is raised as an ask once that state has held for the prose delay (60 s by default). Each ask is journaled with its kind and printed by `start`. The session carries it to the owner; craftory routes nothing and never answers one.
   - Evidence: tests replay the events PB2 recorded: each kind is detected and journaled; a prose state shorter than the delay raises nothing; an ask stays pending until an event records the owner's answer.
   - Not here: the reminder a plain session gets first (M9).
-- [ ] **F-034** Channel `remote-control`: on at launch, kept on the subscription
+- [x] **F-034** Channel `remote-control`: on at launch, kept on the subscription — [design](docs/design/remote-control-on-subscription.md)
   - covers: ASK-3, PRJ-4, SES-7
   - size: S
   - deps: PB11, F-030, F-031
