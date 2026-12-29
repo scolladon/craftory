@@ -1,0 +1,35 @@
+{"at":"2026-12-29T09:47:35.397Z","case":"a","kind":"before","keyExported":false,"emptiedInSettings":false,"approval":"unknown","supervisor":"not running"}
+{"at":"2026-12-29T09:47:35.498Z","case":"a","kind":"auth-status","authMethod":"claude.ai"}
+{"at":"2026-12-29T09:47:36.238Z","case":"a","kind":"launched","name":"craftory-toy-PB11-A","shortId":"4a5ed6f6","fullId":"4a5ed6f6-3821-4fcb-abcc-5e0fcf732485"}
+{"at":"2026-12-29T09:47:50.504Z","case":"a","kind":"seen","waitingFor":"input needed","status":"waiting","state":"blocked","file":["before"],"sessionHoldsKey":false,"supervisor":{"pid":63000,"holdsKey":false}}
+{"at":"2026-12-29T09:47:50.782Z","case":"b","kind":"before","keyExported":true,"emptiedInSettings":false,"approval":"unknown","supervisor":{"pid":63000,"holdsKey":false}}
+{"at":"2026-12-29T09:47:50.863Z","case":"b","kind":"auth-status","authMethod":"api_key","apiKeySource":"ANTHROPIC_API_KEY"}
+{"at":"2026-12-29T09:47:51.481Z","case":"b","kind":"launched","name":"craftory-toy-PB11-B","shortId":"c6850019","fullId":"c6850019-4421-4b9a-a1c8-6c9c9764994a"}
+{"at":"2026-12-29T09:48:02.683Z","case":"b","kind":"seen","waitingFor":"input needed","status":"waiting","state":"blocked","file":["before"],"sessionHoldsKey":false,"supervisor":{"pid":63000,"holdsKey":false}}
+{"at":"2026-12-29T09:48:20.744Z","case":"c","kind":"before","keyExported":true,"emptiedInSettings":false,"approval":"approved","supervisor":{"pid":63000,"holdsKey":false}}
+{"at":"2026-12-29T09:48:20.744Z","case":"d","kind":"before","keyExported":true,"emptiedInSettings":true,"approval":"approved","supervisor":{"pid":63000,"holdsKey":false}}
+{"at":"2026-12-29T09:48:20.833Z","case":"c","kind":"auth-status","authMethod":"api_key","apiKeySource":"ANTHROPIC_API_KEY"}
+{"at":"2026-12-29T09:48:20.833Z","case":"d","kind":"auth-status","authMethod":"api_key","apiKeySource":"ANTHROPIC_API_KEY"}
+{"at":"2026-12-29T09:48:21.489Z","case":"d","kind":"launched","name":"craftory-toy-PB11-D","shortId":"a272c908","fullId":"a272c908-7137-4dd6-b211-a38a6fd0cc8a"}
+{"at":"2026-12-29T09:48:32.705Z","case":"d","kind":"seen","waitingFor":"input needed","status":"waiting","state":"blocked","file":["before"],"sessionHoldsKey":false,"supervisor":{"pid":63000,"holdsKey":false}}
+{"at":"2026-12-29T09:48:21Z","case":"c","kind":"refused","name":"craftory-toy-PB11-C","stderr":"Couldn't start a background session: the background service doesn't have this session's API key, token or workload identity, so run it in this terminal. Or, unless the service was set up with claude daemon install, run claude daemon stop --any, which stops every project's background sessions, and try again from here; other background sessions may then use this key, token or identity instead of their own sign-in.","from":"the output of the launch, copied by hand"}
+{"at":"2026-12-29T09:49:47.202Z","case":"e","kind":"before","keyExported":true,"emptiedInSettings":false,"approval":"unknown","supervisor":"not running"}
+{"at":"2026-12-29T09:49:47.331Z","case":"e","kind":"auth-status","authMethod":"api_key","apiKeySource":"ANTHROPIC_API_KEY"}
+{"at":"2026-12-29T09:49:48.229Z","case":"e","kind":"launched","name":"craftory-toy-PB11-E","shortId":"38569888","fullId":"38569888-54de-4b60-867c-3989411b09fe"}
+{"at":"2026-12-29T09:50:02.701Z","case":"e","kind":"seen","waitingFor":"input needed","status":"waiting","state":"blocked","file":["before"],"sessionHoldsKey":true,"supervisor":{"pid":79160,"holdsKey":true}}
+{"at":"2026-12-29T09:50:12.026Z","case":"f","kind":"before","keyExported":true,"emptiedInSettings":false,"approval":"approved","supervisor":{"pid":79160,"holdsKey":true}}
+{"at":"2026-12-29T09:50:12.030Z","case":"h","kind":"before","keyExported":false,"emptiedInSettings":false,"approval":"approved","supervisor":{"pid":79160,"holdsKey":true}}
+{"at":"2026-12-29T09:50:12.032Z","case":"g","kind":"before","keyExported":true,"emptiedInSettings":true,"approval":"approved","supervisor":{"pid":79160,"holdsKey":true}}
+{"at":"2026-12-29T09:50:12.125Z","case":"h","kind":"auth-status","authMethod":"claude.ai"}
+{"at":"2026-12-29T09:50:12.159Z","case":"g","kind":"auth-status","authMethod":"api_key","apiKeySource":"ANTHROPIC_API_KEY"}
+{"at":"2026-12-29T09:50:12.159Z","case":"f","kind":"auth-status","authMethod":"api_key","apiKeySource":"ANTHROPIC_API_KEY"}
+{"at":"2026-12-29T09:50:12.809Z","case":"h","kind":"launched","name":"craftory-toy-PB11-H","shortId":"8782ec8e","fullId":"8782ec8e-6d9b-4e9d-86b3-b709b188fdbc"}
+{"at":"2026-12-29T09:50:12.877Z","case":"g","kind":"launched","name":"craftory-toy-PB11-G","shortId":"698fc780","fullId":"698fc780-8210-4da6-8b20-cd2dd6e18250"}
+{"at":"2026-12-29T09:50:12.995Z","case":"f","kind":"launched","name":"craftory-toy-PB11-F","shortId":"07e3fedc","fullId":"07e3fedc-385b-4800-97b9-f03c4fce1a6f"}
+{"at":"2026-12-29T09:50:27.395Z","case":"g","kind":"seen","waitingFor":"input needed","status":"waiting","state":"blocked","file":["before","after Yes"],"sessionHoldsKey":true,"supervisor":{"pid":79160,"holdsKey":true}}
+{"at":"2026-12-29T09:51:35.093Z","case":"h","kind":"seen","status":"idle","state":"blocked","file":[],"sessionHoldsKey":true,"supervisor":{"pid":79160,"holdsKey":true}}
+{"at":"2026-12-29T09:51:35.783Z","case":"f","kind":"seen","status":"idle","state":"blocked","file":[],"sessionHoldsKey":true,"supervisor":{"pid":79160,"holdsKey":true}}
+{"at":"2026-12-29T09:51:59.283Z","case":"g","kind":"stopped","pidBefore":79176}
+{"at":"2026-12-29T09:52:15.665Z","case":"g","kind":"resumed","newProcess":true,"sessionHoldsKey":false}
+{"at":"2026-12-29T09:53:53.863Z","case":"g","kind":"stopped"}
+{"at":"2026-12-29T09:54:06.612Z","case":"g","kind":"resumed","status":"idle","newProcess":true,"sessionHoldsKey":true}
