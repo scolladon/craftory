@@ -437,7 +437,9 @@ has data (CUT-8).
   (a setting, 60 s by default). Each ask is journaled with its kind.
 - **ASK-3** Channel `remote-control`, the only one: sessions start with Remote Control on.
   The owner gets a phone push and answers in the Claude app. It needs a subscription login.
-  Preflight refuses this channel when a session would run on an API key.
+  A session on an API key has no channel: every launch empties `ANTHROPIC_API_KEY` in the
+  session's settings, and preflight refuses a login other than claude.ai under those
+  settings (PB11).
 - **ASK-4** Withdrawn (D11): no Slack channel.
 - **ASK-5** Withdrawn (D11): craftory routes nothing. The session's channel carries its asks.
 - **ASK-6** craftory sends no message of its own (D11). A change of project state, a capped
@@ -678,7 +680,7 @@ otherwise.
 | PB8 | craft's metrics for a run split over several sessions. | the run total matches the transcripts | CUT-6, BUD-2 | M5 |
 | PB9 | A long wait on a question under Remote Control. | **Done** (`docs/probes/PB9.md`): two answers from the phone after 20 h 07 min resumed both runs (CLI 2.1.358) | ASK-3 | M4 |
 | PB10 | `compact` in a `--bg` session on the current CLI, with and without the auto-compact window of CUT-7. | the run record shows a boundary crossed as compacted | CUT-3, CUT-5, CUT-7 | M5 |
-| PB11 | A `--bg` session when an API key is exported in the shell. | which login the session uses, and how to keep it on the subscription | ASK-3 | M4 |
+| PB11 | A `--bg` session when an API key is exported in the shell. | **Done** (`docs/probes/PB11.md`): the session runs on a key once approved when the supervisor holds it; an empty `ANTHROPIC_API_KEY` in the session's settings keeps the subscription (CLI 2.1.358) | ASK-3 | M4 |
 | PB12 | A retry of a blocked item. | continued: `status` removed, session resumed, the run goes on. Fresh: what is left of the old run and its worktree | HND-7 | M2 |
 | PB13 | A system session started with the owner's settings only (D9). | its question reaches the phone and the answer is in a recorded event; a hook planted in the repository's settings does not run in it | ORD-2 | M7 |
 | PB14 | A hook in the repository's settings that allows a call the guard denies. | the guard's deny wins: the push is denied live | SAF-2, SAF-7 | M3 |

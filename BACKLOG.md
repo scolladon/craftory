@@ -365,13 +365,14 @@
   - Delivers: a record of a question left unanswered for 20 h under Remote Control. It takes 20 h of wall clock: start it first.
   - Evidence: an answer after 20 h resumes the run. The record lands by PR.
   - Record: `docs/probes/PB9.md`, on CLI 2.1.358: pass. Two questions were answered from the phone after 20 h 07 min, and both runs went on in the same process, through 41 restarts of the supervisor. The Mac stayed awake and online. The evidence is in `docs/probes/PB9/`.
-- [ ] **PB11** Probe: a `--bg` session when an API key is exported in the shell
+- [x] **PB11** Probe: a `--bg` session when an API key is exported in the shell
   - covers: ASK-3
   - size: S
   - deps: none
   - engine: plain
   - Delivers: a record of the login a `--bg` session uses when an API key is exported.
   - Evidence: which login the session uses, and how to keep it on the subscription. The record lands by PR.
+  - Record: `docs/probes/PB11.md`, on CLI 2.1.358: pass. A session runs on the key when the key was approved once and the supervisor holds it: Remote Control is then off. Removing the key at launch does not help. `"ANTHROPIC_API_KEY": ""` in the session's settings kept the subscription in every case, and after a resume. The evidence is in `docs/probes/PB11/`.
 - [x] **F-033** Asks: five kinds, detected in time — [design](docs/design/asks-detected-in-time.md)
   - covers: ASK-1, ASK-2, ASK-9, H7, H10
   - size: M
@@ -380,13 +381,13 @@
   - Delivers: an ask is a question, a permission prompt, a sandbox request, an open dialog or a question in prose. The first four are detected within 10 s. A turn that ended with nothing running and no boundary pending is raised as an ask once that state has held for the prose delay (60 s by default). Each ask is journaled with its kind and printed by `start`. The session carries it to the owner; craftory routes nothing and never answers one.
   - Evidence: tests replay the events PB2 recorded: each kind is detected and journaled; a prose state shorter than the delay raises nothing; an ask stays pending until an event records the owner's answer.
   - Not here: the reminder a plain session gets first (M9).
-- [ ] **F-034** Channel `remote-control`: on at launch, refused on an API key
+- [ ] **F-034** Channel `remote-control`: on at launch, kept on the subscription
   - covers: ASK-3, PRJ-4, SES-7
   - size: S
   - deps: PB11, F-030, F-031
   - engine: craft
-  - Delivers: sessions start with Remote Control on. Preflight checks the Remote Control flag, and the channel as the settings a session will load set it up. It refuses this channel when a session would run on an API key. A channel with no route is a failure; its fix is the file and the lines to change.
-  - Evidence: tests against the stub: a launch carries the Remote Control flag; a fixture with an exported API key fails preflight with the fix PB11 recorded.
+  - Delivers: sessions start with Remote Control on. Preflight checks the Remote Control flag, and the channel as the settings a session will load set it up. Every launch sets `ANTHROPIC_API_KEY` to an empty value in the session's settings, so an exported key is not a failure (PB11, owner's ruling, 2026-12-29). Preflight reads `claude auth status` under those settings and refuses a login other than `claude.ai`. A channel with no route is a failure; its fix is the file and the lines to change.
+  - Evidence: tests against the stub: a launch carries the Remote Control flag; a launch carries the empty key; an exported API key passes preflight; a login other than `claude.ai` fails it with its fix.
 - [x] **F-038** `on-blocked`: wait for an order, or go on with the next item — [design](docs/design/on-blocked-ask-or-next.md)
   - covers: SCH-5
   - size: S
