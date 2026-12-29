@@ -68,7 +68,8 @@ export const answerClaude = (root: string, answers: Answers): string => {
   const claude = join(root, 'claude');
   const script = [
     '#!/bin/sh',
-    `args=$(printf '"%s",' "$@")`,
+    // A word can be a JSON text: its quotes are escaped in the record.
+    String.raw`args=$(for word in "$@"; do printf '"%s",' "$(printf %s "$word" | sed 's/["\\]/\\&/g')"; done)`,
     `printf '{"args":[%s],"cwd":"%s"}\\n' "\${args%,}" "$PWD" >> '${join(root, RECORD_FILE)}'`,
     'case "$1" in',
     ...clausesOf(root, answers),

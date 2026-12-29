@@ -1,6 +1,7 @@
 import {
   mkdirSync,
   mkdtempSync,
+  readFileSync,
   realpathSync,
   rmSync,
   writeFileSync,
@@ -16,6 +17,13 @@ import { git } from './git.ts';
 
 const TRUST = 'workspace-trust';
 const TRUSTED = '{"trusted":true,"directory":"/toy","root":"/toy"}\n';
+const LOGIN = '--settings';
+const SUBSCRIPTION = '{"loggedIn":true,"authMethod":"claude.ai"}\n';
+const NO_KEY = '{"env":{"ANTHROPIC_API_KEY":""}}';
+const LOGIN_CALL = [LOGIN, NO_KEY, 'auth', 'status'];
+const LOGIN_FIX =
+  'remove apiKeyHelper, ANTHROPIC_AUTH_TOKEN, CLAUDE_CODE_OAUTH_TOKEN and CLAUDE_CODE_USE_* from the shell, ~/.claude/settings.json, .claude/settings.json and .claude/settings.local.json, then claude auth login if another login is still named';
+const SWITCHED_OFF = '{\n  "disableRemoteControl": true\n}\n';
 const DRIVER_CONTRACT = 'scripts/driver-state.sh';
 const CRAFT = 'craft@scolladon';
 const MANIFEST = '.claude/workflow.md';
@@ -61,6 +69,7 @@ describe('failuresOf', () => {
 
   const listing = (...plugins: readonly object[]): Answers => ({
     plugin: { text: JSON.stringify(plugins) },
+    [LOGIN]: { text: SUBSCRIPTION },
   });
 
   const answers = (...plugins: readonly object[]): Answers => ({
@@ -73,7 +82,14 @@ describe('failuresOf', () => {
     gh: stubGh(root),
     node: '24.2.0',
     project: project(),
+    userHome: folder('user'),
     ...changed,
+  });
+
+  const settingsFiles = () => ({
+    owner: join(folder('user'), '.claude/settings.json'),
+    repository: join(checkout, '.claude/settings.json'),
+    local: join(checkout, '.claude/settings.local.json'),
   });
 
   const writeManifest = (text: string, manifest = MANIFEST): void =>
@@ -89,6 +105,7 @@ describe('failuresOf', () => {
     writeManifest(SOUND_MANIFEST);
     mkdirSync(join(folder('sound'), 'scripts'), { recursive: true });
     writeFileSync(join(folder('sound'), DRIVER_CONTRACT), '');
+    mkdirSync(join(folder('user'), '.claude'), { recursive: true });
   });
 
   afterEach(() => {
@@ -118,6 +135,7 @@ describe('failuresOf', () => {
       project: project({ engine: 'plain', policy: {} }),
     });
     const order = { ...sound, claude: answerClaude(root, untrusted) };
+    writeFileSync(settingsFiles().local, SWITCHED_OFF);
 
     // Act
     const failures = sut(order);
@@ -130,6 +148,8 @@ describe('failuresOf', () => {
       'craftory cannot run the engine plain',
       PROBLEM,
       'craftory needs push and propose approved, or no pull request can exist',
+      "claude does not say its login: error: unknown command '--settings'\n",
+      `Remote Control is turned off in ${settingsFiles().local}`,
     ]);
   });
 
@@ -146,6 +166,7 @@ describe('failuresOf', () => {
     expect(calls(root)).toEqual([
       { args: [TRUST, '--json'], cwd: checkout },
       { args: ['plugin', 'list', '--json'], cwd: checkout },
+      { args: LOGIN_CALL, cwd: checkout },
     ]);
     expect(git(checkout, 'status', '--porcelain', '--ignored')).toBe('');
   });
@@ -288,12 +309,19 @@ describe('failuresOf', () => {
           fix: 'craftory init --engine craft, with your other flags given again: it replaces the record',
         },
       ]);
-      expect(calls(root).map(({ args }) => args)).toEqual([[TRUST, '--json']]);
+      expect(calls(root).map(({ args }) => args)).toEqual([
+        [TRUST, '--json'],
+        LOGIN_CALL,
+      ]);
     });
 
     const listedBy = (answered: Answers): Preflight => ({
       ...asked(),
-      claude: answerClaude(root, { [TRUST]: { text: TRUSTED }, ...answered }),
+      claude: answerClaude(root, {
+        [TRUST]: { text: TRUSTED },
+        [LOGIN]: { text: SUBSCRIPTION },
+        ...answered,
+      }),
       project: project({ policy: {} }),
     });
 
@@ -351,6 +379,7 @@ describe('failuresOf', () => {
 
       // Assert
       expect(failures.map(({ fix }) => fix)).toEqual([
+        'install claude',
         'install claude',
         'install claude',
       ]);
@@ -458,6 +487,164 @@ describe('failuresOf', () => {
             fix: 'claude update, then craftory preflight',
           },
         ]);
+      },
+    );
+  });
+
+  describe('login', () => {
+    const answeredBy = (login: Answers): Preflight => ({
+      ...asked(),
+      claude: answerClaude(root, {
+        [TRUST]: { text: TRUSTED },
+        plugin: { text: JSON.stringify([plugin()]) },
+        ...login,
+      }),
+    });
+
+    it.each([
+      { login: 'none', status: 1 },
+      { login: 'oauth_token', status: 0 },
+      { login: 'api_key', status: 0 },
+      { login: 'api_key_helper', status: 0 },
+      { login: 'third_party', status: 0 },
+      { login: 'claude.ai', status: 1 },
+    ])(
+      'Given a claude that exits $status on the login $login, When the project is checked, Then the failure names that login alone',
+      ({ login, status }) => {
+        // Arrange
+        const sut = failuresOf;
+        const text = JSON.stringify(
+          { email: 'owner@example.test', authMethod: login },
+          undefined,
+          2,
+        );
+
+        // Act
+        const failures = sut(answeredBy({ [LOGIN]: { text, status } }));
+
+        // Assert
+        expect(failures).toEqual([
+          {
+            problem: `Remote Control needs the login claude.ai, and claude auth status says ${login}`,
+            fix: LOGIN_FIX,
+          },
+        ]);
+      },
+    );
+
+    it.each([
+      {
+        given: 'an unknown command',
+        answers: {},
+        text: "error: unknown command '--settings'\n",
+      },
+      {
+        given: 'a JSON with no login',
+        answers: { [LOGIN]: { text: '{"loggedIn":true}' } },
+        text: '{"loggedIn":true}',
+      },
+    ])(
+      'Given a claude that answers $given, When the login is checked, Then the failure shows its text',
+      ({ answers, text }) => {
+        // Arrange
+        const sut = failuresOf;
+
+        // Act
+        const failures = sut(answeredBy(answers));
+
+        // Assert
+        expect(failures).toEqual([
+          {
+            problem: `claude does not say its login: ${text}`,
+            fix: 'claude update, then craftory preflight',
+          },
+        ]);
+      },
+    );
+
+    it('Given an exported API key, When the login is asked under settings that empty it, Then there is no failure', () => {
+      // Arrange
+      const sut = failuresOf;
+      vi.stubEnv('ANTHROPIC_API_KEY', 'exported');
+      const order = answeredBy({
+        [LOGIN]: { text: '{"authMethod":"api_key"}' },
+      });
+      const emptied = `[ "$ANTHROPIC_API_KEY" = exported ] && [ "$2" = '${NO_KEY}' ] && echo '{"authMethod":"claude.ai"}' && exit 0`;
+      const stub = readFileSync(order.claude, 'utf8');
+      writeFileSync(
+        order.claude,
+        stub.replace('#!/bin/sh', () => `#!/bin/sh\n${emptied}`),
+      );
+
+      // Act
+      const failures = sut(order);
+
+      // Assert
+      expect(failures).toEqual([]);
+    });
+  });
+
+  describe('switch', () => {
+    it.each([
+      { files: ['owner'] },
+      { files: ['repository'] },
+      { files: ['local'] },
+      { files: ['owner', 'local'] },
+    ] as const)(
+      'Given Remote Control turned off in the settings of $files, When the project is checked, Then one failure names each file and the line to remove',
+      ({ files }) => {
+        // Arrange
+        const sut = failuresOf;
+        const paths = files.map((file) => settingsFiles()[file]);
+        for (const path of paths) writeFileSync(path, SWITCHED_OFF);
+
+        // Act
+        const failures = sut(asked());
+
+        // Assert
+        expect(failures).toEqual([
+          {
+            problem: `Remote Control is turned off in ${paths.join(' and ')}`,
+            fix: 'remove this key from each file named',
+            lines: ['"disableRemoteControl": true'],
+          },
+        ]);
+      },
+    );
+
+    it.each([
+      '{"disableRemoteControl":true}',
+      '{"disableRemoteControl" : true}',
+    ])(
+      'Given a settings file that spaces the key as %s, When the project is checked, Then it is a failure',
+      (text) => {
+        // Arrange
+        const sut = failuresOf;
+        writeFileSync(settingsFiles().repository, text);
+
+        // Act
+        const failures = sut(asked());
+
+        // Assert
+        expect(failures).toHaveLength(1);
+      },
+    );
+
+    it.each([
+      '{"disableRemoteControl": false}',
+      '{"remoteControlAtStartup": false, "disableAllHooks": true}',
+    ])(
+      'Given a settings file that holds %s, When the project is checked, Then there is no failure',
+      (text) => {
+        // Arrange
+        const sut = failuresOf;
+        writeFileSync(settingsFiles().repository, text);
+
+        // Act
+        const failures = sut(asked());
+
+        // Assert
+        expect(failures).toEqual([]);
       },
     );
   });

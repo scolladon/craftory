@@ -4,12 +4,14 @@ import { join } from 'node:path';
 import { missingApprovals, unpublishable } from './approvals.ts';
 import { backlogKey, manifestOf } from './init.ts';
 import type { Project } from './registry.ts';
+import { NO_API_KEY } from './session-settings.ts';
 
 export type Preflight = {
   readonly claude: string;
   readonly gh: string;
   readonly node: string;
   readonly project: Project;
+  readonly userHome: string;
 };
 
 export type Failure = {
@@ -48,6 +50,11 @@ const ADD_ORIGIN =
   'git remote add origin <url>, after git init if this is not a repository';
 const LOG_IN =
   'gh auth login, or git remote set-url origin <url> when the login is good';
+const SUBSCRIPTION = 'claude.ai';
+const LOGIN = /"authMethod":\s*"([^"]*)"/;
+const SWITCHED_OFF = /"disableRemoteControl"\s*:\s*true/;
+const USE_SUBSCRIPTION =
+  'remove apiKeyHelper, ANTHROPIC_AUTH_TOKEN, CLAUDE_CODE_OAUTH_TOKEN and CLAUDE_CODE_USE_* from the shell, ~/.claude/settings.json, .claude/settings.json and .claude/settings.local.json, then claude auth login if another login is still named';
 
 const isSupported = (version: string): boolean => {
   const [major = 0, minor = 0] = version.split('.').map(Number);
@@ -213,6 +220,46 @@ const approvalsFailure = ({ project }: Preflight): Failure | undefined => {
   };
 };
 
+const loginFailure = ({ claude, project }: Preflight): Failure | undefined => {
+  const settings = JSON.stringify({ env: NO_API_KEY });
+  const args = ['--settings', settings, 'auth', 'status'];
+  const answer = answerOf(claude, args, project.path);
+  const login = LOGIN.exec(answer.stdout)?.[1];
+  if (login === undefined)
+    return {
+      problem: `claude does not say its login: ${answer.text}`,
+      fix: fixOf(answer, 'claude', UPDATE_CLAUDE),
+    };
+  if (answer.succeeded && login === SUBSCRIPTION) return undefined;
+  // The login alone: the whole answer can hold the email of the owner.
+  return {
+    problem: `Remote Control needs the login ${SUBSCRIPTION}, and claude auth status says ${login}`,
+    fix: USE_SUBSCRIPTION,
+  };
+};
+
+// A `true` in any of them turns the channel off, whatever the others say.
+const settingsFilesOf = ({
+  project,
+  userHome,
+}: Preflight): readonly string[] => [
+  join(userHome, '.claude/settings.json'),
+  join(project.path, '.claude/settings.json'),
+  join(project.path, '.claude/settings.local.json'),
+];
+
+const switchFailure = (asked: Preflight): Failure | undefined => {
+  const files = settingsFilesOf(asked).filter((file) =>
+    SWITCHED_OFF.test(textOf(file)),
+  );
+  if (files.length === 0) return undefined;
+  return {
+    problem: `Remote Control is turned off in ${files.join(' and ')}`,
+    fix: 'remove this key from each file named',
+    lines: ['"disableRemoteControl": true'],
+  };
+};
+
 export const failuresOf = (asked: Preflight): readonly Failure[] =>
   [
     nodeFailure(asked),
@@ -221,4 +268,6 @@ export const failuresOf = (asked: Preflight): readonly Failure[] =>
     engineFailure(asked),
     manifestFailure(asked),
     approvalsFailure(asked),
+    loginFailure(asked),
+    switchFailure(asked),
   ].filter((failure) => failure !== undefined);
