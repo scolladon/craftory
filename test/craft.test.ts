@@ -233,7 +233,10 @@ describe('craft', () => {
         expect(settings).toEqual(
           sessionSettings(home, launch.stateDir, entries),
         );
-        expect(settings.env).toEqual({ CRAFT_DRIVER_STATE: launch.stateDir });
+        expect(settings.env).toEqual({
+          CRAFT_DRIVER_STATE: launch.stateDir,
+          ANTHROPIC_API_KEY: '',
+        });
       },
     );
 

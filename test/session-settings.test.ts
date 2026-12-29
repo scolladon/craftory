@@ -141,7 +141,7 @@ describe('sessionSettings', () => {
       ],
     };
     expect(result).toEqual({
-      env: { CRAFT_DRIVER_STATE: STATE_DIR },
+      env: { CRAFT_DRIVER_STATE: STATE_DIR, ANTHROPIC_API_KEY: '' },
       disableAllHooks: false,
       hooks: {
         ...Object.fromEntries(EVENTS.map((event) => [event, [recorder]])),
@@ -195,7 +195,10 @@ describe('sessionSettings', () => {
       'env',
       'hooks',
     ]);
-    expect(Object.keys(result.env)).toEqual(['CRAFT_DRIVER_STATE']);
+    expect(Object.keys(result.env)).toEqual([
+      'CRAFT_DRIVER_STATE',
+      'ANTHROPIC_API_KEY',
+    ]);
     const commands = Object.values(result.hooks).flatMap((groups) =>
       groups.flatMap(({ hooks }) => hooks.map(({ command }) => command)),
     );
@@ -455,7 +458,7 @@ describe('probeSettings', () => {
 
     // Assert
     expect(settings).toEqual({
-      env: { CRAFT_DRIVER_STATE: DIRECTORY },
+      env: { CRAFT_DRIVER_STATE: DIRECTORY, ANTHROPIC_API_KEY: '' },
       disableAllHooks: false,
       hooks: {
         SessionStart: [

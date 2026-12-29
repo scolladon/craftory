@@ -2,6 +2,8 @@ import { join } from 'node:path';
 import { GUARD_ENTRY, hookCopyPath, RECORDER_ENTRY } from './hook-copy.ts';
 
 const STATE_DIR_VARIABLE = 'CRAFT_DRIVER_STATE';
+// The key can also come from the supervisor: only the settings of the session empty it.
+export const NO_API_KEY = { ANTHROPIC_API_KEY: '' };
 const GUARDED_TOOLS = 'Bash|Write|Edit|NotebookEdit';
 const HOOK_TIMEOUT_SECONDS = 10;
 const RECORDED_EVENTS: readonly string[] = [
@@ -72,7 +74,7 @@ export const probeSettings = (
   directory: string,
   seen: string,
 ): SessionSettings => ({
-  env: { [STATE_DIR_VARIABLE]: directory },
+  env: { [STATE_DIR_VARIABLE]: directory, ...NO_API_KEY },
   disableAllHooks: false,
   hooks: { SessionStart: [{ hooks: [lineTo(seen)] }] },
 });
@@ -91,7 +93,7 @@ export const sessionSettings = (
     RECORDED_EVENTS.map((event) => [event, [recorder]]),
   );
   return {
-    env: { [STATE_DIR_VARIABLE]: stateDir },
+    env: { [STATE_DIR_VARIABLE]: stateDir, ...NO_API_KEY },
     // A settings file of the owner or of the repository can turn every hook off: this ranks above it.
     disableAllHooks: false,
     hooks: { ...recorded, PreToolUse: [recorder, guard] },
