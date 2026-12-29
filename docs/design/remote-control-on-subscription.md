@@ -70,7 +70,7 @@ The last seven rows ran in a throwaway home with no login.
 | The same in a file of the trusted repository | 1 | `none`: not seen | **the token is not named**: a limit |
 | `CLAUDE_CODE_USE_BEDROCK` in the `env` of any of the three files | 0 | `third_party` | refused |
 
-- "No login" exits 1 and still answers. So the field is read whatever the exit is, and the pass needs exit 0 too.
+- "No login" exits 1 and still answers. So the login alone decides, whatever the exit is.
 - The JSON holds the email of a `claude.ai` login. A problem shows the value of `authMethod` alone. The whole text is shown only when that field is not there.
 - The full settings of a session give the same answer as this `env` alone (one run, with a key exported).
 
@@ -89,7 +89,7 @@ const loginFailure = ({ claude, project }: Preflight): Failure | undefined => {
   const settings = JSON.stringify({ env: NO_API_KEY });
   const answer = answerOf(claude, ['--settings', settings, 'auth', 'status'], project.path);
   const login = LOGIN.exec(answer.stdout)?.[1];
-  if (answer.succeeded && login === SUBSCRIPTION) return undefined;
+  if (login === SUBSCRIPTION) return undefined;
   …                                        // the two failures below
 };
 const switchFailure = ({ project, userHome }: Preflight): Failure | undefined => { … }; // textOf on the three files
@@ -168,7 +168,7 @@ The first red test: a launch whose arguments hold `--remote-control` between the
 | `test/session-host.test.ts` | The exact arguments of a launch, the flag followed by `--settings`. A resume does not change |
 | `test/session-settings.test.ts`, `test/craft.test.ts` | The `env` of both settings, written by hand: the state directory and the empty key, nothing else |
 | `test/cli-check.test.ts` | The check session carries the flag; its resume does not |
-| `test/preflight.test.ts` | **Login:** `claude.ai` passes. `none` with exit 1, `oauth_token`, `api_key`, `api_key_helper` and `third_party` fail with the exact problem and fix. `claude.ai` with exit 1 fails. An unknown command and a JSON with no `authMethod` show the text; no claude gives `install claude` |
+| `test/preflight.test.ts` | **Login:** `claude.ai` passes. `none` with exit 1, `oauth_token`, `api_key`, `api_key_helper` and `third_party` fail with the exact problem and fix. An unknown command and a JSON with no `authMethod` show the text; no claude gives `install claude` |
 | | An email beside another login is not in the failure |
 | | The recorded call holds `--settings`, the empty key, `auth` and `status`, in the checkout |
 | | **An exported key:** `ANTHROPIC_API_KEY` is stubbed in the environment, and the stub answers `api_key` unless its settings empty the key. Then there is no failure |

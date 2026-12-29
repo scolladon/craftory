@@ -507,7 +507,6 @@ describe('failuresOf', () => {
       { login: 'api_key', status: 0 },
       { login: 'api_key_helper', status: 0 },
       { login: 'third_party', status: 0 },
-      { login: 'claude.ai', status: 1 },
     ])(
       'Given a claude that exits $status on the login $login, When the project is checked, Then the failure names that login alone',
       ({ login, status }) => {

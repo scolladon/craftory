@@ -230,7 +230,7 @@ const loginFailure = ({ claude, project }: Preflight): Failure | undefined => {
       problem: `claude does not say its login: ${answer.text}`,
       fix: fixOf(answer, 'claude', UPDATE_CLAUDE),
     };
-  if (answer.succeeded && login === SUBSCRIPTION) return undefined;
+  if (login === SUBSCRIPTION) return undefined;
   // The login alone: the whole answer can hold the email of the owner.
   return {
     problem: `Remote Control needs the login ${SUBSCRIPTION}, and claude auth status says ${login}`,
