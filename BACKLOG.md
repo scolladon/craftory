@@ -6,16 +6,16 @@
 > SoT — *intent:* `docs/PRD.md` (v0.5) · *architecture:* `docs/PRD.md` §10, a sketch, until a design doc lands
 > · *decisions:* `docs/PRD.md` §16, every row ruled · *spikes:* the two reports named in `docs/PRD.md` §2
 
-## Status — M2 done, M3 next
+## Status — M4 done, the gate next
 
 | Phase | What | State |
 |---|---|---|
 | M0 | Bootstrap: repository, test command, CI | ✅ done |
 | M1 | Walking skeleton, on a toy repository | ✅ done |
 | M2 | The loop, on a toy repository | ✅ done |
-| M3 | Safety and budget, on a toy repository | ⏭️ next |
-| M4 | Asks over Remote Control, and the status view | ⬜ planned |
-| Gate | I1 to I8 shown on the toy repository; the first real project starts here: craftory itself (D6) | ⬜ planned |
+| M3 | Safety and budget, on a toy repository | ✅ done |
+| M4 | Asks over Remote Control, and the status view | ✅ done |
+| Gate | I1 to I8 shown on the toy repository; the first real project starts here: craftory itself (D6) | ⏭️ next |
 | M5 to M12 | Cuts, resilience, orders, plain engine, lifecycle, measured cuts, acceptance | ⬜ parked, one line each |
 
 > ✅ M0 is done. `npm test` passes locally and in CI on `main`, on Node 22.18.0, 22.x, 24.2.0 and 24.x:
@@ -402,13 +402,14 @@
   - engine: craft
   - Delivers: after each item craftory records the ids that appeared and the ids ticked. `craftory status` shows the project state with its reason, the item, the session, the engine phase when the engine has a run record, the session state and the time in that state, spend against cap, the pending asks with their kind and age, the blocked, capped and awaiting-merge items with their reason, an estimate to approve, the proposed items, and the counts of done, open, skipped and proposed items. It names the command that answers each one.
   - Evidence: tests: the view built from a journal matches that journal; an id that appears during an item is listed as proposed and is not built; a blocked item shows its reason and its commands.
-- [ ] **F-041** M4 exit: answered from the phone
+- [x] **F-041** M4 exit: answered from the phone
   - covers: SC4, ASK-3, ASK-6
   - size: M
   - deps: F-034, F-038, F-040
   - engine: plain
   - Delivers: the live runs that end M4, on the toy repository, with the phone.
   - Evidence: a question of a session is answered from the phone and the build goes on; the question reached the phone in 60 s or less; `status` shows a blocked item with its reason. The record lands by PR.
+  - Record: `docs/probes/F-041.md`, on CLI 2.1.358: done, no defect found. T-008 of the toy raised two questions. Both reached the phone in 60 s or less, by the owner's word, and were answered there. The build went on after the first; the second ended in a blocked item that `status` shows with its reason. The evidence is in `docs/probes/F-041/`.
 - [ ] **F-042** Gate: I1 to I8 shown on the toy repository
   - covers: I1, I2, I3, I4, I5, I6, I7, I8
   - size: M

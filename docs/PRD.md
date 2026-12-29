@@ -589,7 +589,7 @@ They bind every milestone. M12 measures them.
 | NF-1 | Model calls made by craftory's own process | 0 |
 | NF-2 | Status written → next session started | 30 s or less, 95th percentile (E1: 13 s) |
 | NF-3 | Ask raised → detected | 10 s or less, except a question in prose (ASK-2) |
-| NF-4 | Ask raised → on the phone | 60 s or less (to measure) |
+| NF-4 | Ask raised → on the phone | 60 s or less (2 of 2 by the owner's word, `docs/probes/F-041.md`) |
 | NF-5 | craftory restarted → state adopted | 30 s or less, no duplicate session |
 | NF-6 | Reboot → build resumed | after login, with no action from the owner |
 | NF-7 | Spend past a cap | at most what one poll interval burns; a poll of 15 s or less |

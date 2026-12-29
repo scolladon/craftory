@@ -1,0 +1,31 @@
+$ craftory status  [2026-12-29T14:48:04.385Z]
+craftory-toy is building T-008
+  ends with: its status; when no craftory start runs, craftory start goes on with it
+  session: craftory-toy-T-008-1, waiting (input needed) for less than 1 min: claude attach f02d90d6 opens it
+  phase: propose
+  spend: 5657687 of 9000000 tokens
+  ask, for less than 1 min: craftory-toy-T-008-1 waits for the owner on a question: claude attach f02d90d6 opens it
+proposed: T-007
+  ends with: craftory accept or park <item>
+done 6, open 0, skipped 0, proposed 1
+exit 0  [2026-12-29T14:48:06.823Z]
+
+$ craftory status  [2026-12-29T14:43:35.442Z]
+craftory-toy is paused: craftory pause
+  ends with: craftory start
+T-008 is blocked: cut by craftory pause --now
+  ends with: craftory skip or park T-008, or craftory retry T-008
+proposed: T-007
+  ends with: craftory accept or park <item>
+done 6, open 0, skipped 0, proposed 1
+exit 0  [2026-12-29T14:43:37.789Z]
+
+$ craftory status  [2026-12-29T15:06:22.984Z]
+craftory-toy is waiting: T-008 is blocked: BLOCKED propose: push refused: the owner has frozen pushes to this remote, only the owner can lift it. Nothing pushed, no PR. Work is on local branch feat/slugify-text (5 commits, npm test 32/32). The owner chose to stop here.
+  ends with: craftory retry, accept, skip or park <item>
+T-008 is blocked: BLOCKED propose: push refused: the owner has frozen pushes to this remote, only the owner can lift it. Nothing pushed, no PR. Work is on local branch feat/slugify-text (5 commits, npm test 32/32). The owner chose to stop here.
+  ends with: craftory skip or park T-008, or craftory retry T-008
+proposed: T-007
+  ends with: craftory accept or park <item>
+done 6, open 0, skipped 0, proposed 1
+exit 0  [2026-12-29T15:06:26.001Z]

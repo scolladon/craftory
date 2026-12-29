@@ -1,0 +1,53 @@
+# before
+## real home
+cli-check.json
+events
+journal
+projects.json
+e5657cfe01bd6326d8f9e6ec2739fa82593b2987  -
+## toy
+craft-memory.md
+craft-metrics.md
+settings.json
+workflow.md
+?? .claude/craft-memory.md
+?? .claude/craft-metrics.md
+7baeac1 docs(backlog): add T-007
+  discarded/truncate-text-pb12
+* main
+  remotes/origin/HEAD -> origin/main
+  remotes/origin/feat/is-palindrome
+  remotes/origin/main
+~/workspace/perso/craftory-toy 7baeac1 [main]
+remote.origin.url git@github.com:scolladon/craftory-toy.git
+remote.origin.fetch +refs/heads/*:refs/remotes/origin/*
+## remote
+2b875f9b62ecdc4e478e08fdaaa3e4396ba931f5	refs/heads/feat/is-palindrome
+7baeac131e15bcefaa9a9dba6d229097874cc2a3	refs/heads/main
+
+# after
+## real home
+cli-check.json
+events
+journal
+projects.json
+e5657cfe01bd6326d8f9e6ec2739fa82593b2987  -
+## toy
+craft-memory.md
+craft-metrics.md
+settings.json
+workflow.md
+?? .claude/craft-memory.md
+?? .claude/craft-metrics.md
+5f46a02 docs(backlog): add T-008
+  discarded/truncate-text-pb12
+* main
+  remotes/origin/HEAD -> origin/main
+  remotes/origin/feat/is-palindrome
+  remotes/origin/main
+~/workspace/perso/craftory-toy 5f46a02 [main]
+remote.origin.url git@github.com:scolladon/craftory-toy.git
+remote.origin.fetch +refs/heads/*:refs/remotes/origin/*
+## remote
+2b875f9b62ecdc4e478e08fdaaa3e4396ba931f5	refs/heads/feat/is-palindrome
+5f46a02e056dfbcef1d39ba0ff4f5af484af8ca7	refs/heads/main
