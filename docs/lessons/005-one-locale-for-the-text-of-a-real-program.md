@@ -5,13 +5,13 @@ phases: [implementation, review]
 kind: trap
 trigger: a test runs the real git, or another real program, and compares the text it prints
 evidence:
-  - test/preflight.test.ts:83
-  - test/preflight.test.ts:490
-  - test/preflight.test.ts:539
+  - test/preflight.test.ts:99
+  - test/preflight.test.ts:676
+  - test/preflight.test.ts:725
 source: { run: preflight-names-each-fix, phase: review, date: 2026-12-27 }
 status: active
 supersedes: []
-last-verified: 2026-12-27
+last-verified: 2026-12-29
 ---
 # 005 — Give one locale to a real program whose text is compared
 

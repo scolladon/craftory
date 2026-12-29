@@ -260,13 +260,13 @@ const showFailure = ({ problem, fix, lines = [] }: Failure): void => {
 };
 
 const runPreflight = async (
-  { claude, gh, node }: Invocation,
+  { claude, gh, node, userHome }: Invocation,
   home: string,
   project: Project,
 ): Promise<void> => {
   const warning = untestedWarning(claude);
   if (warning !== undefined) console.log(warning);
-  const failures = failuresOf({ claude, gh, node, project });
+  const failures = failuresOf({ claude, gh, node, project, userHome });
   for (const failure of failures) showFailure(failure);
   // Last: it takes seconds, and the rows above are printed before it starts.
   await checkCli({ claude, home, project });

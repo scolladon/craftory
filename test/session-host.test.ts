@@ -146,6 +146,7 @@ describe('launchSession', () => {
           '--bg',
           '--name',
           FIRST_NAME,
+          '--remote-control',
           '--settings',
           JSON.stringify(given.settings),
           PROMPT,

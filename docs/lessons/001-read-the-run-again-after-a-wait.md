@@ -17,13 +17,13 @@ evidence:
   - test/hand-off.test.ts
   - test/restart.test.ts
   - test/retry.test.ts
-  - test/cli.test.ts:2477
+  - test/cli.test.ts:2497
   - test/raise.test.ts:143
   - test/estimate.test.ts:595
 source: { run: idempotent-hand-off, phase: review, date: 2026-12-23 }
 status: active
 supersedes: []
-last-verified: 2026-12-28
+last-verified: 2026-12-29
 ---
 # 001 — Read the run again after a call to claude or gh
 

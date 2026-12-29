@@ -1,0 +1,12 @@
+{"at":"2026-12-29T10:40:07Z","case":"A","step":"launch","remoteControl":"true","out":"{\"name\":\"rc-a\",\"status\":\"idle\",\"state\":\"blocked\"} [\"--name\",\"rc-a\",\"--settings\",\"{\\\"env\\\":{\\\"ANTHROPIC_API_KEY\\\":\\\"\\\"},\\\"remoteControlAtStartup\\\":false}\",\"--remote-control\",\"--model\",\"sonnet\"]"}
+{"at":"2026-12-29T10:40:09Z","case":"A","step":"stopped","remoteControl":"true","out":""}
+{"at":"2026-12-29T10:40:10Z","case":"A","step":"resume","remoteControl":"true","out":"same id: yes; note: woke session 58081832 with its saved options (--name, --settings, --remote-control, --model).\nbackgrounded · 58081832 · rc-a (idle — send a prompt to start)\n  claude agents             list sessions"}
+{"at":"2026-12-29T10:40:10Z","case":"A","step":"cost","remoteControl":"-","out":"no transcript"}
+{"at":"2026-12-29T10:40:13Z","case":"B","step":"launch","remoteControl":"true","out":"{\"name\":\"rc-b\",\"status\":\"idle\",\"state\":\"blocked\"} [\"--setting-sources\",\"project,local\",\"--name\",\"rc-b\",\"--settings\",\"{\\\"env\\\":{\\\"ANTHROPIC_API_KEY\\\":\\\"\\\"},\\\"remoteControlAtStartup\\\":true}\",\"--model\",\"sonnet\"]"}
+{"at":"2026-12-29T10:40:15Z","case":"B","step":"stopped","remoteControl":"true","out":""}
+{"at":"2026-12-29T10:40:16Z","case":"B","step":"resume","remoteControl":"true","out":"same id: yes; note: woke session 6c1c8236 with its saved options (--setting-sources, --name, --settings, --model).\nbackgrounded · 6c1c8236 · rc-b (idle — send a prompt to start)\n  claude agents             list sessions"}
+{"at":"2026-12-29T10:40:16Z","case":"B","step":"cost","remoteControl":"-","out":"no transcript"}
+{"at":"2026-12-29T10:40:42Z","case":"C","step":"launch","remoteControl":"false","out":"{\"name\":\"rc-c\",\"status\":\"idle\",\"state\":\"blocked\"} [\"--name\",\"rc-c\",\"--settings\",\"{\\\"env\\\":{\\\"ANTHROPIC_API_KEY\\\":\\\"\\\"},\\\"remoteControlAtStartup\\\":true}\",\"--model\",\"sonnet\"]"}
+{"at":"2026-12-29T10:40:43Z","case":"C","step":"cost","remoteControl":"-","out":"no transcript"}
+{"at":"2026-12-29T10:40:44Z","case":"D","step":"launch","remoteControl":"true","out":"{\"name\":\"rc-d\",\"status\":\"idle\",\"state\":\"blocked\"} [\"--name\",\"rc-d\",\"--settings\",\"{\\\"env\\\":{\\\"ANTHROPIC_API_KEY\\\":\\\"\\\"}}\",\"--remote-control\",\"--model\",\"sonnet\"]"}
+{"at":"2026-12-29T10:40:46Z","case":"D","step":"cost","remoteControl":"-","out":"{\"requests\":0,\"costUSD\":0}"}

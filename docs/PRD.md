@@ -344,7 +344,8 @@ Each requirement is one checkable statement. Ids are stable: the backlog traces 
 
 - **SES-1** Each launch is one fresh background session in the project's main checkout.
   craftory's own settings are passed inline, on top of the ones the session loads by itself
-  (SAF-7). They carry the state directory, the event recorder and the guard.
+  (SAF-7). They carry the state directory, the emptied `ANTHROPIC_API_KEY` (ASK-3), the event
+  recorder and the guard.
 - **SES-2** Each session has a name the owner can read in `claude agents` and in the Claude
   app: project, item or system purpose, sequence number. craftory records its short id and
   its full id.
@@ -525,9 +526,10 @@ has data (CUT-8).
   this. craftory does not.
 - **SAF-7** A session craftory starts loads its settings as Claude Code does by itself: the
   owner's, the repository's and the repository's local ones. craftory adds its own (SES-1)
-  and removes none, with one exception: it keeps hooks on where a file sets `disableAllHooks`,
-  or the guard would be off. The project's configuration then decides what a session may do without
-  asking and how its asks travel. Preflight (PRJ-4) names what to change when it
+  and removes none, with two exceptions: it keeps hooks on where a file sets `disableAllHooks`,
+  or the guard would be off, and it empties `ANTHROPIC_API_KEY`, or a key would take the
+  session off its channel (ASK-3). The project's configuration then decides what a session may
+  do without asking and how its asks travel. Preflight (PRJ-4) names what to change when it
   falls short. Stated limit: a hook in the repository's settings can answer a question or
   approve a tool call in a later session (E20). craftory does not prevent it. The sessions
   of D9 are the exception.

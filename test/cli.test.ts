@@ -2188,6 +2188,7 @@ describe('craftory', () => {
       return {
         'workspace-trust': { text: '{"trusted":true}' },
         plugin: { text: JSON.stringify([entry]) },
+        '--settings': { text: '{"authMethod":"claude.ai"}' },
       };
     };
 
@@ -2324,6 +2325,25 @@ describe('craftory', () => {
       await expect(sut()).rejects.toThrow('preflight: failed checks: 1');
       expect(launchedAtRow).toEqual([false, false]);
       expect(isLaunched()).toBe(true);
+    });
+
+    it('Given Remote Control turned off in the home of the user, When preflight runs, Then its row names the file and its line is printed as it is', async () => {
+      // Arrange
+      const sut = preflight;
+      writeManifest(...DECLARATION.slice(1));
+      await invoke(...INIT);
+      const file = join(root, '.claude/settings.json');
+      mkdirSync(join(root, '.claude'));
+      writeFileSync(file, '{"disableRemoteControl": true}');
+      print.mockClear();
+
+      // Act / Assert
+      await expect(sut()).rejects.toThrow('preflight: failed checks: 1');
+      expect(print.mock.calls).toEqual([
+        [`Remote Control is turned off in ${file}`],
+        ['  fix: remove this key from each file named'],
+        ['"disableRemoteControl": true'],
+      ]);
     });
 
     it('Given a refusal of gh that holds control characters, When preflight runs, Then the problem is printed on one line with none', async () => {

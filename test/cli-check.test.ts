@@ -150,7 +150,14 @@ describe('the check of a CLI', () => {
       expect(end).toBe('ended');
       expect(lastCheck(home)).toEqual({ version: VERSION });
       expect(commands()).toEqual([
-        ['--bg', '--name', 'toy-check', '--settings', expect.any(String)],
+        [
+          '--bg',
+          '--name',
+          'toy-check',
+          '--remote-control',
+          '--settings',
+          expect.any(String),
+        ],
         ['stop', SHORT_ID],
         ['--bg', '--resume', SESSION_ID],
         ['stop', SHORT_ID],
