@@ -173,11 +173,22 @@ export const resumeSession = (
   stopSession(claude, home, { path, shortId: answered }, 'copy');
 };
 
+// Remote Control takes an optional name: an option must follow it, never the prompt.
+export const sessionArgs = (
+  name: string,
+  settings: SessionSettings,
+): readonly string[] => [
+  '--name',
+  name,
+  '--remote-control',
+  '--settings',
+  JSON.stringify(settings),
+];
+
 export const launchSession = (launch: Launch): void => {
   const { claude, home, name, prompt } = launch;
   const { path } = launch.project;
-  const settings = JSON.stringify(launch.settings);
-  const args = ['--name', name, '--settings', settings, prompt];
+  const args = [...sessionArgs(name, launch.settings), prompt];
   const shortId = background(claude, path, args);
   const fullId = fullIdOf(launch, shortId);
   const journal = journalPath(home);

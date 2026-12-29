@@ -11,6 +11,7 @@ import {
   endSession,
   type ListedSession,
   listedAs,
+  sessionArgs,
 } from './session-host.ts';
 import { probeSettings } from './session-settings.ts';
 import { newStateDir } from './state-dir.ts';
@@ -163,9 +164,8 @@ const launch = (
   const settings = probeSettings(directory, join(directory, SEEN_FILE));
   const name = `${project.name}-${PURPOSE}`;
   // No prompt: the session waits for one, and never calls the model.
-  const args = ['--name', name, '--settings', JSON.stringify(settings)];
   try {
-    return background(claude, project.path, args);
+    return background(claude, project.path, sessionArgs(name, settings));
   } catch (error) {
     return thrownFailure('claude starts no background session', error);
   }
