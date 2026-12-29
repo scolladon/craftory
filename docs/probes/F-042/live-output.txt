@@ -1,0 +1,32 @@
+$ craftory init --policy push=always --policy propose=always --policy item-cap=3000000 --policy system-cap=300000  [2026-12-29T19:29:04.501Z] pid 2799
+limit: a session runs as your user. It can change the hooks of craftory between two looks, write in its home, or answer its questions. Only a sandbox of the system prevents it.
+limit: a cap and an estimate count what the transcripts hold: 1.8 % under the bill on 21 sessions, 20.8 % on the worst one. The turn in flight is not seen, nor a session with no transcript.
+exit 0  [2026-12-29T19:29:04.502Z]
+$ craftory preflight  [2026-12-29T19:29:04.570Z] pid 2801
+Starting background service…
+note: woke session f43a8b78 with its saved options (--name, --settings, --remote-control, --model).
+exit 0  [2026-12-29T19:29:09.490Z]
+$ craftory start T-007  [2026-12-29T19:29:18.636Z] pid 3305
+T-007: no estimate: no finished item of size S, craftory policy estimate-S=<tokens> sets a default; cap 3000000 tokens; no past error yet
+Starting background service…
+ERROR a newer craftory start took over craftory-toy
+exit 1  [2026-12-29T19:29:36.503Z]
+$ craftory start  [2026-12-29T19:29:35.876Z] pid 4655
+craftory-toy-T-007-1 is already building: start waits for its status
+$ craftory start  [2026-12-29T19:29:56.178Z] pid 5772
+craftory-toy-T-007-1 is already building: start waits for its status
+craftory-toy-T-007-1 is dead, with no status
+craftory-toy is paused: craftory pause
+  ends with: craftory start
+exit 0  [2026-12-29T19:30:55.973Z]
+$ craftory pause --now  [2026-12-29T19:30:52.764Z] pid 11407
+exit 0  [2026-12-29T19:30:54.273Z]
+$ craftory status  [2026-12-29T19:30:57.152Z] pid 11741
+craftory-toy is paused: craftory pause
+  ends with: craftory start
+T-007 is blocked: cut by craftory pause --now
+  ends with: craftory skip or park T-007, or craftory retry T-007
+proposed: T-008
+  ends with: craftory accept or park <item>
+done 6, open 0, skipped 0, proposed 1
+exit 0  [2026-12-29T19:30:58.920Z]

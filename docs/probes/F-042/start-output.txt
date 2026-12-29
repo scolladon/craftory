@@ -1,0 +1,37 @@
+$ craftory init --policy push=always --policy propose=always --policy item-cap=9000000 --policy system-cap=300000  [2026-12-29T19:28:33.608Z] pid 2110
+limit: a session runs as your user. It can change the hooks of craftory between two looks, write in its home, or answer its questions. Only a sandbox of the system prevents it.
+limit: a cap and an estimate count what the transcripts hold: 1.8 % under the bill on 21 sessions, 20.8 % on the worst one. The turn in flight is not seen, nor a session with no transcript.
+exit 0  [2026-12-29T19:28:33.610Z]
+$ craftory backlog lint  [2026-12-29T19:28:33.675Z] pid 2111
+exit 0  [2026-12-29T19:28:35.425Z]
+$ craftory start T-007  [2026-12-29T19:28:35.499Z] pid 2137
+T-007: no estimate: no finished item of size S, craftory policy estimate-S=<tokens> sets a default; cap 9000000 tokens; no past error yet
+craftory-toy is waiting: not accepted yet: T-008
+  ends with: craftory accept or park <item>
+exit 0  [2026-12-29T19:28:39.840Z]
+$ craftory status  [2026-12-29T19:28:39.921Z] pid 2266
+craftory-toy is waiting: not accepted yet: T-008
+  ends with: craftory accept or park <item>
+proposed: T-008
+  ends with: craftory accept or park <item>
+done 7, open 0, skipped 0, proposed 1
+exit 0  [2026-12-29T19:28:41.689Z]
+$ craftory pause --now  [2026-12-29T19:28:41.757Z] pid 2290
+exit 0  [2026-12-29T19:28:41.759Z]
+$ craftory policy push=never  [2026-12-29T19:28:41.828Z] pid 2291
+push=never
+propose=always
+integrate=never
+teardown=never
+external-send=never
+backlog-write=always
+item-cap=9000000
+system-cap=300000
+on-blocked=ask
+limit: a session runs as your user. It can change the hooks of craftory between two looks, write in its home, or answer its questions. Only a sandbox of the system prevents it.
+limit: a cap and an estimate count what the transcripts hold: 1.8 % under the bill on 21 sessions, 20.8 % on the worst one. The turn in flight is not seen, nor a session with no transcript.
+applies from the next craftory start
+exit 0  [2026-12-29T19:28:41.830Z]
+$ craftory retry --fresh T-007  [2026-12-29T19:28:41.898Z] pid 2292
+ERROR T-007 is done
+exit 1  [2026-12-29T19:28:41.899Z]

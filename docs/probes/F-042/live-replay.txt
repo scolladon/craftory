@@ -1,0 +1,47 @@
+# live-journal.jsonl as it is
+$ craftory status
+craftory-toy is paused: craftory pause
+  ends with: craftory start
+T-007 is blocked: cut by craftory pause --now
+  ends with: craftory skip or park T-007, or craftory retry T-007
+proposed: T-008
+  ends with: craftory accept or park <item>
+done 6, open 0, skipped 0, proposed 1
+exit 0
+$ craftory start
+craftory-toy is waiting: T-007 is blocked: cut by craftory pause --now
+  ends with: craftory retry, accept, skip or park <item>
+exit 0
+$ craftory status
+craftory-toy is waiting: T-007 is blocked: cut by craftory pause --now
+  ends with: craftory retry, accept, skip or park <item>
+T-007 is blocked: cut by craftory pause --now
+  ends with: craftory skip or park T-007, or craftory retry T-007
+proposed: T-008
+  ends with: craftory accept or park <item>
+done 6, open 0, skipped 0, proposed 1
+exit 0
+
+# the same, without its two repeated lines (10 and 12)
+$ craftory status
+craftory-toy is paused: craftory pause
+  ends with: craftory start
+T-007 is blocked: cut by craftory pause --now
+  ends with: craftory skip or park T-007, or craftory retry T-007
+proposed: T-008
+  ends with: craftory accept or park <item>
+done 6, open 0, skipped 0, proposed 1
+exit 0
+$ craftory start
+craftory-toy is waiting: T-007 is blocked: cut by craftory pause --now
+  ends with: craftory retry, accept, skip or park <item>
+exit 0
+$ craftory status
+craftory-toy is waiting: T-007 is blocked: cut by craftory pause --now
+  ends with: craftory retry, accept, skip or park <item>
+T-007 is blocked: cut by craftory pause --now
+  ends with: craftory skip or park T-007, or craftory retry T-007
+proposed: T-008
+  ends with: craftory accept or park <item>
+done 6, open 0, skipped 0, proposed 1
+exit 0
