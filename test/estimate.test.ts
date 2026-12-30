@@ -461,12 +461,18 @@ describe('the estimate of an item', () => {
     await toEnd(sut({ ...scene.run, project }));
     const kinds = scene.kinds().slice(before);
     accept('T-008');
+    scene.answerAs('faithful');
     await toEnd(sut({ ...scene.run, project }));
 
     // Assert
     expect(kinds).toEqual(['start', 'backlog', 'estimate', 'state', 'start']);
     expect(scene.printed()).toContain(
       toldToApprove('T-008', 'estimate 5 tokens (default of size S)'),
+    );
+    expect(scene.printed()).toContainEqual(
+      expect.stringContaining(
+        'toy is waiting: T-009 has an estimate to approve',
+      ),
     );
     expect(launched()).toEqual(['T-008']);
   });
