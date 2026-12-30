@@ -153,7 +153,7 @@ subscription, and is often away from the desk.
 | **Item** | One backlog entry, sized so one run delivers it. |
 | **Brief** | The text of an item in the backlog: its line and the lines under it. |
 | **Unticked** | An item whose checkbox is not ticked on the default branch. |
-| **Accepted / parked / proposed** | An unticked item is accepted when its id is in the scope ledger, parked when the owner refused it, proposed while the owner has not ruled. Only accepted items are built. |
+| **Accepted / parked / proposed** | An unticked item is accepted when its id is in the scope ledger, parked when the owner refused it, proposed while the owner has not ruled; in a project set to `accept=always`, an item with no order is accepted. Only accepted items are built. |
 | **Open** | An accepted, unticked item that is in none of craftory's other states. |
 | **Size** | `S`, `M` or `L`, set when the item is written. It feeds estimates and the `auto` cut mode. |
 | **Engine** | What does the work of an item: `craft` or `plain`. |
@@ -302,9 +302,11 @@ Each requirement is one checkable statement. Ids are stable: the backlog traces 
 - **BKL-3** craftory reads the backlog from the default branch as the VCS host has it, after
   a fetch. It never reads it from a working tree a session may be editing.
 - **BKL-4** A scope ledger in the craftory home lists the accepted ids. `accept` adds ids;
-  `park` records a refusal. Only open items are scheduled.
+  `park` records a refusal. An item with no order is proposed; in a project set to
+  `accept=always` it is accepted. Only open items are scheduled.
 - **BKL-5** After each item craftory records the ids that appeared and the ids ticked.
-  `craftory status` lists the proposed items. The build of open items does not wait for them.
+  Under `accept=ask`, `craftory status` lists the proposed items; under `accept=always` there
+  is no proposed item to list. The build of open items does not wait for them.
 
 ### 7.3 Scheduler — SCH
 
