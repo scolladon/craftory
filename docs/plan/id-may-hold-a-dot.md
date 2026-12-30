@@ -355,7 +355,7 @@ Biome does not read `.md` files: the last test of test/backlog.test.ts checks BA
 
 - `src/cli.ts`: `PROMPT_WORD` (line 130, private) has two uses, and becomes two constants under the same comment.
   - `ITEM_WORD`, built from `ITEM_ID.source`, for `itemFrom` (line 188). `start`, `accept`, `park` and `skip` call it.
-  - `CONFIG_NAME`, the pattern of today, for `projectFrom` (line 159). craft refuses a config name that holds a dot, so the two do not share a pattern.
+  - `CONFIG_NAME`, the pattern of today, for `projectFrom` (line 160). craft refuses a config name that holds a dot, so the two do not share a pattern.
   - `ITEM_ID` joins the import of `findFaults` (line 24).
 - `src/cut-mode.ts`, line 13: `ENTRY`, private, used by `cutModeFrom`. The file now imports src/backlog.ts, which imports nothing: no cycle.
 - `test/cli.test.ts`:
