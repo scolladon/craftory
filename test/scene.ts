@@ -38,7 +38,7 @@ const BACKLOG = ITEMS.map(
 ).join('');
 // Written by hand: a test must not repeat what src computes.
 const POLICY_FLAGS =
-  '--policy push=always --policy propose=always --policy integrate=never --policy teardown=never --policy external-send=never --policy backlog-write=always';
+  '--policy push=always --policy propose=always --policy integrate=never --policy teardown=never --policy external-send=never --policy backlog-write=always --boundaries continue';
 
 export const APPROVALS = {
   push: 'always',
@@ -52,7 +52,7 @@ export const APPROVALS = {
 // One turn of the recorded transcript has 87,598 tokens.
 export const CAPS = { item: 20_000_000, system: 1_000_000 };
 
-// The prompt of an item of a project that holds APPROVALS.
+// The prompt of an item of a project that holds APPROVALS and no cut mode.
 export const promptOf = (item: string): string =>
   `${CRAFT_COMMAND} ${POLICY_FLAGS} ${item}`;
 

@@ -1,5 +1,6 @@
 import { statSync } from 'node:fs';
 import { approvalsOf, entriesOf } from './approvals.ts';
+import { cutModeOf } from './cut-mode.ts';
 import type { Run } from './hand-off.ts';
 import { journalPath } from './home.ts';
 import { copyHooks, hookHash } from './hook-copy.ts';
@@ -31,9 +32,11 @@ const WORD_SEPARATOR = ' ';
 const RUN_KEY =
   /^([a-z0-9][a-z0-9-]{0,251})@(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2})Z .*\/craft-runs\/\1\.md$/gm;
 
-const flagsOf = ({ policy, config }: Project): readonly string[] => [
-  ...entriesOf(policy).flatMap((entry) => ['--policy', entry]),
-  ...(config === undefined ? [] : ['--config', config]),
+const flagsOf = (project: Project): readonly string[] => [
+  ...entriesOf(project.policy).flatMap((entry) => ['--policy', entry]),
+  '--boundaries',
+  cutModeOf(project),
+  ...(project.config === undefined ? [] : ['--config', project.config]),
 ];
 
 const refuseStale = (stateDir: string): void => {
