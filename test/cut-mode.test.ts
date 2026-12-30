@@ -58,6 +58,10 @@ describe('cutModesFrom', () => {
       entries: ['cut-mode-T-001=split', 'cut-mode-F_2=continue'],
       expected: { 'cut-mode-T-001': 'split', 'cut-mode-F_2': 'continue' },
     },
+    {
+      entries: ['cut-mode-31.12=split'],
+      expected: { 'cut-mode-31.12': 'split' },
+    },
   ])(
     'Given the entries $entries, When they are read, Then the last one of each name holds',
     ({ entries, expected }) => {
@@ -86,6 +90,9 @@ describe('cutModesFrom', () => {
     'cut-mode--T-001=compact',
     'cut-mode-T-001 --policy integrate=compact',
     'cut-mode-T 1=split',
+    'cut-mode-.31=split',
+    'cut-mode-31.=split',
+    'cut-mode-31..12=split',
     'cut-modes=compact',
     'cut-mode x cut-mode=compact',
   ])(
@@ -143,6 +150,24 @@ describe('cutModeEntriesOf', () => {
 });
 
 describe('cutModeOf', () => {
+  it.each([
+    { item: '31.12', expected: 'split' },
+    { item: '31', expected: 'continue' },
+  ])(
+    'Given the entry cut-mode-31.12=split, When the mode of $item is read, Then it is $expected',
+    ({ item, expected }) => {
+      // Arrange
+      const sut = cutModeOf;
+      const cutModes = cutModesFrom(['cut-mode-31.12=split']);
+
+      // Act
+      const result = sut({ cutModes }, item);
+
+      // Assert
+      expect(result).toBe(expected);
+    },
+  );
+
   it('Given any two values in the record, When the mode of an item is read, Then it is the first known one of the item then of the project, else continue', () => {
     // Arrange
     const sut = cutModeOf;

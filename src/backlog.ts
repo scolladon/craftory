@@ -16,7 +16,9 @@ export type Fault = { readonly line: number; readonly reason: string };
 const LINE_END = '\n';
 const TICKED = '- [x]';
 const CHECKBOX = /^\s*- \[.?\]/;
-const ITEM = /^- \[[ x]\] \*\*(\w[\w-]*)\*\* .+$/;
+// A dot stands inside an id, never at its end: there it ends a sentence.
+export const ITEM_ID = /\w[\w-]*(?:\.[\w-]+)*/;
+const ITEM = new RegExp(`^- \\[[ x]\\] \\*\\*(${ITEM_ID.source})\\*\\* .+$`);
 
 const fieldNamed = (name: string): RegExp =>
   new RegExp(`^\\s+- ${name}:\\s*(.*)`);

@@ -15,7 +15,7 @@ export type Scope = {
 type Verdict = { readonly item: string } | { readonly ignored: string };
 
 const LINE_END = '\n';
-const WORD = /[\w-]+/g;
+const WORD = /[\w-]+(?:\.[\w-]+)*/g;
 
 const idsNamed = (
   prompt: string,

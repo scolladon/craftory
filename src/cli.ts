@@ -21,7 +21,7 @@ import {
   isAutoAcceptEntry,
   widenedAutoAccept,
 } from './auto-accept.ts';
-import { findFaults } from './backlog.ts';
+import { findFaults, ITEM_ID } from './backlog.ts';
 import {
   type Caps,
   capEntriesOf,
@@ -127,7 +127,8 @@ const CAP_LIMIT =
   'limit: a cap and an estimate count what the transcripts hold: 1.8 % under the bill on 21 sessions, 20.8 % on the worst one. The turn in flight is not seen, nor a session with no transcript.';
 const NEXT_START = 'applies from the next craftory start';
 // The item and the config name are parts of the launched prompt: a space in one would add a flag.
-const PROMPT_WORD = /^\w[\w-]*$/;
+const ITEM_WORD = new RegExp(`^${ITEM_ID.source}$`);
+const CONFIG_NAME = /^\w[\w-]*$/;
 
 type Settings = Pick<
   Project,
@@ -161,7 +162,7 @@ const projectFrom = (args: readonly string[], directory: string): Project => {
   const { values } = parseArgs({ args: [...args], options: PROJECT_OPTIONS });
   const { name, path, policy = [], ...settled } = values;
   const { config } = settled;
-  if (config !== undefined && !PROMPT_WORD.test(config))
+  if (config !== undefined && !CONFIG_NAME.test(config))
     throw new Error(`not a config name: ${config}`);
   const checkout = resolve(directory, path);
   return {
@@ -187,7 +188,7 @@ const positionalsOf = (args: readonly string[]): readonly string[] =>
 
 const itemFrom = (args: readonly string[]): string => {
   const [item = '', ...others] = positionalsOf(args);
-  if (!PROMPT_WORD.test(item) || others.length > 0) throw new Error(USAGE);
+  if (!ITEM_WORD.test(item) || others.length > 0) throw new Error(USAGE);
   return item;
 };
 

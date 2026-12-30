@@ -100,7 +100,41 @@ const ELECTIONS = [
     verdict: { ignored: 'no backlog id is named' },
     next: 'T-002',
   })),
-];
+].map((election) => ({ ...election, scope: SCOPE }));
+
+const DOTTED_IDS = ['31', '12', '31.12', 'F-052', 'config', '3', '1.2.3'];
+const DOTTED: Scope = {
+  events: DOTTED_IDS.map(accept),
+  path: TOY,
+  items: readItems(DOTTED_IDS.map((id) => `- [ ] **${id}** Item`).join('\n')),
+  autoAccept: 'ask',
+};
+const DOTTED_ELECTIONS = [
+  { prompt: '/craft:run 31.12', verdict: { item: '31.12' }, next: '31.12' },
+  { prompt: '/craft:run 31.12.', verdict: { item: '31.12' }, next: '31.12' },
+  { prompt: '/craft:run 31', verdict: { item: '31' }, next: '31' },
+  {
+    prompt: '/craft:run Do F-052.',
+    verdict: { item: 'F-052' },
+    next: 'F-052',
+  },
+  {
+    prompt: '/craft:run docs/F-052.md',
+    verdict: { ignored: 'no backlog id is named' },
+    next: '31',
+  },
+  {
+    prompt: '/craft:run 31.12 31',
+    verdict: { ignored: 'several ids are named: 31, 31.12' },
+    next: '31',
+  },
+  {
+    prompt: '/craft:run --config cheap 31.12',
+    verdict: { item: '31.12' },
+    next: '31.12',
+  },
+  { prompt: '/craft:run 1.2.3', verdict: { item: '1.2.3' }, next: '1.2.3' },
+].map((election) => ({ ...election, scope: DOTTED }));
 
 describe('nextItem', () => {
   it.each([
@@ -146,14 +180,14 @@ describe('nextItem after an election', () => {
     rmSync(root, { recursive: true, force: true });
   });
 
-  it.each(ELECTIONS)(
+  it.each([...ELECTIONS, ...DOTTED_ELECTIONS])(
     'Given the prompt $prompt, When the next item is asked, Then it is $next',
-    ({ prompt, next }) => {
+    ({ prompt, next, scope }) => {
       // Arrange
       const sut = nextItem;
 
       // Act
-      const result = sut(SCOPE, prompt);
+      const result = sut(scope, prompt);
 
       // Assert
       expect(result).toBe(next);
@@ -207,14 +241,14 @@ describe('recordElection', () => {
     rmSync(home, { recursive: true, force: true });
   });
 
-  it.each(ELECTIONS)(
+  it.each([...ELECTIONS, ...DOTTED_ELECTIONS])(
     'Given the prompt $prompt, When the election is recorded, Then the journal holds it whole with its verdict',
-    ({ prompt, verdict }) => {
+    ({ prompt, verdict, scope }) => {
       // Arrange
       const sut = recordElection;
 
       // Act
-      sut(home, SCOPE, { stateDir: STATE_DIR, rationale: RATIONALE, prompt });
+      sut(home, scope, { stateDir: STATE_DIR, rationale: RATIONALE, prompt });
 
       // Assert
       expect(readJournal(join(home, 'journal'))).toEqual([

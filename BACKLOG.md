@@ -16,7 +16,7 @@
 | M3 | Safety and budget, on a toy repository | ✅ done |
 | M4 | Asks over Remote Control, and the status view | ✅ done |
 | Gate | I1 to I8 shown on the toy repository; the first real project starts here: craftory itself (D6) | ✅ done |
-| M5 | Cuts | 🚧 PB8, PB10, F-044, F-045 and F-050 done; F-046 to F-049 and F-051 can start |
+| M5 | Cuts | 🚧 PB8, PB10, F-044, F-045, F-050 and F-051 done; F-046 to F-049 can start |
 | M6 to M12 | Resilience, orders, plain engine, lifecycle, measured cuts, acceptance | ⬜ parked, one line each |
 
 > ✅ M0 is done. `npm test` passes locally and in CI on `main`, on Node 22.18.0, 22.x, 24.2.0 and 24.x:
@@ -31,7 +31,7 @@
 ## How to read this file
 
 - An item is one line: `- [ ] **<id>** <title>`. craft ticks that line and nothing else.
-- Every list line that opens with a checkbox is read as an item, M6 to M12 included. An id holds letters, digits, `_` and `-`, does not start with `-`, and is used once.
+- Every list line that opens with a checkbox is read as an item, M6 to M12 included. An id holds letters, digits, `_` and `-`, does not start with `-`, and is used once. It may hold dots, each between two of these characters, as in `31.12`.
 - Under it, one indented line each: `covers` (PRD requirement ids and hand-off rows), `size` (`S`, `M` or `L`), `deps` (`none`, or the ids of items of this file, separated by commas), `engine` (`craft` or `plain`), then the brief: what is delivered, the evidence that shows it done, and what is left to a later item.
 - `craftory backlog lint` reads the id, the checkbox, the title, `size`, `deps`, `engine` and `Evidence`, which is the done-check. Each field may be left out. Every other line is prose.
 - `F-nnn` is an item: one run, one PR. `PBn` is a probe of PRD §12: plain work, its record lands by PR. `Mn` is a parked milestone.
@@ -506,13 +506,14 @@ F-051 is not a cut either: the owner asked for it on 2026-12-30, so that craftor
   - Owner's ruling (2026-12-30, R-340): the first `init` of a path takes `accept=always` from its flag and asks nothing, as for every other setting. The yes is for `policy` and for an `init` on a registered path.
   - Known: `start` does not read the `engine` of an item (until M9). Under `always` a `plain` item and a milestone line are launched as craft runs unless the owner parks them: on this repository, PB5 and M6 to M12.
   - Not here: an end date for the setting; several ids on one `accept`.
-- [ ] **F-051** An id may hold a dot
+- [x] **F-051** An id may hold a dot — [design](docs/design/id-may-hold-a-dot.md)
   - covers: BKL-2, SCH-2
   - size: S
   - deps: F-009, F-011, F-044
   - engine: craft
   - Delivers: a backlog id may hold a dot after its first character, as in `31.12`. The backlog reader, the item given to `start`, `accept`, `park` and `skip`, the id an election names and the `cut-mode-<item>` entry all take it. The rule of "How to read this file" follows. Today each of the four refuses it (`src/backlog.ts`, `src/cli.ts`, `src/scheduler.ts`, `src/cut-mode.ts`), so a backlog whose ids hold a dot gives no item.
   - Evidence: tests: a line `- [ ] **31.12** <title>` is read as the item `31.12`, and a `deps` line may name it; `accept 31.12` is journaled with that id; an election whose first line names `31.12` elects it, and not an item `31` or `12`; `cut-mode-31.12=split` is taken; this file passes the lint.
+  - Owner's ruling (2026-12-30, R-345): a dot stands only between two other characters of an id. An id that starts or ends with a dot, or holds two in a row, is refused by the reader, the orders and the `cut-mode-<item>` entry. In an election a full stop after an id is not a part of it.
   - Known, on `docs/BACKLOG.md` of tsgit at its `origin/main` (2026-12-30): 0 of its 341 checkbox lines are read today. With a dot allowed, 305 are read, its 19 open ones included. The 36 others are old lines, ticked or abandoned (`**4.1**–**4.5**`, `- [-] ~~…~~`, indented boxes): the lint names them and `start` passes over them. `preflight` already passes there.
   - Not here: those 36 lines; a backlog with no `deps`, `size` or `Evidence` line, as tsgit's is: its items are built in file order, with no estimate; a live run on tsgit.
 - [ ] **PB5** M5 exit: four real items, one per mode and one with a 200k auto-compact window
