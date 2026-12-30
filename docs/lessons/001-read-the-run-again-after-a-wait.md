@@ -52,13 +52,14 @@ check of a retry was ignored, and the session was resumed. The review fixed it i
 ## Lesson
 
 A run read before a wait can be over after it. `claude agents`, `claude stop`, `gh`, `delay()` and a read of
-the transcripts all take long enough. The state directory names one launch. A retry opens that launch again in the same state
-directory, so the time of the last `retry` line is needed too: both together name one attempt.
+the transcripts all take long enough. The state directory names one run. A split run has one launch
+line for each of its sessions, and a retry opens the last one again, all in the same state directory. So the time of the launch line and the
+time of the last `retry` line are needed too: the three together name one attempt.
 
 ## How to apply
 
 - After each call to `claude` or `gh`, and after each `delay()`, read the run again before a journal line, a stop or a launch.
-- Compare the state directory and the time of the retry line: `stillUnsettled` does both. Not the item, nor the place in the journal.
+- Compare the state directory, the time of the launch line and the time of the retry line: `stillUnsettled` does the three. Not the item, nor the place in the journal.
 - A start also gives way to a newer one: call `refuseReplaced` before each launch, each resume and the stop of a retry.
 - Before a launch, put each check after the last slow read: `refuseToLaunch` and `refusePaused` do. An order of the owner counts too.
 - Test it with a stub that writes the lines of another start during its answer.
