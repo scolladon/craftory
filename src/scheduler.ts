@@ -1,3 +1,4 @@
+import type { AutoAccept } from './auto-accept.ts';
 import type { Item } from './backlog.ts';
 import { journalPath } from './home.ts';
 import { appendEvent, type JournalEvent } from './journal.ts';
@@ -8,6 +9,7 @@ export type Scope = {
   readonly events: readonly JournalEvent[];
   readonly path: string;
   readonly items: readonly Item[];
+  readonly autoAccept?: AutoAccept;
 };
 
 type Verdict = { readonly item: string } | { readonly ignored: string };

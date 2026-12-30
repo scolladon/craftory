@@ -6,6 +6,7 @@ import {
   haltedItem,
   isDoneAndHalted,
   openItems,
+  standingIn,
   standingOf,
 } from '../src/scope.ts';
 
@@ -140,6 +141,41 @@ describe('standingOf', () => {
 
       // Act
       const result = sut(events, TOY, 'T-001');
+
+      // Assert
+      expect(result).toBe(standing);
+    },
+  );
+});
+
+describe('standingIn', () => {
+  const STANDINGS = [
+    { events: [accept], standing: 'accepted' },
+    { events: [park], standing: 'parked' },
+    { events: [skip], standing: 'skipped' },
+    { events: [done], standing: 'done' },
+    { events: [awaitingMerge], standing: 'awaiting-merge' },
+    { events: [blocked], standing: 'blocked' },
+    { events: [capped], standing: 'capped' },
+    { events: [halted], standing: 'halted' },
+  ];
+
+  it.each([
+    ...STANDINGS.flatMap(({ events, standing }) => [
+      { autoAccept: 'ask' as const, events, standing },
+      { autoAccept: 'always' as const, events, standing },
+    ]),
+    { autoAccept: 'ask' as const, events: [], standing: 'proposed' },
+    { autoAccept: 'always' as const, events: [], standing: 'accepted' },
+  ])(
+    'Given accept=$autoAccept and the events $events, When the standing of the item is read in the scope, Then it is $standing',
+    ({ autoAccept, events, standing }) => {
+      // Arrange
+      const sut = standingIn;
+      const scope = { events, path: TOY, items: [], autoAccept };
+
+      // Act
+      const result = sut(scope, 'T-001');
 
       // Assert
       expect(result).toBe(standing);

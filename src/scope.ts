@@ -1,5 +1,6 @@
 import type { Item } from './backlog.ts';
 import type { JournalEvent } from './journal.ts';
+import type { Scope } from './scheduler.ts';
 
 const STANDINGS = {
   accept: 'accepted',
@@ -75,6 +76,17 @@ export const awaitedMerge = (
     .findLast((event) => event.path === path);
   if (last === undefined) return undefined;
   return standingOf(events, path, last.item) === last.kind ? last : undefined;
+};
+
+// The one place that reads the setting: what start builds and what status shows are the same items.
+export const standingIn = (
+  { events, path, autoAccept }: Scope,
+  id: string,
+): Standing => {
+  const standing = standingOf(events, path, id);
+  return standing === 'proposed' && autoAccept === 'always'
+    ? 'accepted'
+    : standing;
 };
 
 export const openItems = (
