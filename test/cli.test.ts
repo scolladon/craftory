@@ -67,6 +67,7 @@ const UNCHANGED = [
 ];
 const WIDER = ['--policy', 'integrate=always', ...UNCHANGED];
 const AS_BEFORE = ['--policy', 'integrate=never', ...UNCHANGED];
+const ACCEPTING = ['--policy', 'accept=always', ...AS_BEFORE];
 const NOT_YES = [
   { given: 'no terminal', answer: undefined },
   { given: 'a no', answer: 'n' },
@@ -517,6 +518,90 @@ describe('craftory', () => {
       // Assert
       expect(before).toBe('next');
       expect(readProjects(home)[0]).not.toHaveProperty('onBlocked');
+    });
+
+    it.each([
+      { given: 'no terminal', isTTY: false },
+      { given: 'a terminal', isTTY: true },
+    ])(
+      'Given a path that is not registered and $given, When it is initialised to accept every item, Then nothing is asked and the record holds it',
+      async ({ isTTY }) => {
+        // Arrange
+        const sut = craftory;
+        const { output, questions, ...streams } = terminal();
+        const input = Object.assign(streams.input, { isTTY });
+
+        // Act
+        await sut({ ...invocation(...INIT, ...ACCEPTING), input, output });
+
+        // Assert
+        expect(questions).toEqual([]);
+        expect(readProjects(home)[0]?.autoAccept).toBe('always');
+      },
+    );
+
+    it.each(NOT_YES)(
+      'Given a registered path and $given, When it is initialised again to accept every item, Then it throws and the record is as before',
+      async ({ answer }) => {
+        // Arrange
+        const sut = answered;
+        await invoke(...INIT);
+        const before = readProjects(home);
+
+        // Act / Assert
+        await expect(sut(answer, ...INIT, ...ACCEPTING)).rejects.toThrow(
+          new Error(
+            'nothing changed: approve accept=always in toy needs your yes at a terminal',
+          ),
+        );
+        expect(readProjects(home)).toEqual(before);
+      },
+    );
+
+    it('Given a registered path and a terminal, When it is initialised again to accept every item, Then one question names it and the yes registers it', async () => {
+      // Arrange
+      const sut = craftory;
+      await invoke(...INIT);
+      const { input, output, questions } = terminal('y');
+
+      // Act
+      await sut({ ...invocation(...INIT, ...ACCEPTING), input, output });
+
+      // Assert
+      expect(questions).toEqual(['approve accept=always in toy? [y/N] ']);
+      expect(readProjects(home)[0]?.autoAccept).toBe('always');
+    });
+
+    it('Given a name registered at another path and a terminal, When a project is initialised with it to accept every item, Then the question names the replaced record alone', async () => {
+      // Arrange
+      const sut = craftory;
+      await invoke(...INIT);
+      const { input, output, questions } = terminal('y');
+      const taking = ['--name', 'toy', '--path', root, ...ACCEPTING];
+
+      // Act
+      await sut({ ...invocation(...INIT, ...taking), input, output });
+
+      // Assert
+      expect(questions).toEqual([`replace toy at ${checkout}? [y/N] `]);
+      expect(readProjects(home)).toMatchObject([
+        { path: root, autoAccept: 'always' },
+      ]);
+    });
+
+    it('Given a project that accepts every item and no terminal, When it is initialised again with the setting, then without it, Then the record holds it, then holds none', async () => {
+      // Arrange
+      const sut = invoke;
+      await sut(...INIT, ...ACCEPTING);
+
+      // Act
+      await sut(...INIT, ...ACCEPTING);
+      const kept = readProjects(home)[0]?.autoAccept;
+      await sut(...INIT);
+
+      // Assert
+      expect(kept).toBe('always');
+      expect(readProjects(home)[0]).not.toHaveProperty('autoAccept');
     });
 
     it('Given a name registered at another path and a path registered under another name, When one init takes the name and widens the path, Then one question names both changes', async () => {
@@ -1691,6 +1776,7 @@ describe('craftory', () => {
         ...SIX_LINES,
         ...CAP_ENTRIES.map((entry) => [entry]),
         ['on-blocked=ask'],
+        ['accept=ask'],
         ['cut-mode=continue'],
         [LIMIT],
         [CAP_LIMIT],
@@ -1727,6 +1813,7 @@ describe('craftory', () => {
           caps: CAPS,
           estimates: {},
           onBlocked: 'ask',
+          autoAccept: 'ask',
           cutModes: {},
           origin: 'cli',
           at,
@@ -1741,6 +1828,7 @@ describe('craftory', () => {
         ['backlog-write=always'],
         ...CAP_ENTRIES.map((entry) => [entry]),
         ['on-blocked=ask'],
+        ['accept=ask'],
         ['cut-mode=continue'],
         [LIMIT],
         [CAP_LIMIT],
@@ -1812,6 +1900,7 @@ describe('craftory', () => {
           caps: CAPS,
           estimates: {},
           onBlocked: 'ask',
+          autoAccept: 'ask',
           cutModes: {},
           origin: 'cli',
           at,
@@ -1832,6 +1921,7 @@ describe('craftory', () => {
       expect(print.mock.calls).toEqual([
         ...SIX_LINES,
         ['on-blocked=ask'],
+        ['accept=ask'],
         ['cut-mode=continue'],
         [LIMIT],
         [CAP_LIMIT],
@@ -1878,6 +1968,7 @@ describe('craftory', () => {
         'estimate-M=12000000',
         'estimate-approval=always',
         'on-blocked=ask',
+        'accept=ask',
         'cut-mode=continue',
         LIMIT,
         CAP_LIMIT,
@@ -2031,6 +2122,7 @@ describe('craftory', () => {
       expect(print.mock.calls.flat().slice(SIX_LINES.length)).toEqual([
         ...CAP_ENTRIES,
         'on-blocked=next',
+        'accept=ask',
         'cut-mode=continue',
         LIMIT,
         CAP_LIMIT,
@@ -2085,6 +2177,104 @@ describe('craftory', () => {
       expect(calls(root)[0]?.args.at(-1)).toBe(promptOf('T-001'));
     });
 
+    it.each(NOT_YES)(
+      'Given $given, When the policy accepts every item, Then it throws and nothing changes',
+      async ({ answer }) => {
+        // Arrange
+        const sut = answered;
+        await invoke(...INIT);
+        const before = readProjects(home);
+
+        // Act / Assert
+        await expect(sut(answer, 'policy', 'accept=always')).rejects.toThrow(
+          new Error(
+            'nothing changed: approve accept=always in toy needs your yes at a terminal',
+          ),
+        );
+        expect(readProjects(home)).toEqual(before);
+        expect(readdirSync(home)).not.toContain('journal');
+      },
+    );
+
+    it('Given a terminal, When the policy accepts every item and goes on after a blocked one, Then one yes is asked for both, and they are registered, journaled and printed', async () => {
+      // Arrange
+      const sut = craftory;
+      await invoke(...INIT);
+      print.mockClear();
+      const { input, output, questions } = terminal('y');
+      const order = invocation('policy', 'accept=always', 'on-blocked=next');
+
+      // Act
+      await sut({ ...order, input, output });
+
+      // Assert
+      const settings = { onBlocked: 'next', autoAccept: 'always' };
+      expect(questions).toEqual([
+        'approve on-blocked=next and accept=always in toy? [y/N] ',
+      ]);
+      expect(recordOf('toy')).toMatchObject({ policy: APPROVALS, ...settings });
+      expect(readJournal(journalFile())).toMatchObject([
+        { kind: 'policy', approvals: APPROVALS, ...settings },
+      ]);
+      expect(print.mock.calls.flat().slice(SIX_LINES.length)).toEqual([
+        ...CAP_ENTRIES,
+        'on-blocked=next',
+        'accept=always',
+        'cut-mode=continue',
+        LIMIT,
+        CAP_LIMIT,
+        'applies from the next craftory start',
+      ]);
+    });
+
+    it.each([
+      { entry: 'push=never', expected: 'always' },
+      { entry: 'accept=always', expected: 'always' },
+      { entry: 'accept=ask', expected: 'ask' },
+    ])(
+      'Given a project that accepts every item and no terminal, When the policy is given $entry, Then its setting is $expected',
+      async ({ entry, expected }) => {
+        // Arrange
+        const sut = invoke;
+        await sut(...INIT, ...ACCEPTING);
+
+        // Act
+        await sut('policy', entry);
+
+        // Assert
+        expect(recordOf('toy')?.autoAccept).toBe(expected);
+      },
+    );
+
+    it('Given a terminal and a wider entry then an unknown way to accept, When the policy is changed, Then it throws, asks nothing and nothing changes', async () => {
+      // Arrange
+      const sut = craftory;
+      await invoke(...INIT);
+      const before = readProjects(home);
+      const { input, output, questions } = terminal('y');
+      const order = invocation('policy', 'integrate=always', 'accept=never');
+
+      // Act / Assert
+      await expect(sut({ ...order, input, output })).rejects.toThrow(
+        new Error('not ask or always: accept=never'),
+      );
+      expect(questions).toEqual([]);
+      expect(readProjects(home)).toEqual(before);
+      expect(readdirSync(home)).not.toContain('journal');
+    });
+
+    it('Given a project that accepts every item, When an item is started, Then its prompt does not hold the setting', async () => {
+      // Arrange
+      const sut = invoke;
+      await sut(...INIT, ...ACCEPTING);
+
+      // Act
+      await sut('start', 'T-001');
+
+      // Assert
+      expect(calls(root)[0]?.args.at(-1)).toBe(promptOf('T-001'));
+    });
+
     it('Given a project with two cut modes set and no terminal, When an order changes one and adds one, Then the mode it does not name is kept, and all are journaled and printed', async () => {
       // Arrange
       const sut = invoke;
@@ -2113,6 +2303,7 @@ describe('craftory', () => {
       expect(print.mock.calls.flat().slice(SIX_LINES.length)).toEqual([
         ...CAP_ENTRIES,
         'on-blocked=ask',
+        'accept=ask',
         'cut-mode=compact',
         'cut-mode-T-001=compact',
         'cut-mode-T-002=compact',
@@ -2646,7 +2837,7 @@ describe('craftory', () => {
 
       // Act / Assert
       await expect(sut(...args)).rejects.toThrow(
-        /^usage: craftory init [^\n]+\n {21}\[--engine <engine>\] \[--config <name>\] \[--channel <channel>\]\n {21}\[--policy <action>=<verdict>\|item-cap=<tokens>\|system-cap=<tokens>\|\n {31}estimate-<size>=<tokens>\|estimate-approval=always\|never\|<tokens>\|\n {31}on-blocked=ask\|next\|cut-mode=continue\|compact\|split\|\n {31}cut-mode-<item>=continue\|compact\|split\]\.\.\.\n {7}craftory start \[<item>\]\n {7}craftory accept <item>\n {7}craftory park <item>\n {7}craftory skip <item>\n {7}craftory retry \[--fresh\] \[--cap <tokens>\] <item> \[<message>\]\n {7}craftory pause \[--now\]\n {7}craftory policy \[<action>=<verdict>\|item-cap=<tokens>\|system-cap=<tokens>\|\n {24}estimate-<size>=<tokens>\|estimate-approval=always\|never\|<tokens>\|\n {24}on-blocked=ask\|next\|cut-mode=continue\|compact\|split\|\n {24}cut-mode-<item>=continue\|compact\|split\]\.\.\.\n {7}craftory backlog lint\n {7}craftory preflight\n {7}craftory status$/,
+        /^usage: craftory init [^\n]+\n {21}\[--engine <engine>\] \[--config <name>\] \[--channel <channel>\]\n {21}\[--policy <action>=<verdict>\|item-cap=<tokens>\|system-cap=<tokens>\|\n {31}estimate-<size>=<tokens>\|estimate-approval=always\|never\|<tokens>\|\n {31}on-blocked=ask\|next\|accept=ask\|always\|cut-mode=continue\|compact\|split\|\n {31}cut-mode-<item>=continue\|compact\|split\]\.\.\.\n {7}craftory start \[<item>\]\n {7}craftory accept <item>\n {7}craftory park <item>\n {7}craftory skip <item>\n {7}craftory retry \[--fresh\] \[--cap <tokens>\] <item> \[<message>\]\n {7}craftory pause \[--now\]\n {7}craftory policy \[<action>=<verdict>\|item-cap=<tokens>\|system-cap=<tokens>\|\n {24}estimate-<size>=<tokens>\|estimate-approval=always\|never\|<tokens>\|\n {24}on-blocked=ask\|next\|accept=ask\|always\|cut-mode=continue\|compact\|split\|\n {24}cut-mode-<item>=continue\|compact\|split\]\.\.\.\n {7}craftory backlog lint\n {7}craftory preflight\n {7}craftory status$/,
       );
     },
   );

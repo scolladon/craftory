@@ -13,6 +13,14 @@ import {
   refuseUnpublishable,
   widenedBy,
 } from './approvals.ts';
+import {
+  type AutoAccept,
+  autoAcceptEntryOf,
+  autoAcceptFrom,
+  autoAcceptOf,
+  isAutoAcceptEntry,
+  widenedAutoAccept,
+} from './auto-accept.ts';
 import { findFaults } from './backlog.ts';
 import {
   type Caps,
@@ -83,7 +91,7 @@ const USAGE = [
   '                     [--engine <engine>] [--config <name>] [--channel <channel>]',
   '                     [--policy <action>=<verdict>|item-cap=<tokens>|system-cap=<tokens>|',
   '                               estimate-<size>=<tokens>|estimate-approval=always|never|<tokens>|',
-  '                               on-blocked=ask|next|cut-mode=continue|compact|split|',
+  '                               on-blocked=ask|next|accept=ask|always|cut-mode=continue|compact|split|',
   '                               cut-mode-<item>=continue|compact|split]...',
   '       craftory start [<item>]',
   '       craftory accept <item>',
@@ -93,7 +101,7 @@ const USAGE = [
   '       craftory pause [--now]',
   '       craftory policy [<action>=<verdict>|item-cap=<tokens>|system-cap=<tokens>|',
   '                        estimate-<size>=<tokens>|estimate-approval=always|never|<tokens>|',
-  '                        on-blocked=ask|next|cut-mode=continue|compact|split|',
+  '                        on-blocked=ask|next|accept=ask|always|cut-mode=continue|compact|split|',
   '                        cut-mode-<item>=continue|compact|split]...',
   '       craftory backlog lint',
   '       craftory preflight',
@@ -123,12 +131,13 @@ const PROMPT_WORD = /^\w[\w-]*$/;
 
 type Settings = Pick<
   Project,
-  'policy' | 'caps' | 'estimates' | 'onBlocked' | 'cutModes'
+  'policy' | 'caps' | 'estimates' | 'onBlocked' | 'autoAccept' | 'cutModes'
 >;
 type SettledProject = Project & {
   readonly caps: Partial<Caps>;
   readonly estimates: EstimateSettings;
   readonly onBlocked: OnBlocked;
+  readonly autoAccept: AutoAccept;
   readonly cutModes: CutModes;
 };
 
@@ -136,6 +145,7 @@ const isApprovalEntry = (entry: string): boolean =>
   !isCapEntry(entry) &&
   !isEstimateEntry(entry) &&
   !isOnBlockedEntry(entry) &&
+  !isAutoAcceptEntry(entry) &&
   !isCutModeEntry(entry);
 
 const settingsFrom = (entries: readonly string[]): Settings => ({
@@ -143,6 +153,7 @@ const settingsFrom = (entries: readonly string[]): Settings => ({
   caps: capsFrom(entries.filter(isCapEntry)),
   estimates: estimatesFrom(entries.filter(isEstimateEntry)),
   ...onBlockedFrom(entries.filter(isOnBlockedEntry)),
+  ...autoAcceptFrom(entries.filter(isAutoAcceptEntry)),
   cutModes: cutModesFrom(entries.filter(isCutModeEntry)),
 });
 
@@ -224,6 +235,7 @@ const wideningOf = (before: Project, after: Settings): readonly string[] => {
     ...widenedCaps(before.caps, after.caps),
     ...widenedEstimates(before.estimates, after.estimates),
     ...widenedOnBlocked(before, after),
+    ...widenedAutoAccept(before, after),
   ];
   if (widened.length === 0) return [];
   return [`approve ${widened.join(LIST_SEPARATOR)} in ${before.name}`];
@@ -391,7 +403,8 @@ const orderPause = async (
 };
 
 const writePolicy = (home: string, project: SettledProject): void => {
-  const { path, policy, caps, estimates, onBlocked, cutModes } = project;
+  const { path, policy, caps, estimates, onBlocked, autoAccept, cutModes } =
+    project;
   registerProject(home, project);
   appendEvent(journalPath(home), {
     kind: 'policy',
@@ -400,6 +413,7 @@ const writePolicy = (home: string, project: SettledProject): void => {
     caps,
     estimates,
     onBlocked,
+    autoAccept,
     cutModes,
     origin: 'cli',
   });
@@ -411,6 +425,7 @@ const settledBy = (project: Project, given: Settings): SettledProject => ({
   caps: { ...project.caps, ...given.caps },
   estimates: { ...project.estimates, ...given.estimates },
   onBlocked: given.onBlocked ?? onBlockedOf(project),
+  autoAccept: given.autoAccept ?? autoAcceptOf(project),
   cutModes: { ...project.cutModes, ...given.cutModes },
 });
 
@@ -440,6 +455,7 @@ const runPolicy = async (
     ...capEntriesOf(caps),
     ...estimateEntriesOf(estimates),
     onBlockedEntryOf(project),
+    autoAcceptEntryOf(project),
     ...cutModeEntriesOf(project),
   ];
   for (const entry of shown) console.log(entry);

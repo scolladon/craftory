@@ -1,5 +1,6 @@
 import { appendFileSync, lstatSync, readFileSync } from 'node:fs';
 import type { AskKind } from './asks.ts';
+import type { AutoAccept } from './auto-accept.ts';
 import type { Caps } from './caps.ts';
 import type { CutModes } from './cut-mode.ts';
 import type { EstimateSettings } from './estimate-settings.ts';
@@ -168,6 +169,7 @@ export type Transition =
       readonly caps: Partial<Caps>;
       readonly estimates: EstimateSettings;
       readonly onBlocked: OnBlocked;
+      readonly autoAccept: AutoAccept;
       readonly cutModes: CutModes;
       readonly origin: Origin;
     }
