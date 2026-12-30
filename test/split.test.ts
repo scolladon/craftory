@@ -1,12 +1,14 @@
 import { once } from 'node:events';
-import { readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { basename, join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { offerOf } from '../src/estimate.ts';
 import { openRun } from '../src/hand-off.ts';
 import type * as Journal from '../src/journal.ts';
 import type { Transition } from '../src/journal.ts';
+import { orderRetry } from '../src/retry.ts';
 import { start } from '../src/start.ts';
+import { statusView } from '../src/status-view.ts';
 import { answerBefore, calls } from './claude.ts';
 import { startProcess } from './process.ts';
 import {
@@ -14,12 +16,14 @@ import {
   cutAt,
   nextPolls,
   openScene,
+  PULL_REQUEST,
   promptOf,
   type Scene,
   sessionIdOf,
   toEnd,
 } from './scene.ts';
 import { stateDirIn, writeStatus } from './session.ts';
+import { recordSpend } from './spend.ts';
 
 vi.mock('../src/journal.ts', async (original) => {
   const { withCuts } = await import('./scene.ts');
@@ -35,6 +39,13 @@ const YIELD_KINDS = ['launch', 'session', 'status', 'stop'];
 const TURN_TOKENS = 87_598;
 const EXIT_LIMIT_POLLS = 5;
 const LATE_POLLS = 8;
+const NEXT_VERSION = '2.1.359';
+const TOOK_OVER = 'a newer craftory start took over toy';
+// The record of the run at its second yield.
+const RUN_RECORD = readFileSync(
+  join(import.meta.dirname, '..', 'docs', 'probes', 'PB8', 'ledger-2.txt'),
+  'utf8',
+);
 const SESSION_LINE = 4;
 const STATUS_LINE = 5;
 const STOP_LINE = 6;
@@ -63,7 +74,8 @@ describe('a split run', () => {
     calls(scene.root)
       .map(({ args }) => args)
       .filter(([command]) => command === '--bg');
-  const launches = () => bgCalls().filter(([, option]) => option === '--name');
+  const launches = () =>
+    bgCalls().filter((args) => args.at(-1)?.startsWith('/craft:run'));
   const prompts = () => launches().map((args) => args.at(-1));
   const stateDir = (): string => stateDirIn(launches()[0] ?? []);
   // A kill can make `claude stop` run again: a stop right after the same stop counts once.
@@ -86,10 +98,48 @@ describe('a split run', () => {
     started.catch(() => undefined);
     return started;
   };
-  const joinLine = (at = 'toy-T-001-2'): Transition => {
+  const joinLine = (): Transition => {
     const first = scene.journal().find(({ kind }) => kind === 'launch');
     if (first?.kind !== 'launch') throw new Error('no launch in the journal');
-    return { ...first, name: at, prompt: JOIN_PROMPT, joins: RUN_ID };
+    return {
+      ...first,
+      name: 'toy-T-001-2',
+      prompt: JOIN_PROMPT,
+      joins: RUN_ID,
+    };
+  };
+  const order = (
+    mode: 'continue' | 'fresh',
+    project = scene.run.project,
+    cap: number | undefined = undefined,
+  ): Promise<void> =>
+    orderRetry(
+      {
+        claude: scene.run.claude,
+        home: scene.home,
+        confirm: async () => undefined,
+      },
+      project,
+      { item: ITEM, message: undefined, mode, cap },
+    );
+  const withCap = (item: number) => ({
+    ...scene.run,
+    project: { ...scene.run.project, caps: { item, system: 1_000_000 } },
+  });
+  // The session that joined the run is at work, and its start is gone.
+  const openJoined = async (): Promise<void> => {
+    open('joining');
+    await killAt('after', LAUNCH_LINE + 1);
+  };
+  const during = (command: string, effect: string): void => {
+    const stub = readFileSync(scene.run.claude, 'utf8');
+    writeFileSync(
+      scene.run.claude,
+      stub.replace(
+        'exec',
+        () => `[ "$1" = ${command} ] && { ${effect}; }\nexec`,
+      ),
+    );
   };
   const sessionLine = (session: number): Transition => ({
     kind: 'session',
@@ -398,4 +448,249 @@ describe('a split run', () => {
       expect(countOf('done')).toBe(1);
     },
   );
+
+  it('Given a pause that comes at the hand-off of a split run, When start goes on, Then the project is paused, a retry is refused, and the next start joins the run with the approvals of its launch', async () => {
+    // Arrange
+    const sut = start;
+    open('split');
+    const { path, run } = scene;
+    scene.meanwhile('stop', { kind: 'pause', path, origin: 'cli' });
+    const project = {
+      ...run.project,
+      policy: { ...run.project.policy, integrate: 'always' },
+    };
+
+    // Act
+    const paused = await toEnd(sut(run));
+    const whilePaused = launches().length;
+    const refused = await order('continue').catch(({ message }) => message);
+    const joined = await toEnd(sut({ ...run, project }));
+
+    // Assert
+    expect(refused).toBe(
+      'toy-T-001-1 has not ended: craftory start goes on with it',
+    );
+    expect(paused).toBe('ended');
+    expect(whilePaused).toBe(1);
+    expect(scene.printed()).toContainEqual(
+      expect.stringContaining('toy is paused'),
+    );
+    expect(joined).toBe('ended');
+    expect(prompts()).toEqual([promptOf(ITEM), JOIN_PROMPT, JOIN_PROMPT]);
+  });
+
+  it.each([
+    // The check of the CLI launches a session of its own.
+    { kind: 'pause' as const, command: '--bg', end: 'ended' },
+    { kind: 'start' as const, command: 'stop', end: TOOK_OVER },
+  ])(
+    'Given a $kind that comes while `claude $command` answers, before a join, When start goes on, Then the run is not joined, and a later start joins it',
+    async ({ kind, command, end }) => {
+      // Arrange
+      const sut = start;
+      open('split');
+      await killAt('after', STOP_LINE);
+      scene.answerAs('faithful', NEXT_VERSION);
+      const { path } = scene;
+      scene.meanwhile(command, { kind, path, origin: 'cli' });
+
+      // Act
+      const ended = await toEnd(sut(scene.run));
+      const before = launches().length;
+      const later = await toEnd(sut({ ...scene.run, item: ITEM }));
+
+      // Assert
+      expect([ended, before]).toEqual([end, 1]);
+      expect(later).toBe('ended');
+      expect(prompts()).toEqual([promptOf(ITEM), JOIN_PROMPT]);
+    },
+  );
+
+  it('Given a CLI that fails its check at the hand-off, When start goes on, Then it throws and launches nothing, and the next start joins the run', async () => {
+    // Arrange
+    const sut = start;
+    open('split');
+    await killAt('after', STOP_LINE);
+    scene.answerAs('hookless', NEXT_VERSION);
+
+    // Act
+    const failed = await toEnd(sut(scene.run));
+    const before = launches().length;
+    scene.answerAs('faithful');
+    const later = await toEnd(sut({ ...scene.run, item: ITEM }));
+
+    // Assert
+    expect(failed).toContain('toy is halted: claude 2.1.359');
+    expect([before, launches().length]).toEqual([1, 2]);
+    expect(later).toBe('ended');
+  });
+
+  it('Given a hook copy that changes while the session that yielded is stopped, When start goes on, Then the project is halted, the run is settled and no session joins it', async () => {
+    // Arrange
+    const sut = start;
+    open('split');
+    await killAt('after', SESSION_LINE);
+    const copy = join(
+      scene.home,
+      'hooks',
+      basename(stateDir()),
+      'src/guard.ts',
+    );
+    during('stop', `chmod 644 '${copy}'; echo >> '${copy}'`);
+
+    // Act
+    await toEnd(sut(scene.run));
+
+    // Assert
+    expect(scene.kinds().slice(-5)).toEqual([
+      'status',
+      'stop',
+      'halted',
+      'settled',
+      'state',
+    ]);
+    expect(scene.printed().at(-1)).toContain(
+      'toy is halted: T-001: the hook copy of toy-T-001-1 changed',
+    );
+    expect(launches()).toHaveLength(1);
+  });
+
+  it('Given an item whose cap is reached when its session yields, When its status is read, Then the item is capped and no session joins, and a raise resumes the session', async () => {
+    // Arrange
+    const sut = start;
+    open('split');
+
+    // Act
+    const run = withCap(TURN_TOKENS);
+    const capped = await toEnd(sut(run));
+    const kinds = scene.kinds().slice(-6);
+    await order('continue', run.project, 10 * TURN_TOKENS);
+    const raised = await toEnd(sut(run));
+
+    // Assert
+    expect(capped).toBe(
+      `T-001 is capped: ${TURN_TOKENS} of ${TURN_TOKENS} tokens spent: craftory retry --cap <tokens> T-001 raises its cap`,
+    );
+    expect(kinds).toEqual([
+      'status',
+      'capped',
+      'stop',
+      'settled',
+      'run',
+      'state',
+    ]);
+    expect(raised).toBe('ended');
+    expect(bgCalls().map((args) => args[2])).toEqual([
+      'toy-T-001-1',
+      sessionIdOf(1),
+    ]);
+  });
+
+  it('Given a cap that falls in the session that joined the run, When it is reached, Then both sessions count, and a raise resumes the second one to its end', async () => {
+    // Arrange
+    const sut = start;
+    await openJoined();
+    recordSpend(scene.home, sessionIdOf(2), 20);
+
+    // Act
+    const run = withCap(TURN_TOKENS + 20);
+    await toEnd(sut(run));
+    const capped = scene.journal().find((line) => line.kind === 'capped');
+    await order('continue', run.project, 10 * TURN_TOKENS);
+    const raised = await toEnd(sut(run));
+
+    // Assert
+    expect(capped).toMatchObject({ tokens: TURN_TOKENS + 20 });
+    expect(raised).toBe('ended');
+    expect(bgCalls().at(-1)?.[2]).toBe(sessionIdOf(2));
+    expect(countOf('done')).toBe(1);
+  });
+
+  it('Given a joined run that ended blocked, When it is discarded, Then the order names the run', async () => {
+    // Arrange
+    const sut = order;
+    await openJoined();
+    writeFileSync(join(stateDir(), 'status'), 'BLOCKED build: red\n');
+    await toEnd(start(scene.run));
+
+    // Act
+    await sut('fresh');
+
+    // Assert
+    expect(scene.journal().at(-1)).toMatchObject({
+      kind: 'discard',
+      runId: RUN_ID,
+    });
+  });
+
+  it('Given a joined run whose pull request the owner merged, When start goes on, Then its cleanup names the run', async () => {
+    // Arrange
+    const sut = start;
+    await openJoined();
+    const status = `BLOCKED integrate: not merged ${PULL_REQUEST}\n`;
+    writeFileSync(join(stateDir(), 'status'), status);
+
+    // Act
+    await toEnd(sut(scene.run));
+
+    // Assert
+    expect(scene.cleanups().map((args) => args.at(-1))).toEqual([
+      expect.stringContaining(`of the craft run ${RUN_ID}.`),
+    ]);
+  });
+
+  it.each([
+    { line: STOP_LINE, session: 'toy-T-001-1, dead' },
+    { line: LAUNCH_LINE, session: 'toy-T-001-2, not seen yet' },
+    { line: LAUNCH_LINE + 1, session: 'toy-T-001-2, alive' },
+  ])(
+    'Given craftory killed after line $line of a split run, When its status is asked, Then the item is building, in the session $session',
+    async ({ line, session }) => {
+      // Arrange
+      const sut = statusView;
+      open('joining');
+      await killAt('after', line);
+
+      // Act
+      const result = sut(scene.run);
+
+      // Assert
+      expect(result[0]).toBe(`toy is building ${ITEM}`);
+      expect(result[2]).toContain(`  session: ${session}`);
+    },
+  );
+
+  it('Given the recorded record of a joined run, When its status is asked, Then its phase is told', async () => {
+    // Arrange
+    const sut = statusView;
+    await openJoined();
+    const records = join(scene.path, '.git', 'craft-runs');
+    mkdirSync(records);
+    writeFileSync(join(records, `${RUN_ID}.md`), RUN_RECORD);
+
+    // Act
+    const result = sut(scene.run);
+
+    // Assert
+    expect(result).toContain('  phase: implementation');
+  });
+
+  it('Given a join whose session is looked for, When another start launches it again meanwhile, Then the first one writes no line for the session of the other', async () => {
+    // Arrange
+    const sut = start;
+    open('joining');
+    await killAt('before', LAUNCH_LINE + 1);
+    const { path } = scene;
+    const newer = { kind: 'start', path, origin: 'cli' } as const;
+    scene.meanwhile('agents', newer, joinLine());
+    vi.setSystemTime(Date.now() + 1);
+
+    // Act
+    const started = go(sut(scene.run));
+    await nextPolls(1);
+
+    // Assert
+    expect(scene.kinds().at(-1)).toBe('launch');
+    await toEnd(started);
+  });
 });

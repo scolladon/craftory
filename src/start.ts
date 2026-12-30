@@ -40,6 +40,7 @@ import {
   openRun,
   promptAfter,
   type Run,
+  settle,
   stillUnsettled,
   unsettledHandOff,
   unsettledRun,
@@ -166,16 +167,23 @@ const undelivered = (
   return { kind: 'halted', path, item, reason };
 };
 
+// None when its run goes on in a new session.
 const yieldOutcome = (
-  { path, item, stateDir }: Run,
+  { home, project }: Start,
+  run: Run,
   runId: string,
 ): Transition | undefined => {
-  if (joinedRun(readJoinPrompt(stateDir) ?? '') === runId) return undefined;
-  const reason = `yielded, but its resume.prompt does not name the run ${runId}`;
-  return { kind: 'blocked', path, item, reason };
+  const { path, item, stateDir } = run;
+  if (joinedRun(readJoinPrompt(stateDir) ?? '') !== runId) {
+    const reason = `yielded, but its resume.prompt does not name the run ${runId}`;
+    return { kind: 'blocked', path, item, reason };
+  }
+  const excess = excessOf(home, project, run);
+  return excess && cappedOutcome(home, run, excess);
 };
 
-const reportedEnd = ({ gh, home }: Start, run: Run): End => {
+const reportedEnd = (start: Start, run: Run): End => {
+  const { gh, home } = start;
   const { name, path, item, stateDir, cleans } = run;
   if (!holdsStatus(stateDir))
     throw new Error(`an item is building: ${name}, no status in ${stateDir}`);
@@ -184,7 +192,7 @@ const reportedEnd = ({ gh, home }: Start, run: Run): End => {
   if (cleans !== undefined)
     return { status, outcome: cleanupOutcome(home, run) };
   if (status.kind === 'yielded')
-    return { status, outcome: yieldOutcome(run, status.runId) };
+    return { status, outcome: yieldOutcome(start, run, status.runId) };
   const url = deliveryOf(status);
   if (url !== undefined)
     return { status, outcome: deliveryOutcome(gh, { path, item, url }) };
@@ -477,21 +485,32 @@ const handedOff = async (run: Ordered, stateDir: string): Promise<void> => {
   }
 };
 
-const dueJoin = ({ home, project }: Start): Join | undefined => {
-  const last = unsettledHandOff(home, project.path);
+// A pause takes effect at the end of a session, and the next start joins the run.
+const dueJoin = (run: Ordered): Join | undefined => {
+  refuseReplaced(run);
+  if (heldIn(run) !== undefined) return undefined;
+  const last = unsettledHandOff(run.home, run.project.path);
   return last && joinAfter(last);
 };
 
+const haltJoin = (home: string, join: Join, halt: Transition): void => {
+  appendEvent(journalPath(home), halt);
+  settle(home, join);
+};
+
 const joinYielded = async (run: Ordered): Promise<void> => {
-  let join = dueJoin(run);
-  while (join !== undefined) {
+  while (dueJoin(run) !== undefined) {
+    await refuseFailingCli(run);
+    const join = dueJoin(run);
+    if (join === undefined) return;
+    const halt = changedCopyHalt(run.home, join);
+    if (halt !== undefined) return haltJoin(run.home, join, halt);
     const { item, runId, stateDir } = join;
     console.log(`the run ${runId} of ${item} goes on in a new session`);
     removeYield(stateDir);
     launchJoin(run, join);
     await handedOff(run, stateDir);
     await recordEnd(run);
-    join = dueJoin(run);
   }
 };
 
