@@ -247,6 +247,36 @@ describe('a retry', () => {
     expect(console.log).toHaveBeenCalledWith(`${NAME} is resumed by a retry`);
   });
 
+  it('Given a blocked item and cut modes changed since its launch, When it is retried, Then its session is resumed with no cut mode, and each item launched after it takes its own', async () => {
+    // Arrange
+    const sut = start;
+    const cutModes = {
+      'cut-mode': 'compact',
+      'cut-mode-T-001': 'compact',
+      'cut-mode-T-003': 'continue',
+    };
+    retry();
+
+    // Act
+    const result = await toEnd(
+      sut({ ...run, project: { ...run.project, cutModes } }),
+    );
+
+    // Assert
+    const launched = journal().flatMap((line) =>
+      line.kind === 'launch' ? [[line.item, line.flags.at(-1)]] : [],
+    );
+    expect(result).toBe('ended');
+    expect(resumeCalls()).toEqual([
+      ['--bg', '--resume', BLOCKED_ID, RETRY_TEXT],
+    ]);
+    expect(launched).toEqual([
+      ['T-001', 'continue'],
+      ['T-002', 'compact'],
+      ['T-003', 'continue'],
+    ]);
+  });
+
   it('Given an item that halted its project, When it is retried, Then the halt ends and the next item is launched', async () => {
     // Arrange
     const sut = start;

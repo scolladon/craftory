@@ -1,6 +1,7 @@
 import { lstatSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Caps } from './caps.ts';
+import type { CutModes } from './cut-mode.ts';
 import type { EstimateSettings } from './estimate-settings.ts';
 import type { OnBlocked } from './on-blocked.ts';
 
@@ -19,6 +20,8 @@ export type Project = {
   readonly estimates?: EstimateSettings;
   // The records written before there was a choice have none.
   readonly onBlocked?: OnBlocked;
+  // The records written before there were cut modes have none.
+  readonly cutModes?: CutModes;
 };
 
 type Registry = Readonly<Record<string, Project>>;

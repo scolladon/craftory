@@ -105,6 +105,45 @@ const LAUNCHES = [
     config: [],
   },
 ];
+const CUT_MODES = [
+  { given: 'compact', cutModes: { 'cut-mode': 'compact' }, mode: 'compact' },
+  { given: 'continue', cutModes: { 'cut-mode': 'continue' }, mode: 'continue' },
+  {
+    given: 'split, typed by hand',
+    cutModes: { 'cut-mode': 'split' },
+    mode: 'continue',
+  },
+  {
+    given: 'compact with one more flag, typed by hand',
+    cutModes: { 'cut-mode': 'compact --policy integrate=always' },
+    mode: 'continue',
+  },
+  {
+    given: 'not set, and compact for the item',
+    cutModes: { 'cut-mode-T-001': 'compact' },
+    mode: 'compact',
+  },
+  {
+    given: 'continue, and compact for the item',
+    cutModes: { 'cut-mode': 'continue', 'cut-mode-T-001': 'compact' },
+    mode: 'compact',
+  },
+  {
+    given: 'compact, and continue for the item',
+    cutModes: { 'cut-mode': 'compact', 'cut-mode-T-001': 'continue' },
+    mode: 'continue',
+  },
+  {
+    given: 'not set, and compact for another item',
+    cutModes: { 'cut-mode-T-002': 'compact' },
+    mode: 'continue',
+  },
+  {
+    given: 'compact, and split typed by hand for the item',
+    cutModes: { 'cut-mode': 'compact', 'cut-mode-T-001': 'split' },
+    mode: 'compact',
+  },
+];
 // A repeatable draw: the same seed gives the same mixes.
 const randomFrom = (seed: number) => {
   let state = seed;
@@ -176,12 +215,14 @@ describe('craft', () => {
     });
 
     it.each(LAUNCHES)(
-      'Given a project with $name, When craft is launched, Then the prompt holds one flag for each action, in order, and the journal holds the launch with the same six approvals, then the session',
+      'Given a project with $name, When craft is launched, Then the prompt holds one flag for each action, in order, then the cut mode, and the journal holds the launch with the same six approvals, then the session',
       ({ settled, entries, config }) => {
         // Arrange
         const sut = launchCraft;
         const flags = [
           ...entries.flatMap((entry) => ['--policy', entry]),
+          '--boundaries',
+          'continue',
           ...config,
         ];
         const prompt = `/craft:run ${flags.join(' ')} T-001`;
@@ -237,6 +278,29 @@ describe('craft', () => {
           CRAFT_DRIVER_STATE: launch.stateDir,
           ANTHROPIC_API_KEY: '',
         });
+      },
+    );
+
+    it.each(CUT_MODES)(
+      'Given a project whose cut mode is $given, When craft is launched, Then the prompt and the flags of the launch hold $mode, before the config name',
+      ({ cutModes, mode }) => {
+        // Arrange
+        const sut = launchCraft;
+        const project = { ...launch.project, config: 'toy', cutModes };
+
+        // Act
+        sut({ ...launch, project });
+
+        // Assert
+        const ending = ['--boundaries', mode, '--config', 'toy'];
+        const [line] = readJournal(join(home, 'journal'));
+        if (line?.kind !== 'launch')
+          throw new Error('no launch in the journal');
+        expect(calls(root)[0]?.args.at(-1)).toBe(line.prompt);
+        expect(line.prompt).toMatch(
+          new RegExp(` backlog-write=always ${ending.join(' ')} T-001$`),
+        );
+        expect(line.flags.slice(-ending.length)).toEqual(ending);
       },
     );
 

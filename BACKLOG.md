@@ -16,7 +16,7 @@
 | M3 | Safety and budget, on a toy repository | ✅ done |
 | M4 | Asks over Remote Control, and the status view | ✅ done |
 | Gate | I1 to I8 shown on the toy repository; the first real project starts here: craftory itself (D6) | ✅ done |
-| M5 | Cuts | 🚧 PB8 done; PB10 and F-044 can start |
+| M5 | Cuts | 🚧 PB8 and F-044 done; PB10, F-045 and F-049 can start |
 | M6 to M12 | Resilience, orders, plain engine, lifecycle, measured cuts, acceptance | ⬜ parked, one line each |
 
 > ✅ M0 is done. `npm test` passes locally and in CI on `main`, on Node 22.18.0, 22.x, 24.2.0 and 24.x:
@@ -443,7 +443,7 @@ M6 is sliced just before PB5: M5 leaves no four items of one size to measure.
   - engine: plain
   - Delivers: a record of a `compact` run in a `--bg` session with an auto-compact window in its inline settings. The case without the window is shown already: `docs/probes/F-041/ledger.txt` holds `compacted 129256->31175`, on CLI 2.1.358. One toy item is about $2: the owner's yes first.
   - Evidence: the window reaches the session: it compacts at the size the window sets. The run record shows what each boundary then did: compacted, or not and why. The record lands by PR.
-- [ ] **F-044** Cut mode: a project default and a per-item override
+- [x] **F-044** Cut mode: a project default and a per-item override — [design](docs/design/cut-mode-default-override.md)
   - covers: CUT-2, CUT-3, CUT-4
   - size: M
   - deps: none

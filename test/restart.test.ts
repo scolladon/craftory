@@ -342,6 +342,40 @@ describe('a restart', () => {
     expect(printed().at(-1)).toBe(LEFT_TO_ITSELF);
   });
 
+  it('Given a dead session and cut modes changed since its launch, When a new start resumes it, Then the resume holds no cut mode, and each item launched after it takes its own', async () => {
+    // Arrange
+    const sut = start;
+    const cutModes = {
+      'cut-mode': 'compact',
+      'cut-mode-T-001': 'compact',
+      'cut-mode-T-003': 'continue',
+    };
+    await killedAtWork();
+    stubClaude(root, 'exited', WORKING_ID);
+
+    // Act
+    const seen = follow(sut({ ...run, project: { ...run.project, cutModes } }));
+    await pass((GRACE_LOOKS + 1) * LOOK_MS);
+    const resumed = commands().filter(([, option]) => option === '--resume');
+    stubClaude(root, 'faithful', FULL_ID);
+    endWork(FINISHED);
+    await pass(4 * LOOK_MS);
+
+    // Assert
+    const launched = readJournal(join(home, 'journal')).flatMap((line) =>
+      line.kind === 'launch' ? [[line.item, line.flags.at(-1)]] : [],
+    );
+    expect(seen.end).toBe('ended');
+    expect(resumed).toEqual([
+      ['--bg', '--resume', WORKING_ID, expect.not.stringContaining('--')],
+    ]);
+    expect(launched).toEqual([
+      ['T-001', 'continue'],
+      ['T-003', 'continue'],
+      ['T-002', 'compact'],
+    ]);
+  });
+
   it('Given a live session and a CLI that runs no hook any more, When start comes, Then it waits for the end of that session, then launches nothing', async () => {
     // Arrange
     const sut = start;

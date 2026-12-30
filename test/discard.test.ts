@@ -241,6 +241,28 @@ describe('the discard of a run', () => {
     expect(scene.launchesOf('T-001')).toHaveLength(2);
   });
 
+  it('Given an item whose cut mode changed since its launch, When its run is discarded, Then its new run takes the new mode', async () => {
+    // Arrange
+    const sut = start;
+    await openDiscard('unmerged');
+    const cutModes = { 'cut-mode-T-001': 'compact' };
+    const project = { ...scene.run.project, cutModes };
+
+    // Act
+    const end = await toEnd(sut({ ...scene.run, project }));
+
+    // Assert
+    const modes = scene
+      .journal()
+      .flatMap((line) =>
+        line.kind === 'launch' && line.item === 'T-001'
+          ? [line.flags.at(-1)]
+          : [],
+      );
+    expect(end).toBe('ended');
+    expect(modes).toEqual(['continue', 'compact']);
+  });
+
   it('Given a run to discard, When its system session is launched, Then its prompt keeps the commits under another name and holds no text of the status', async () => {
     // Arrange
     const sut = start;

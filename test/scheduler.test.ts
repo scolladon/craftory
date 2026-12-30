@@ -170,7 +170,7 @@ describe('nextItem after an election', () => {
 
     // Assert
     const prompt =
-      '/craft:run --policy push=never --policy propose=never --policy integrate=never --policy teardown=never --policy external-send=never --policy backlog-write=always T-003';
+      '/craft:run --policy push=never --policy propose=never --policy integrate=never --policy teardown=never --policy external-send=never --policy backlog-write=always --boundaries continue T-003';
     expect(calls(root)[0]?.args.at(-1)).toBe(prompt);
     expect(readJournal(join(home, 'journal'))[0]).toMatchObject({
       kind: 'launch',

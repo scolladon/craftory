@@ -190,6 +190,7 @@ describe('craftory', () => {
           policy: APPROVALS,
           caps: CAPS,
           estimates: {},
+          cutModes: {},
         },
       ]);
       expect(print.mock.calls).toEqual(
@@ -228,6 +229,7 @@ describe('craftory', () => {
           },
           caps: {},
           estimates: {},
+          cutModes: {},
         },
       ]);
     });
@@ -1689,6 +1691,7 @@ describe('craftory', () => {
         ...SIX_LINES,
         ...CAP_ENTRIES.map((entry) => [entry]),
         ['on-blocked=ask'],
+        ['cut-mode=continue'],
         [LIMIT],
         [CAP_LIMIT],
       ]);
@@ -1724,6 +1727,7 @@ describe('craftory', () => {
           caps: CAPS,
           estimates: {},
           onBlocked: 'ask',
+          cutModes: {},
           origin: 'cli',
           at,
         })),
@@ -1737,6 +1741,7 @@ describe('craftory', () => {
         ['backlog-write=always'],
         ...CAP_ENTRIES.map((entry) => [entry]),
         ['on-blocked=ask'],
+        ['cut-mode=continue'],
         [LIMIT],
         [CAP_LIMIT],
         ['applies from the next craftory start'],
@@ -1807,6 +1812,7 @@ describe('craftory', () => {
           caps: CAPS,
           estimates: {},
           onBlocked: 'ask',
+          cutModes: {},
           origin: 'cli',
           at,
         },
@@ -1826,6 +1832,7 @@ describe('craftory', () => {
       expect(print.mock.calls).toEqual([
         ...SIX_LINES,
         ['on-blocked=ask'],
+        ['cut-mode=continue'],
         [LIMIT],
         [CAP_LIMIT],
       ]);
@@ -1871,6 +1878,7 @@ describe('craftory', () => {
         'estimate-M=12000000',
         'estimate-approval=always',
         'on-blocked=ask',
+        'cut-mode=continue',
         LIMIT,
         CAP_LIMIT,
         'applies from the next craftory start',
@@ -2023,6 +2031,7 @@ describe('craftory', () => {
       expect(print.mock.calls.flat().slice(SIX_LINES.length)).toEqual([
         ...CAP_ENTRIES,
         'on-blocked=next',
+        'cut-mode=continue',
         LIMIT,
         CAP_LIMIT,
         'applies from the next craftory start',
@@ -2075,6 +2084,83 @@ describe('craftory', () => {
       // Assert
       expect(calls(root)[0]?.args.at(-1)).toBe(promptOf('T-001'));
     });
+
+    it('Given a project with two cut modes set and no terminal, When an order changes one and adds one, Then the mode it does not name is kept, and all are journaled and printed', async () => {
+      // Arrange
+      const sut = invoke;
+      await sut(...INIT);
+      await sut('policy', 'cut-mode=compact', 'cut-mode-T-001=continue');
+      print.mockClear();
+
+      // Act
+      await sut('policy', 'cut-mode-T-001=compact', 'cut-mode-T-002=compact');
+
+      // Assert
+      const first = { 'cut-mode': 'compact', 'cut-mode-T-001': 'continue' };
+      const second = {
+        ...first,
+        'cut-mode-T-001': 'compact',
+        'cut-mode-T-002': 'compact',
+      };
+      expect(recordOf('toy')).toMatchObject({
+        policy: APPROVALS,
+        cutModes: second,
+      });
+      expect(readJournal(journalFile())).toMatchObject([
+        { kind: 'policy', cutModes: first },
+        { kind: 'policy', cutModes: second },
+      ]);
+      expect(print.mock.calls.flat().slice(SIX_LINES.length)).toEqual([
+        ...CAP_ENTRIES,
+        'on-blocked=ask',
+        'cut-mode=compact',
+        'cut-mode-T-001=compact',
+        'cut-mode-T-002=compact',
+        LIMIT,
+        CAP_LIMIT,
+        'applies from the next craftory start',
+      ]);
+    });
+
+    it.each(['cut-mode=split', 'cut-mode-T-001=split'])(
+      'Given a terminal and a wider entry then %s, When the policy is changed, Then it throws, asks nothing and nothing changes',
+      async (entry) => {
+        // Arrange
+        const sut = craftory;
+        await invoke(...INIT);
+        const before = readProjects(home);
+        const { input, output, questions } = terminal('y');
+        const order = invocation('policy', 'integrate=always', entry);
+
+        // Act / Assert
+        await expect(sut({ ...order, input, output })).rejects.toThrow(
+          `split is refused: craftory does not start the next session of a split run, so its item would end blocked: ${entry}`,
+        );
+        expect(questions).toEqual([]);
+        expect(readProjects(home)).toEqual(before);
+        expect(readdirSync(home)).not.toContain('journal');
+      },
+    );
+
+    it.each([
+      { given: 'compact for all', entry: 'cut-mode=compact' },
+      { given: 'compact for T-001', entry: 'cut-mode-T-001=compact' },
+    ])(
+      'Given a project initialised with the cut mode $given, When T-001 is started, Then its prompt holds compact',
+      async ({ entry }) => {
+        // Arrange
+        const sut = invoke;
+        await sut(...INIT, '--policy', entry);
+
+        // Act
+        await sut('start', 'T-001');
+
+        // Assert
+        expect(calls(root)[0]?.args.at(-1)).toMatch(
+          / --boundaries compact T-001$/,
+        );
+      },
+    );
 
     it('Given a directory that is not registered, When its policy is changed, Then it throws and nothing is journaled', async () => {
       // Arrange
@@ -2550,7 +2636,7 @@ describe('craftory', () => {
 
       // Act / Assert
       await expect(sut(...args)).rejects.toThrow(
-        /^usage: craftory init [^\n]+\n {21}\[--engine <engine>\] \[--config <name>\] \[--channel <channel>\]\n {21}\[--policy <action>=<verdict>\|item-cap=<tokens>\|system-cap=<tokens>\|\n {31}estimate-<size>=<tokens>\|estimate-approval=always\|never\|<tokens>\|\n {31}on-blocked=ask\|next\]\.\.\.\n {7}craftory start \[<item>\]\n {7}craftory accept <item>\n {7}craftory park <item>\n {7}craftory skip <item>\n {7}craftory retry \[--fresh\] \[--cap <tokens>\] <item> \[<message>\]\n {7}craftory pause \[--now\]\n {7}craftory policy \[<action>=<verdict>\|item-cap=<tokens>\|system-cap=<tokens>\|\n {24}estimate-<size>=<tokens>\|estimate-approval=always\|never\|<tokens>\|\n {24}on-blocked=ask\|next\]\.\.\.\n {7}craftory backlog lint\n {7}craftory preflight\n {7}craftory status$/,
+        /^usage: craftory init [^\n]+\n {21}\[--engine <engine>\] \[--config <name>\] \[--channel <channel>\]\n {21}\[--policy <action>=<verdict>\|item-cap=<tokens>\|system-cap=<tokens>\|\n {31}estimate-<size>=<tokens>\|estimate-approval=always\|never\|<tokens>\|\n {31}on-blocked=ask\|next\|cut-mode=continue\|compact\|\n {31}cut-mode-<item>=continue\|compact\]\.\.\.\n {7}craftory start \[<item>\]\n {7}craftory accept <item>\n {7}craftory park <item>\n {7}craftory skip <item>\n {7}craftory retry \[--fresh\] \[--cap <tokens>\] <item> \[<message>\]\n {7}craftory pause \[--now\]\n {7}craftory policy \[<action>=<verdict>\|item-cap=<tokens>\|system-cap=<tokens>\|\n {24}estimate-<size>=<tokens>\|estimate-approval=always\|never\|<tokens>\|\n {24}on-blocked=ask\|next\|cut-mode=continue\|compact\|\n {24}cut-mode-<item>=continue\|compact\]\.\.\.\n {7}craftory backlog lint\n {7}craftory preflight\n {7}craftory status$/,
       );
     },
   );
