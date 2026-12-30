@@ -2,8 +2,13 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { findFaults, readItems } from '../src/backlog.ts';
+import { seeded } from './seeded.ts';
 
 const OWN_BACKLOG = join(import.meta.dirname, '..', 'BACKLOG.md');
+const SEED = 20_261_230;
+const RUNS = 2000;
+const ID_CHARACTERS = ['a', '1', '_', '-', '.'];
+const LONGEST_ID = 6;
 
 const textOf = (...lines: readonly string[]): string => lines.join('\n');
 
@@ -35,6 +40,45 @@ describe('readItems', () => {
       expect(items).toMatchObject([{ id: 'T-001', done: true, title }]);
     },
   );
+
+  it.each(['31.12', '1.2.3'])(
+    'Given an item whose id is %s, When the backlog is read, Then its id and title are whole',
+    (id) => {
+      // Arrange
+      const sut = readItems;
+
+      // Act
+      const items = sut(textOf(`- [ ] **${id}** Dotted`));
+
+      // Assert
+      expect(items).toMatchObject([{ id, title: 'Dotted' }]);
+    },
+  );
+
+  it('Given any text of the characters of an id and dots, When the backlog is read, Then it is an id if no dash is first and each dot is between two other characters', () => {
+    // Arrange
+    const sut = readItems;
+    const below = seeded(SEED);
+    const texts = Array.from({ length: RUNS }, () =>
+      Array.from(
+        { length: below(LONGEST_ID + 1) },
+        () => ID_CHARACTERS[below(ID_CHARACTERS.length)],
+      ).join(''),
+    );
+    const expected = texts.map(
+      (text) =>
+        !text.startsWith('-') && text.split('.').every((part) => part !== ''),
+    );
+
+    // Act
+    const result = texts.map((text) =>
+      sut(`- [ ] **${text}** Title`).some(({ id }) => id === text),
+    );
+
+    // Assert
+    expect(new Set(expected).size).toBe(2);
+    expect(result).toEqual(expected);
+  });
 
   it('Given an item with every field and one with none, When the backlog is read, Then each has its own', () => {
     // Arrange
@@ -71,6 +115,7 @@ describe('readItems', () => {
   it.each([
     ['none', []],
     ['F-2, F-3', ['F-2', 'F-3']],
+    ['31.11, 31.12', ['31.11', '31.12']],
   ])(
     'Given the dependencies %s, When the backlog is read, Then they are %j',
     (value, deps) => {
@@ -168,6 +213,13 @@ describe('findFaults', () => {
       '- [ ]**F-14** Glued id',
       '- size: XL',
       '  - deps: none, F-99',
+      '- [ ] **31.12** Dot in the id',
+      '  - deps: 31',
+      '- [ ] **F-22** Depends on a dotted id',
+      '  - deps: 31.12',
+      '- [ ] **.31** Dot first',
+      '- [ ] **31.** Dot last',
+      '- [ ] **31..12** Two dots in a row',
     );
 
     // Act
@@ -199,6 +251,13 @@ describe('findFaults', () => {
       { line: 34, reason: 'not an item line: - [ ]**F-14** Glued id' },
       { line: 36, reason: 'unknown dependency: none' },
       { line: 36, reason: 'unknown dependency: F-99' },
+      { line: 38, reason: 'unknown dependency: 31' },
+      { line: 41, reason: 'not an item line: - [ ] **.31** Dot first' },
+      { line: 42, reason: 'not an item line: - [ ] **31.** Dot last' },
+      {
+        line: 43,
+        reason: 'not an item line: - [ ] **31..12** Two dots in a row',
+      },
     ]);
   });
 

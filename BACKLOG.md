@@ -31,7 +31,7 @@
 ## How to read this file
 
 - An item is one line: `- [ ] **<id>** <title>`. craft ticks that line and nothing else.
-- Every list line that opens with a checkbox is read as an item, M6 to M12 included. An id holds letters, digits, `_` and `-`, does not start with `-`, and is used once.
+- Every list line that opens with a checkbox is read as an item, M6 to M12 included. An id holds letters, digits, `_` and `-`, does not start with `-`, and is used once. It may hold dots, each between two of these characters, as in `31.12`.
 - Under it, one indented line each: `covers` (PRD requirement ids and hand-off rows), `size` (`S`, `M` or `L`), `deps` (`none`, or the ids of items of this file, separated by commas), `engine` (`craft` or `plain`), then the brief: what is delivered, the evidence that shows it done, and what is left to a later item.
 - `craftory backlog lint` reads the id, the checkbox, the title, `size`, `deps`, `engine` and `Evidence`, which is the done-check. Each field may be left out. Every other line is prose.
 - `F-nnn` is an item: one run, one PR. `PBn` is a probe of PRD §12: plain work, its record lands by PR. `Mn` is a parked milestone.
