@@ -19,6 +19,7 @@ import {
   tellPassedOver,
 } from '../src/project-state.ts';
 import type { Project } from '../src/registry.ts';
+import type { Scope } from '../src/scheduler.ts';
 import { itemOrder } from './orders.ts';
 
 const TOY = '/work/toy';
@@ -211,7 +212,10 @@ describe('restingState', () => {
     const sut = restingState;
 
     // Act
-    const result = sut({ events, path: TOY, items: ITEMS }, 'ask');
+    const result = sut(
+      { events, path: TOY, items: ITEMS, autoAccept: 'ask' },
+      'ask',
+    );
 
     // Assert
     expect(result).toBeUndefined();
@@ -309,7 +313,48 @@ describe('restingState', () => {
       const sut = restingState;
 
       // Act
-      const result = sut({ events, path: TOY, items: ITEMS }, 'ask');
+      const result = sut(
+        { events, path: TOY, items: ITEMS, autoAccept: 'ask' },
+        'ask',
+      );
+
+      // Assert
+      expect(result).toEqual(expected);
+    },
+  );
+
+  it.each([
+    {
+      given: 'no order at all',
+      events: [],
+      expected: undefined,
+    },
+    {
+      given: 'each item done, skipped or parked',
+      events: [done('T-001'), skip('T-002'), park('T-003'), park('T-004')],
+      expected: DONE,
+    },
+    {
+      given: 'two items with no order whose dependencies are held back',
+      events: [park('T-001'), skip('T-002')],
+      expected: stalledOn(
+        'T-003 depends on T-001 (parked); T-004 depends on T-001 (parked), T-002 (skipped)',
+      ),
+    },
+  ])(
+    'Given a project that accepts every item and $given, When the state is read, Then it never waits for an accept',
+    ({ events, expected }) => {
+      // Arrange
+      const sut = restingState;
+      const scope: Scope = {
+        events,
+        path: TOY,
+        items: ITEMS,
+        autoAccept: 'always',
+      };
+
+      // Act
+      const result = sut(scope, 'ask');
 
       // Assert
       expect(result).toEqual(expected);
@@ -324,7 +369,10 @@ describe('restingState', () => {
     const sut = restingState;
 
     // Act
-    const result = sut({ events: [accept('T-001')], path: TOY, items }, 'ask');
+    const result = sut(
+      { events: [accept('T-001')], path: TOY, items, autoAccept: 'ask' },
+      'ask',
+    );
 
     // Assert
     expect(result?.reason).toBe('T-001 depends on T-9 [2J (proposed)');
@@ -343,7 +391,7 @@ describe('restingState under next', () => {
   );
   const accepted = ['T-001', 'T-002', 'T-003', 'T-004'].map((id) => accept(id));
   const stateOf = (events: readonly JournalEvent[]) =>
-    restingState({ events, path: TOY, items }, 'next');
+    restingState({ events, path: TOY, items, autoAccept: 'ask' }, 'next');
 
   it.each([
     { given: 'T-001 blocked', events: [blocked('T-001')] },
@@ -469,7 +517,12 @@ describe('isPassedOver', () => {
     ({ setting, last, expected }) => {
       // Arrange
       const sut = isPassedOver;
-      const scope = { events: [last('T-001')], path: TOY, items: ITEMS };
+      const scope: Scope = {
+        events: [last('T-001')],
+        path: TOY,
+        items: ITEMS,
+        autoAccept: 'ask',
+      };
 
       // Act
       const result = sut({ ...PROJECT, ...setting }, scope, 'T-001');
@@ -492,7 +545,7 @@ describe('tellPassedOver', () => {
     const events = [blocked('T-000'), blocked('T-002'), blocked('T-001')];
 
     // Act
-    sut(PROJECT, { events, path: TOY, items: ITEMS });
+    sut(PROJECT, { events, path: TOY, items: ITEMS, autoAccept: 'ask' });
 
     // Assert
     expect(print.mock.calls).toEqual(

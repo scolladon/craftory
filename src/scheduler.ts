@@ -9,7 +9,7 @@ export type Scope = {
   readonly events: readonly JournalEvent[];
   readonly path: string;
   readonly items: readonly Item[];
-  readonly autoAccept?: AutoAccept;
+  readonly autoAccept: AutoAccept;
 };
 
 type Verdict = { readonly item: string } | { readonly ignored: string };

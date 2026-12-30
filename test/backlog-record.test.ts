@@ -26,7 +26,12 @@ describe('recordBacklog', () => {
 
   const events = () => readJournalSoFar(journalPath(home));
   const record = (words: string, path = TOY): void =>
-    recordBacklog(home, { events: events(), path, items: itemsOf(words) });
+    recordBacklog(home, {
+      events: events(),
+      path,
+      items: itemsOf(words),
+      autoAccept: 'ask',
+    });
 
   beforeEach(() => {
     home = mkdtempSync(join(tmpdir(), 'craftory-test-'));

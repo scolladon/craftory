@@ -1119,6 +1119,164 @@ describe('the loop', () => {
     expect(states().map(({ state }) => state)).toEqual(['paused']);
   });
 
+  describe('items with no order', () => {
+    const UNKNOWN_ACCEPT: Pick<Project, 'autoAccept'> = JSON.parse(
+      '{"autoAccept":"ALWAYS"}',
+    );
+    const pairWith = (...ticked: readonly string[]): string =>
+      ['T-001', 'T-002']
+        .map((id) => `- [${ticked.includes(id) ? 'x' : ' '}] **${id}** Item\n`)
+        .join('');
+    const publishPair = (...ticked: readonly string[]) =>
+      publish(author, 'BACKLOG.md', pairWith(...ticked));
+    const publishThree = (...ticked: readonly string[]) =>
+      publish(author, 'BACKLOG.md', `${pairWith(...ticked)}${NEW_ITEM}`);
+    const accepting = (): Start => ({
+      ...run,
+      project: { ...run.project, autoAccept: 'always' },
+    });
+    const order = (kind: 'park' | 'skip', item: string) =>
+      appendEvent(join(home, 'journal'), {
+        kind,
+        origin: 'cli',
+        path: run.project.path,
+        item,
+      });
+
+    beforeEach(() => {
+      // The journal of the other tests accepts each item.
+      rmSync(join(home, 'journal'));
+      publishPair();
+    });
+
+    it.each([
+      { setting: {} },
+      { setting: { autoAccept: 'ask' } as const },
+      { setting: UNKNOWN_ACCEPT },
+    ])(
+      'Given the setting $setting and two items, When start is asked, Then none is built and the project waits for the owner',
+      async ({ setting }) => {
+        // Arrange
+        const sut = start;
+
+        // Act
+        await sut({ ...run, project: { ...run.project, ...setting } });
+
+        // Assert
+        expect(kinds()).toEqual(['start', 'backlog', 'state']);
+        expect(states()).toEqual([
+          expect.objectContaining({
+            state: 'waiting',
+            reason: 'not accepted yet: T-001, T-002',
+          }),
+        ]);
+      },
+    );
+
+    it('Given a project that accepts every item and two items, When start is asked, Then both are built with no accept and the project is done', async () => {
+      // Arrange
+      const sut = start;
+
+      // Act
+      const ended = sut(accepting());
+      await launched();
+      publishPair('T-001');
+      await finish(1, 'MERGED');
+      publishPair('T-001', 'T-002');
+      await finish(2, 'MERGED');
+      await ended;
+
+      // Assert
+      expect(prompts()).toEqual([promptOf('T-001'), promptOf('T-002')]);
+      expect(kinds()).not.toContain('accept');
+      expect(states().map(({ state }) => state)).toEqual(['done']);
+    });
+
+    it.each([{ kind: 'park' }, { kind: 'skip' }] as const)(
+      'Given a project that accepts every item and a $kind of T-001, When start is asked, Then T-002 alone is built',
+      async ({ kind }) => {
+        // Arrange
+        const sut = start;
+        order(kind, 'T-001');
+
+        // Act
+        const ended = sut(accepting());
+        await finish(1, 'MERGED');
+        await ended;
+
+        // Assert
+        expect(prompts()).toEqual([promptOf('T-002')]);
+        expect(states().map(({ state }) => state)).toEqual(['done']);
+      },
+    );
+
+    it('Given a project that accepts every item, When T-002 is parked while T-001 builds, Then T-002 is not built', async () => {
+      // Arrange
+      const sut = start;
+
+      // Act
+      const ended = sut(accepting());
+      await launched();
+      order('park', 'T-002');
+      await finish(1, 'MERGED');
+      await ended;
+
+      // Assert
+      expect(prompts()).toEqual([promptOf('T-001')]);
+    });
+
+    it('Given a project that accepts every item, When T-001 is blocked, Then nothing more is built by this start nor by the next one', async () => {
+      // Arrange
+      const sut = start;
+
+      // Act
+      const refusal = expect(sut(accepting())).rejects.toThrow(
+        `T-001 is blocked: ${RED_TESTS}`,
+      );
+      await endSession(1, `${RED_TESTS}\n`);
+      await refusal;
+      await sut(accepting());
+
+      // Assert
+      expect(prompts()).toEqual([promptOf('T-001')]);
+      expect(states().map(({ state }) => state)).toEqual(['waiting']);
+    });
+
+    it.each([
+      {
+        given: 'no election',
+        prompt: undefined,
+        built: ['T-001', 'T-002', 'T-010'],
+      },
+      {
+        given: 'an election that names it',
+        prompt: '/craft:run T-010\n',
+        built: ['T-001', 'T-010', 'T-002'],
+      },
+    ])(
+      'Given a project that accepts every item and $given, When an item is published while T-001 builds, Then the order of the builds is $built',
+      async ({ prompt, built }) => {
+        // Arrange
+        const sut = start;
+
+        // Act
+        const ended = sut(accepting());
+        await launched();
+        if (prompt !== undefined)
+          writeElection(launchArgs(1), 'It is new.\n', prompt);
+        publishThree('T-001');
+        await finish(1, 'MERGED');
+        await finish(2, 'MERGED');
+        await finish(3, 'MERGED');
+        await ended;
+
+        // Assert
+        expect(prompts()).toEqual(built.map(promptOf));
+        expect(kinds()).not.toContain('accept');
+      },
+    );
+  });
+
   describe('an item published while T-001 builds', () => {
     const buildRest = async (): Promise<void> => {
       await finish(2, 'MERGED');
