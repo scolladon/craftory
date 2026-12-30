@@ -253,6 +253,10 @@ describe('craftory', () => {
         message: 'not a config name: toy --policy integrate=always',
       },
       {
+        flags: [...REQUIRED, '--config', 'toy.v2'],
+        message: 'not a config name: toy.v2',
+      },
+      {
         flags: ['--policy', 'propose=always'],
         message: 'not registered: craftory needs push approved',
       },
@@ -640,6 +644,18 @@ describe('craftory', () => {
       expect(launch?.args.at(-1)).toBe(promptOf('T-001'));
     });
 
+    it('Given an item whose id holds a dot, When it is started, Then craft is launched on it', async () => {
+      // Arrange
+      const sut = invoke;
+      await sut(...INIT);
+
+      // Act
+      await sut('start', '31.12');
+
+      // Assert
+      expect(calls(root)[0]?.args.at(-1)).toBe(promptOf('31.12'));
+    });
+
     it('Given one directory registered under two names, When an item is started there, Then the name registered last is used', async () => {
       // Arrange
       const sut = invoke;
@@ -699,26 +715,29 @@ describe('craftory', () => {
   });
 
   describe('accept, park and skip', () => {
-    it('Given a registered project, When an item is accepted, parked then skipped, Then the journal holds the three orders with the path of the project', async () => {
-      // Arrange
-      const sut = confirmed;
-      await invoke(...INIT);
-      print.mockClear();
+    it.each(['T-001', '31.12'])(
+      'Given a registered project, When %s is accepted, parked then skipped, Then the journal holds the three orders with the path of the project',
+      async (item) => {
+        // Arrange
+        const sut = confirmed;
+        await invoke(...INIT);
+        print.mockClear();
 
-      // Act
-      await sut('accept', 'T-001');
-      await sut('park', 'T-001');
-      await sut('skip', 'T-001');
+        // Act
+        await sut('accept', item);
+        await sut('park', item);
+        await sut('skip', item);
 
-      // Assert
-      const at = expect.any(String);
-      expect(readJournal(join(home, 'journal'))).toEqual([
-        { kind: 'accept', path: checkout, item: 'T-001', origin: 'cli', at },
-        { kind: 'park', path: checkout, item: 'T-001', origin: 'cli', at },
-        { kind: 'skip', path: checkout, item: 'T-001', origin: 'cli', at },
-      ]);
-      expect(print).not.toHaveBeenCalled();
-    });
+        // Assert
+        const at = expect.any(String);
+        expect(readJournal(join(home, 'journal'))).toEqual([
+          { kind: 'accept', path: checkout, item, origin: 'cli', at },
+          { kind: 'park', path: checkout, item, origin: 'cli', at },
+          { kind: 'skip', path: checkout, item, origin: 'cli', at },
+        ]);
+        expect(print).not.toHaveBeenCalled();
+      },
+    );
 
     it('Given a terminal, When an item is accepted, Then one question names the item and the project', async () => {
       // Arrange
@@ -2817,6 +2836,10 @@ describe('craftory', () => {
     [['start', '/T-001']],
     [['accept']],
     [['accept', 'T-001', 'T-002']],
+    [['accept', '.31']],
+    [['accept', '31.']],
+    [['accept', '31..12']],
+    [['accept', '31.12 --policy integrate=always']],
     [['park']],
     [['park', 'T-001', 'T-002']],
     [['skip']],

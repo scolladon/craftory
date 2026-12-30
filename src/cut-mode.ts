@@ -1,3 +1,4 @@
+import { ITEM_ID } from './backlog.ts';
 import type { Project } from './registry.ts';
 
 // What a run does when its engine reaches a boundary between two phases.
@@ -10,7 +11,7 @@ type Setting = Pick<Project, 'cutModes'>;
 
 const PROJECT_ENTRY = 'cut-mode';
 const DEFAULT: CutMode = 'continue';
-const ENTRY = /^(cut-mode(?:-\w[\w-]*)?)=(\w+)$/;
+const ENTRY = new RegExp(`^(cut-mode(?:-${ITEM_ID.source})?)=(\\w+)$`);
 
 const isCutMode = (mode: string | undefined): mode is CutMode =>
   mode === 'continue' || mode === 'compact' || mode === 'split';
