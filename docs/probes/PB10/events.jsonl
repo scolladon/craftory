@@ -1,0 +1,282 @@
+{"at": "2026-12-30T09:54:28.054Z", "session": "9ce06319", "event": "InstructionsLoaded"}
+{"at": "2026-12-30T09:54:28.063Z", "session": "9ce06319", "event": "InstructionsLoaded"}
+{"at": "2026-12-30T09:54:28.066Z", "session": "9ce06319", "event": "InstructionsLoaded"}
+{"at": "2026-12-30T09:54:28.183Z", "session": "9ce06319", "event": "SessionStart", "source": "startup"}
+{"at": "2026-12-30T09:54:28.394Z", "session": "9ce06319", "event": "UserPromptSubmit"}
+{"at": "2026-12-30T09:54:31.481Z", "session": "9ce06319", "event": "PreToolUse", "tool": "Bash"}
+{"at": "2026-12-30T09:54:34.487Z", "session": "9ce06319", "event": "PostToolUse", "tool": "Bash"}
+{"at": "2026-12-30T09:54:34.564Z", "session": "9ce06319", "event": "PostToolBatch"}
+{"at": "2026-12-30T09:54:38.006Z", "session": "9ce06319", "event": "PreToolUse", "tool": "Bash"}
+{"at": "2026-12-30T09:54:38.096Z", "session": "9ce06319", "event": "PostToolBatch"}
+{"at": "2026-12-30T09:54:41.321Z", "session": "9ce06319", "event": "PreToolUse", "tool": "Bash"}
+{"at": "2026-12-30T09:54:41.464Z", "session": "9ce06319", "event": "PostToolUse", "tool": "Bash"}
+{"at": "2026-12-30T09:54:41.529Z", "session": "9ce06319", "event": "PostToolBatch"}
+{"at": "2026-12-30T09:54:44.075Z", "session": "9ce06319", "event": "PreToolUse", "tool": "Bash"}
+{"at": "2026-12-30T09:54:44.261Z", "session": "9ce06319", "event": "PostToolUse", "tool": "Bash"}
+{"at": "2026-12-30T09:54:44.320Z", "session": "9ce06319", "event": "PostToolBatch"}
+{"at": "2026-12-30T09:54:47.739Z", "session": "9ce06319", "event": "PreToolUse", "tool": "Bash"}
+{"at": "2026-12-30T09:54:47.863Z", "session": "9ce06319", "event": "PostToolUse", "tool": "Bash"}
+{"at": "2026-12-30T09:54:47.917Z", "session": "9ce06319", "event": "PostToolBatch"}
+{"at": "2026-12-30T09:54:52.481Z", "session": "9ce06319", "event": "PreToolUse", "tool": "Bash"}
+{"at": "2026-12-30T09:54:52.778Z", "session": "9ce06319", "event": "PostToolUse", "tool": "Bash"}
+{"at": "2026-12-30T09:54:52.834Z", "session": "9ce06319", "event": "PostToolBatch"}
+{"at": "2026-12-30T09:54:56.208Z", "session": "9ce06319", "event": "PreToolUse", "tool": "Bash"}
+{"at": "2026-12-30T09:54:56.534Z", "session": "9ce06319", "event": "PostToolUse", "tool": "Bash"}
+{"at": "2026-12-30T09:54:56.589Z", "session": "9ce06319", "event": "PostToolBatch"}
+{"at": "2026-12-30T09:54:59.921Z", "session": "9ce06319", "event": "PreToolUse", "tool": "Bash"}
+{"at": "2026-12-30T09:55:00.056Z", "session": "9ce06319", "event": "PostToolUse", "tool": "Bash"}
+{"at": "2026-12-30T09:55:00.121Z", "session": "9ce06319", "event": "PostToolBatch"}
+{"at": "2026-12-30T09:55:03.465Z", "session": "9ce06319", "event": "PreToolUse", "tool": "Bash"}
+{"at": "2026-12-30T09:55:03.961Z", "session": "9ce06319", "event": "PostToolUse", "tool": "Bash"}
+{"at": "2026-12-30T09:55:04.046Z", "session": "9ce06319", "event": "PostToolBatch"}
+{"at": "2026-12-30T09:55:13.089Z", "session": "9ce06319", "event": "PreToolUse", "tool": "Agent"}
+{"at": "2026-12-30T09:55:13.151Z", "session": "9ce06319", "event": "PostToolUse", "tool": "Agent"}
+{"at": "2026-12-30T09:55:13.204Z", "session": "9ce06319", "event": "PostToolBatch"}
+{"at": "2026-12-30T09:55:14.812Z", "session": "9ce06319", "event": "PreToolUse", "tool": "Bash", "agent": "craft:designer"}
+{"at": "2026-12-30T09:55:15.085Z", "session": "9ce06319", "event": "PostToolUse", "tool": "Bash", "agent": "craft:designer"}
+{"at": "2026-12-30T09:55:15.140Z", "session": "9ce06319", "event": "PreToolUse", "tool": "Read", "agent": "craft:designer"}
+{"at": "2026-12-30T09:55:15.197Z", "session": "9ce06319", "event": "PostToolUse", "tool": "Read", "agent": "craft:designer"}
+{"at": "2026-12-30T09:55:15.248Z", "session": "9ce06319", "event": "PostToolBatch", "agent": "craft:designer"}
+{"at": "2026-12-30T09:55:16.109Z", "session": "9ce06319", "event": "Stop"}
+{"at": "2026-12-30T09:55:16.941Z", "session": "9ce06319", "event": "PreToolUse", "tool": "Bash", "agent": "craft:designer"}
+{"at": "2026-12-30T09:55:17.230Z", "session": "9ce06319", "event": "PostToolUse", "tool": "Bash", "agent": "craft:designer"}
+{"at": "2026-12-30T09:55:17.281Z", "session": "9ce06319", "event": "PostToolBatch", "agent": "craft:designer"}
+{"at": "2026-12-30T09:55:34.216Z", "session": "9ce06319", "event": "PreToolUse", "tool": "Bash", "agent": "craft:designer"}
+{"at": "2026-12-30T09:55:34.418Z", "session": "9ce06319", "event": "PostToolUse", "tool": "Bash", "agent": "craft:designer"}
+{"at": "2026-12-30T09:55:34.503Z", "session": "9ce06319", "event": "PostToolBatch", "agent": "craft:designer"}
+{"at": "2026-12-30T09:56:00.404Z", "session": "9ce06319", "event": "PreToolUse", "tool": "Write", "agent": "craft:designer"}
+{"at": "2026-12-30T09:56:00.505Z", "session": "9ce06319", "event": "PostToolUse", "tool": "Write", "agent": "craft:designer"}
+{"at": "2026-12-30T09:56:00.719Z", "session": "9ce06319", "event": "PostToolBatch", "agent": "craft:designer"}
+{"at": "2026-12-30T09:56:04.574Z", "session": "9ce06319", "event": "PreToolUse", "tool": "Edit", "agent": "craft:designer"}
+{"at": "2026-12-30T09:56:04.673Z", "session": "9ce06319", "event": "PostToolUse", "tool": "Edit", "agent": "craft:designer"}
+{"at": "2026-12-30T09:56:04.872Z", "session": "9ce06319", "event": "PostToolBatch", "agent": "craft:designer"}
+{"at": "2026-12-30T09:56:07.946Z", "session": "9ce06319", "event": "PreToolUse", "tool": "Bash", "agent": "craft:designer"}
+{"at": "2026-12-30T09:56:09.590Z", "session": "9ce06319", "event": "PostToolUse", "tool": "Bash", "agent": "craft:designer"}
+{"at": "2026-12-30T09:56:09.670Z", "session": "9ce06319", "event": "PostToolBatch", "agent": "craft:designer"}
+{"at": "2026-12-30T09:56:12.761Z", "session": "9ce06319", "event": "PreToolUse", "tool": "SubagentHandback", "agent": "craft:designer"}
+{"at": "2026-12-30T09:56:12.893Z", "session": "9ce06319", "event": "SubagentStop", "agent": "craft:designer"}
+{"at": "2026-12-30T09:56:13.029Z", "session": "9ce06319", "event": "UserPromptSubmit"}
+{"at": "2026-12-30T09:56:13.488Z", "session": "9ce06319", "event": "PostToolUse", "tool": "SubagentHandback", "agent": "craft:designer"}
+{"at": "2026-12-30T09:56:13.802Z", "session": "9ce06319", "event": "PostToolBatch", "agent": "craft:designer"}
+{"at": "2026-12-30T09:56:15.337Z", "session": "9ce06319", "event": "PreToolUse", "tool": "Bash"}
+{"at": "2026-12-30T09:56:15.532Z", "session": "9ce06319", "event": "PostToolUse", "tool": "Bash"}
+{"at": "2026-12-30T09:56:15.624Z", "session": "9ce06319", "event": "PostToolBatch"}
+{"at": "2026-12-30T09:56:19.515Z", "session": "9ce06319", "event": "PreToolUse", "tool": "Bash"}
+{"at": "2026-12-30T09:56:20.746Z", "session": "9ce06319", "event": "PostToolUse", "tool": "Bash"}
+{"at": "2026-12-30T09:56:20.881Z", "session": "9ce06319", "event": "PostToolBatch"}
+{"at": "2026-12-30T09:56:25.532Z", "session": "9ce06319", "event": "PreToolUse", "tool": "Agent"}
+{"at": "2026-12-30T09:56:25.808Z", "session": "9ce06319", "event": "PostToolUse", "tool": "Agent"}
+{"at": "2026-12-30T09:56:25.975Z", "session": "9ce06319", "event": "PostToolBatch"}
+{"at": "2026-12-30T09:56:27.680Z", "session": "9ce06319", "event": "PreToolUse", "tool": "Bash", "agent": "craft:planner"}
+{"at": "2026-12-30T09:56:28.087Z", "session": "9ce06319", "event": "Stop"}
+{"at": "2026-12-30T09:56:28.495Z", "session": "9ce06319", "event": "PostToolUse", "tool": "Bash", "agent": "craft:planner"}
+{"at": "2026-12-30T09:56:28.653Z", "session": "9ce06319", "event": "PostToolBatch", "agent": "craft:planner"}
+{"at": "2026-12-30T09:56:31.041Z", "session": "9ce06319", "event": "PreToolUse", "tool": "Bash", "agent": "craft:planner"}
+{"at": "2026-12-30T09:56:31.233Z", "session": "9ce06319", "event": "PostToolUse", "tool": "Bash", "agent": "craft:planner"}
+{"at": "2026-12-30T09:56:31.336Z", "session": "9ce06319", "event": "PostToolBatch", "agent": "craft:planner"}
+{"at": "2026-12-30T09:56:48.759Z", "session": "9ce06319", "event": "PreToolUse", "tool": "Bash", "agent": "craft:planner"}
+{"at": "2026-12-30T09:56:49.123Z", "session": "9ce06319", "event": "PostToolUse", "tool": "Bash", "agent": "craft:planner"}
+{"at": "2026-12-30T09:56:49.219Z", "session": "9ce06319", "event": "PostToolBatch", "agent": "craft:planner"}
+{"at": "2026-12-30T09:57:07.631Z", "session": "9ce06319", "event": "PreToolUse", "tool": "Write", "agent": "craft:planner"}
+{"at": "2026-12-30T09:57:08.030Z", "session": "9ce06319", "event": "PostToolUse", "tool": "Write", "agent": "craft:planner"}
+{"at": "2026-12-30T09:57:08.170Z", "session": "9ce06319", "event": "PreToolUse", "tool": "Bash", "agent": "craft:planner"}
+{"at": "2026-12-30T09:57:08.353Z", "session": "9ce06319", "event": "PostToolUse", "tool": "Bash", "agent": "craft:planner"}
+{"at": "2026-12-30T09:57:08.453Z", "session": "9ce06319", "event": "PostToolBatch", "agent": "craft:planner"}
+{"at": "2026-12-30T09:57:09.858Z", "session": "9ce06319", "event": "PreToolUse", "tool": "Bash", "agent": "craft:planner"}
+{"at": "2026-12-30T09:57:10.737Z", "session": "9ce06319", "event": "PostToolUse", "tool": "Bash", "agent": "craft:planner"}
+{"at": "2026-12-30T09:57:10.808Z", "session": "9ce06319", "event": "PostToolBatch", "agent": "craft:planner"}
+{"at": "2026-12-30T09:57:15.926Z", "session": "9ce06319", "event": "PreToolUse", "tool": "Bash", "agent": "craft:planner"}
+{"at": "2026-12-30T09:57:16.121Z", "session": "9ce06319", "event": "PostToolBatch", "agent": "craft:planner"}
+{"at": "2026-12-30T09:57:25.409Z", "session": "9ce06319", "event": "PreToolUse", "tool": "Write", "agent": "craft:planner"}
+{"at": "2026-12-30T09:57:26.097Z", "session": "9ce06319", "event": "PostToolUse", "tool": "Write", "agent": "craft:planner"}
+{"at": "2026-12-30T09:57:26.340Z", "session": "9ce06319", "event": "PreToolUse", "tool": "Bash", "agent": "craft:planner"}
+{"at": "2026-12-30T09:57:26.784Z", "session": "9ce06319", "event": "PostToolUse", "tool": "Bash", "agent": "craft:planner"}
+{"at": "2026-12-30T09:57:27.022Z", "session": "9ce06319", "event": "PostToolBatch", "agent": "craft:planner"}
+{"at": "2026-12-30T09:57:28.793Z", "session": "9ce06319", "event": "PreToolUse", "tool": "Bash", "agent": "craft:planner"}
+{"at": "2026-12-30T09:57:29.522Z", "session": "9ce06319", "event": "PostToolUse", "tool": "Bash", "agent": "craft:planner"}
+{"at": "2026-12-30T09:57:29.598Z", "session": "9ce06319", "event": "PostToolBatch", "agent": "craft:planner"}
+{"at": "2026-12-30T09:57:31.665Z", "session": "9ce06319", "event": "PreToolUse", "tool": "SubagentHandback", "agent": "craft:planner"}
+{"at": "2026-12-30T09:57:31.765Z", "session": "9ce06319", "event": "SubagentStop", "agent": "craft:planner"}
+{"at": "2026-12-30T09:57:31.930Z", "session": "9ce06319", "event": "UserPromptSubmit"}
+{"at": "2026-12-30T09:57:31.952Z", "session": "9ce06319", "event": "PostToolUse", "tool": "SubagentHandback", "agent": "craft:planner"}
+{"at": "2026-12-30T09:57:32.037Z", "session": "9ce06319", "event": "PostToolBatch", "agent": "craft:planner"}
+{"at": "2026-12-30T09:57:34.023Z", "session": "9ce06319", "event": "PreToolUse", "tool": "Bash"}
+{"at": "2026-12-30T09:57:34.257Z", "session": "9ce06319", "event": "PostToolUse", "tool": "Bash"}
+{"at": "2026-12-30T09:57:34.382Z", "session": "9ce06319", "event": "PostToolBatch"}
+{"at": "2026-12-30T09:57:58.774Z", "session": "9ce06319", "event": "SubagentStop"}
+{"at": "2026-12-30T09:57:58.918Z", "session": "9ce06319", "event": "SessionStart", "source": "compact"}
+{"at": "2026-12-30T09:57:59.121Z", "session": "9ce06319", "event": "InstructionsLoaded"}
+{"at": "2026-12-30T09:57:59.130Z", "session": "9ce06319", "event": "InstructionsLoaded"}
+{"at": "2026-12-30T09:57:59.152Z", "session": "9ce06319", "event": "InstructionsLoaded"}
+{"at": "2026-12-30T09:58:00.722Z", "session": "9ce06319", "event": "PreToolUse", "tool": "Bash"}
+{"at": "2026-12-30T09:58:01.000Z", "session": "9ce06319", "event": "PostToolBatch"}
+{"at": "2026-12-30T09:58:06.221Z", "session": "9ce06319", "event": "PreToolUse", "tool": "Bash"}
+{"at": "2026-12-30T09:58:07.461Z", "session": "9ce06319", "event": "PostToolUse", "tool": "Bash"}
+{"at": "2026-12-30T09:58:07.554Z", "session": "9ce06319", "event": "PostToolBatch"}
+{"at": "2026-12-30T09:58:11.209Z", "session": "9ce06319", "event": "PreToolUse", "tool": "Bash"}
+{"at": "2026-12-30T09:58:11.472Z", "session": "9ce06319", "event": "PostToolUse", "tool": "Bash"}
+{"at": "2026-12-30T09:58:11.578Z", "session": "9ce06319", "event": "PostToolBatch"}
+{"at": "2026-12-30T09:58:13.661Z", "session": "9ce06319", "event": "PreToolUse", "tool": "Bash"}
+{"at": "2026-12-30T09:58:13.852Z", "session": "9ce06319", "event": "PostToolUse", "tool": "Bash"}
+{"at": "2026-12-30T09:58:13.944Z", "session": "9ce06319", "event": "PostToolBatch"}
+{"at": "2026-12-30T09:58:17.886Z", "session": "9ce06319", "event": "Stop"}
+{"at": "2026-12-30T09:58:18.415Z", "session": "9ce06319", "event": "UserPromptSubmit"}
+{"at": "2026-12-30T09:58:18.797Z", "session": "9ce06319", "event": "SubagentStop"}
+{"at": "2026-12-30T09:58:20.159Z", "session": "9ce06319", "event": "PreToolUse", "tool": "Bash"}
+{"at": "2026-12-30T09:58:20.728Z", "session": "9ce06319", "event": "PostToolUse", "tool": "Bash"}
+{"at": "2026-12-30T09:58:20.943Z", "session": "9ce06319", "event": "PostToolBatch"}
+{"at": "2026-12-30T09:58:22.763Z", "session": "9ce06319", "event": "PreToolUse", "tool": "Bash"}
+{"at": "2026-12-30T09:58:23.535Z", "session": "9ce06319", "event": "PostToolUse", "tool": "Bash"}
+{"at": "2026-12-30T09:58:23.677Z", "session": "9ce06319", "event": "PostToolBatch"}
+{"at": "2026-12-30T09:58:28.548Z", "session": "9ce06319", "event": "PreToolUse", "tool": "Agent"}
+{"at": "2026-12-30T09:58:28.667Z", "session": "9ce06319", "event": "PostToolUse", "tool": "Agent"}
+{"at": "2026-12-30T09:58:28.750Z", "session": "9ce06319", "event": "PostToolBatch"}
+{"at": "2026-12-30T09:58:30.356Z", "session": "9ce06319", "event": "PreToolUse", "tool": "Bash", "agent": "craft:part-implementer"}
+{"at": "2026-12-30T09:58:30.645Z", "session": "9ce06319", "event": "PostToolUse", "tool": "Bash", "agent": "craft:part-implementer"}
+{"at": "2026-12-30T09:58:30.746Z", "session": "9ce06319", "event": "PostToolBatch", "agent": "craft:part-implementer"}
+{"at": "2026-12-30T09:58:31.618Z", "session": "9ce06319", "event": "Stop"}
+{"at": "2026-12-30T09:58:32.414Z", "session": "9ce06319", "event": "PreToolUse", "tool": "Edit", "agent": "craft:part-implementer"}
+{"at": "2026-12-30T09:58:33.321Z", "session": "9ce06319", "event": "PostToolUse", "tool": "Edit", "agent": "craft:part-implementer"}
+{"at": "2026-12-30T09:58:33.544Z", "session": "9ce06319", "event": "PreToolUse", "tool": "Bash", "agent": "craft:part-implementer"}
+{"at": "2026-12-30T09:58:33.678Z", "session": "9ce06319", "event": "PostToolUse", "tool": "Bash", "agent": "craft:part-implementer"}
+{"at": "2026-12-30T09:58:33.772Z", "session": "9ce06319", "event": "PostToolBatch", "agent": "craft:part-implementer"}
+{"at": "2026-12-30T09:58:35.301Z", "session": "9ce06319", "event": "PreToolUse", "tool": "Edit", "agent": "craft:part-implementer"}
+{"at": "2026-12-30T09:58:36.247Z", "session": "9ce06319", "event": "PostToolUse", "tool": "Edit", "agent": "craft:part-implementer"}
+{"at": "2026-12-30T09:58:36.400Z", "session": "9ce06319", "event": "PreToolUse", "tool": "Bash", "agent": "craft:part-implementer"}
+{"at": "2026-12-30T09:58:36.919Z", "session": "9ce06319", "event": "PostToolUse", "tool": "Bash", "agent": "craft:part-implementer"}
+{"at": "2026-12-30T09:58:37.017Z", "session": "9ce06319", "event": "PostToolBatch", "agent": "craft:part-implementer"}
+{"at": "2026-12-30T09:58:38.483Z", "session": "9ce06319", "event": "PreToolUse", "tool": "Bash", "agent": "craft:part-implementer"}
+{"at": "2026-12-30T09:58:39.202Z", "session": "9ce06319", "event": "PostToolUse", "tool": "Bash", "agent": "craft:part-implementer"}
+{"at": "2026-12-30T09:58:39.278Z", "session": "9ce06319", "event": "PostToolBatch", "agent": "craft:part-implementer"}
+{"at": "2026-12-30T09:58:41.116Z", "session": "9ce06319", "event": "PreToolUse", "tool": "Edit", "agent": "craft:part-implementer"}
+{"at": "2026-12-30T09:58:42.501Z", "session": "9ce06319", "event": "PostToolUse", "tool": "Edit", "agent": "craft:part-implementer"}
+{"at": "2026-12-30T09:58:42.674Z", "session": "9ce06319", "event": "PreToolUse", "tool": "Bash", "agent": "craft:part-implementer"}
+{"at": "2026-12-30T09:58:43.233Z", "session": "9ce06319", "event": "PostToolUse", "tool": "Bash", "agent": "craft:part-implementer"}
+{"at": "2026-12-30T09:58:43.343Z", "session": "9ce06319", "event": "PostToolBatch", "agent": "craft:part-implementer"}
+{"at": "2026-12-30T09:58:44.892Z", "session": "9ce06319", "event": "PreToolUse", "tool": "Edit", "agent": "craft:part-implementer"}
+{"at": "2026-12-30T09:58:46.189Z", "session": "9ce06319", "event": "PostToolUse", "tool": "Edit", "agent": "craft:part-implementer"}
+{"at": "2026-12-30T09:58:46.420Z", "session": "9ce06319", "event": "PreToolUse", "tool": "Bash", "agent": "craft:part-implementer"}
+{"at": "2026-12-30T09:58:46.943Z", "session": "9ce06319", "event": "PostToolUse", "tool": "Bash", "agent": "craft:part-implementer"}
+{"at": "2026-12-30T09:58:47.036Z", "session": "9ce06319", "event": "PostToolBatch", "agent": "craft:part-implementer"}
+{"at": "2026-12-30T09:58:48.939Z", "session": "9ce06319", "event": "PreToolUse", "tool": "Bash", "agent": "craft:part-implementer"}
+{"at": "2026-12-30T09:58:49.813Z", "session": "9ce06319", "event": "PostToolUse", "tool": "Bash", "agent": "craft:part-implementer"}
+{"at": "2026-12-30T09:58:49.927Z", "session": "9ce06319", "event": "PostToolBatch", "agent": "craft:part-implementer"}
+{"at": "2026-12-30T09:58:51.888Z", "session": "9ce06319", "event": "PreToolUse", "tool": "Bash", "agent": "craft:part-implementer"}
+{"at": "2026-12-30T09:58:53.731Z", "session": "9ce06319", "event": "PostToolUse", "tool": "Bash", "agent": "craft:part-implementer"}
+{"at": "2026-12-30T09:58:53.807Z", "session": "9ce06319", "event": "PostToolBatch", "agent": "craft:part-implementer"}
+{"at": "2026-12-30T09:58:58.286Z", "session": "9ce06319", "event": "PreToolUse", "tool": "SubagentHandback", "agent": "craft:part-implementer"}
+{"at": "2026-12-30T09:58:58.366Z", "session": "9ce06319", "event": "SubagentStop", "agent": "craft:part-implementer"}
+{"at": "2026-12-30T09:58:58.604Z", "session": "9ce06319", "event": "UserPromptSubmit"}
+{"at": "2026-12-30T09:58:58.636Z", "session": "9ce06319", "event": "PostToolUse", "tool": "SubagentHandback", "agent": "craft:part-implementer"}
+{"at": "2026-12-30T09:58:58.717Z", "session": "9ce06319", "event": "PostToolBatch", "agent": "craft:part-implementer"}
+{"at": "2026-12-30T09:59:00.468Z", "session": "9ce06319", "event": "PreToolUse", "tool": "Bash"}
+{"at": "2026-12-30T09:59:00.657Z", "session": "9ce06319", "event": "PostToolUse", "tool": "Bash"}
+{"at": "2026-12-30T09:59:00.746Z", "session": "9ce06319", "event": "PostToolBatch"}
+{"at": "2026-12-30T09:59:03.101Z", "session": "9ce06319", "event": "PreToolUse", "tool": "Bash"}
+{"at": "2026-12-30T09:59:03.662Z", "session": "9ce06319", "event": "PostToolUse", "tool": "Bash"}
+{"at": "2026-12-30T09:59:03.767Z", "session": "9ce06319", "event": "PostToolBatch"}
+{"at": "2026-12-30T09:59:06.048Z", "session": "9ce06319", "event": "PreToolUse", "tool": "Bash"}
+{"at": "2026-12-30T09:59:06.342Z", "session": "9ce06319", "event": "PostToolUse", "tool": "Bash"}
+{"at": "2026-12-30T09:59:06.433Z", "session": "9ce06319", "event": "PostToolBatch"}
+{"at": "2026-12-30T09:59:09.387Z", "session": "9ce06319", "event": "Stop"}
+{"at": "2026-12-30T09:59:09.805Z", "session": "9ce06319", "event": "UserPromptSubmit"}
+{"at": "2026-12-30T09:59:12.235Z", "session": "9ce06319", "event": "PreToolUse", "tool": "Bash"}
+{"at": "2026-12-30T09:59:13.193Z", "session": "9ce06319", "event": "PostToolUse", "tool": "Bash"}
+{"at": "2026-12-30T09:59:13.294Z", "session": "9ce06319", "event": "PostToolBatch"}
+{"at": "2026-12-30T09:59:16.205Z", "session": "9ce06319", "event": "PreToolUse", "tool": "Bash"}
+{"at": "2026-12-30T09:59:16.395Z", "session": "9ce06319", "event": "PostToolUse", "tool": "Bash"}
+{"at": "2026-12-30T09:59:16.465Z", "session": "9ce06319", "event": "PostToolBatch"}
+{"at": "2026-12-30T09:59:21.968Z", "session": "9ce06319", "event": "PreToolUse", "tool": "Bash"}
+{"at": "2026-12-30T09:59:22.130Z", "session": "9ce06319", "event": "PostToolUse", "tool": "Bash"}
+{"at": "2026-12-30T09:59:22.211Z", "session": "9ce06319", "event": "PostToolBatch"}
+{"at": "2026-12-30T09:59:23.914Z", "session": "9ce06319", "event": "PreToolUse", "tool": "Edit"}
+{"at": "2026-12-30T09:59:24.634Z", "session": "9ce06319", "event": "PostToolUse", "tool": "Edit"}
+{"at": "2026-12-30T09:59:24.888Z", "session": "9ce06319", "event": "PostToolBatch"}
+{"at": "2026-12-30T09:59:26.431Z", "session": "9ce06319", "event": "PreToolUse", "tool": "Bash"}
+{"at": "2026-12-30T09:59:26.840Z", "session": "9ce06319", "event": "PostToolUse", "tool": "Bash"}
+{"at": "2026-12-30T09:59:26.920Z", "session": "9ce06319", "event": "PostToolBatch"}
+{"at": "2026-12-30T09:59:29.929Z", "session": "9ce06319", "event": "PreToolUse", "tool": "Agent"}
+{"at": "2026-12-30T09:59:30.025Z", "session": "9ce06319", "event": "PostToolUse", "tool": "Agent"}
+{"at": "2026-12-30T09:59:30.101Z", "session": "9ce06319", "event": "PostToolBatch"}
+{"at": "2026-12-30T09:59:31.785Z", "session": "9ce06319", "event": "PreToolUse", "tool": "Bash", "agent": "craft:docs-writer"}
+{"at": "2026-12-30T09:59:31.980Z", "session": "9ce06319", "event": "PostToolUse", "tool": "Bash", "agent": "craft:docs-writer"}
+{"at": "2026-12-30T09:59:32.051Z", "session": "9ce06319", "event": "PostToolBatch", "agent": "craft:docs-writer"}
+{"at": "2026-12-30T09:59:32.692Z", "session": "9ce06319", "event": "Stop"}
+{"at": "2026-12-30T09:59:33.042Z", "session": "9ce06319", "event": "PreToolUse", "tool": "Read", "agent": "craft:docs-writer"}
+{"at": "2026-12-30T09:59:33.120Z", "session": "9ce06319", "event": "PostToolUse", "tool": "Read", "agent": "craft:docs-writer"}
+{"at": "2026-12-30T09:59:33.221Z", "session": "9ce06319", "event": "PreToolUse", "tool": "Read", "agent": "craft:docs-writer"}
+{"at": "2026-12-30T09:59:33.299Z", "session": "9ce06319", "event": "PostToolUse", "tool": "Read", "agent": "craft:docs-writer"}
+{"at": "2026-12-30T09:59:33.371Z", "session": "9ce06319", "event": "PostToolBatch", "agent": "craft:docs-writer"}
+{"at": "2026-12-30T09:59:34.805Z", "session": "9ce06319", "event": "PreToolUse", "tool": "Bash", "agent": "craft:docs-writer"}
+{"at": "2026-12-30T09:59:35.419Z", "session": "9ce06319", "event": "PostToolUse", "tool": "Bash", "agent": "craft:docs-writer"}
+{"at": "2026-12-30T09:59:35.478Z", "session": "9ce06319", "event": "PostToolBatch", "agent": "craft:docs-writer"}
+{"at": "2026-12-30T09:59:36.647Z", "session": "9ce06319", "event": "PreToolUse", "tool": "Edit", "agent": "craft:docs-writer"}
+{"at": "2026-12-30T09:59:37.951Z", "session": "9ce06319", "event": "PostToolUse", "tool": "Edit", "agent": "craft:docs-writer"}
+{"at": "2026-12-30T09:59:38.142Z", "session": "9ce06319", "event": "PreToolUse", "tool": "Bash", "agent": "craft:docs-writer"}
+{"at": "2026-12-30T09:59:38.674Z", "session": "9ce06319", "event": "PostToolUse", "tool": "Bash", "agent": "craft:docs-writer"}
+{"at": "2026-12-30T09:59:38.760Z", "session": "9ce06319", "event": "PostToolBatch", "agent": "craft:docs-writer"}
+{"at": "2026-12-30T09:59:40.572Z", "session": "9ce06319", "event": "PreToolUse", "tool": "SubagentHandback", "agent": "craft:docs-writer"}
+{"at": "2026-12-30T09:59:40.646Z", "session": "9ce06319", "event": "SubagentStop", "agent": "craft:docs-writer"}
+{"at": "2026-12-30T09:59:40.737Z", "session": "9ce06319", "event": "PostToolUse", "tool": "SubagentHandback", "agent": "craft:docs-writer"}
+{"at": "2026-12-30T09:59:40.739Z", "session": "9ce06319", "event": "UserPromptSubmit"}
+{"at": "2026-12-30T09:59:40.812Z", "session": "9ce06319", "event": "PostToolBatch", "agent": "craft:docs-writer"}
+{"at": "2026-12-30T09:59:42.429Z", "session": "9ce06319", "event": "PreToolUse", "tool": "Bash"}
+{"at": "2026-12-30T09:59:42.595Z", "session": "9ce06319", "event": "PostToolUse", "tool": "Bash"}
+{"at": "2026-12-30T09:59:42.687Z", "session": "9ce06319", "event": "PostToolBatch"}
+{"at": "2026-12-30T10:00:05.034Z", "session": "9ce06319", "event": "SubagentStop"}
+{"at": "2026-12-30T10:00:05.140Z", "session": "9ce06319", "event": "SessionStart", "source": "compact"}
+{"at": "2026-12-30T10:00:05.293Z", "session": "9ce06319", "event": "InstructionsLoaded"}
+{"at": "2026-12-30T10:00:05.304Z", "session": "9ce06319", "event": "InstructionsLoaded"}
+{"at": "2026-12-30T10:00:05.306Z", "session": "9ce06319", "event": "InstructionsLoaded"}
+{"at": "2026-12-30T10:00:06.886Z", "session": "9ce06319", "event": "PreToolUse", "tool": "Bash"}
+{"at": "2026-12-30T10:00:07.350Z", "session": "9ce06319", "event": "PostToolUse", "tool": "Bash"}
+{"at": "2026-12-30T10:00:07.432Z", "session": "9ce06319", "event": "PostToolBatch"}
+{"at": "2026-12-30T10:00:09.484Z", "session": "9ce06319", "event": "PreToolUse", "tool": "Bash"}
+{"at": "2026-12-30T10:00:09.715Z", "session": "9ce06319", "event": "PostToolUse", "tool": "Bash"}
+{"at": "2026-12-30T10:00:09.811Z", "session": "9ce06319", "event": "PostToolBatch"}
+{"at": "2026-12-30T10:00:12.471Z", "session": "9ce06319", "event": "PreToolUse", "tool": "Agent"}
+{"at": "2026-12-30T10:00:12.550Z", "session": "9ce06319", "event": "PostToolUse", "tool": "Agent"}
+{"at": "2026-12-30T10:00:12.631Z", "session": "9ce06319", "event": "PostToolBatch"}
+{"at": "2026-12-30T10:00:13.614Z", "session": "9ce06319", "event": "PreToolUse", "tool": "Bash", "agent": "craft:backlog-ticker"}
+{"at": "2026-12-30T10:00:14.083Z", "session": "9ce06319", "event": "PostToolUse", "tool": "Bash", "agent": "craft:backlog-ticker"}
+{"at": "2026-12-30T10:00:14.169Z", "session": "9ce06319", "event": "PostToolBatch", "agent": "craft:backlog-ticker"}
+{"at": "2026-12-30T10:00:15.637Z", "session": "9ce06319", "event": "Stop"}
+{"at": "2026-12-30T10:00:15.763Z", "session": "9ce06319", "event": "PreToolUse", "tool": "Edit", "agent": "craft:backlog-ticker"}
+{"at": "2026-12-30T10:00:16.920Z", "session": "9ce06319", "event": "PostToolUse", "tool": "Edit", "agent": "craft:backlog-ticker"}
+{"at": "2026-12-30T10:00:17.232Z", "session": "9ce06319", "event": "PreToolUse", "tool": "Bash", "agent": "craft:backlog-ticker"}
+{"at": "2026-12-30T10:00:17.428Z", "session": "9ce06319", "event": "PostToolUse", "tool": "Bash", "agent": "craft:backlog-ticker"}
+{"at": "2026-12-30T10:00:17.512Z", "session": "9ce06319", "event": "PostToolBatch", "agent": "craft:backlog-ticker"}
+{"at": "2026-12-30T10:00:18.864Z", "session": "9ce06319", "event": "PreToolUse", "tool": "Bash", "agent": "craft:backlog-ticker"}
+{"at": "2026-12-30T10:00:25.930Z", "session": "9ce06319", "event": "PreToolUse", "tool": "Bash", "agent": "craft:backlog-ticker"}
+{"at": "2026-12-30T10:00:26.123Z", "session": "9ce06319", "event": "PostToolUse", "tool": "Bash", "agent": "craft:backlog-ticker"}
+{"at": "2026-12-30T10:00:26.207Z", "session": "9ce06319", "event": "PostToolBatch", "agent": "craft:backlog-ticker"}
+{"at": "2026-12-30T10:00:29.096Z", "session": "9ce06319", "event": "PreToolUse", "tool": "Bash", "agent": "craft:backlog-ticker"}
+{"at": "2026-12-30T10:00:37.040Z", "session": "9ce06319", "event": "PostToolUse", "tool": "Bash", "agent": "craft:backlog-ticker"}
+{"at": "2026-12-30T10:00:37.133Z", "session": "9ce06319", "event": "PostToolBatch", "agent": "craft:backlog-ticker"}
+{"at": "2026-12-30T10:00:40.773Z", "session": "9ce06319", "event": "PreToolUse", "tool": "SubagentHandback", "agent": "craft:backlog-ticker"}
+{"at": "2026-12-30T10:00:40.847Z", "session": "9ce06319", "event": "SubagentStop", "agent": "craft:backlog-ticker"}
+{"at": "2026-12-30T10:00:40.934Z", "session": "9ce06319", "event": "PostToolUse", "tool": "SubagentHandback", "agent": "craft:backlog-ticker"}
+{"at": "2026-12-30T10:00:40.941Z", "session": "9ce06319", "event": "UserPromptSubmit"}
+{"at": "2026-12-30T10:00:41.013Z", "session": "9ce06319", "event": "PostToolBatch", "agent": "craft:backlog-ticker"}
+{"at": "2026-12-30T10:00:43.350Z", "session": "9ce06319", "event": "PreToolUse", "tool": "Bash"}
+{"at": "2026-12-30T10:00:43.566Z", "session": "9ce06319", "event": "PostToolUse", "tool": "Bash"}
+{"at": "2026-12-30T10:00:43.654Z", "session": "9ce06319", "event": "PostToolBatch"}
+{"at": "2026-12-30T10:00:46.617Z", "session": "9ce06319", "event": "PreToolUse", "tool": "Bash"}
+{"at": "2026-12-30T10:00:47.304Z", "session": "9ce06319", "event": "PostToolUse", "tool": "Bash"}
+{"at": "2026-12-30T10:00:47.393Z", "session": "9ce06319", "event": "PostToolBatch"}
+{"at": "2026-12-30T10:00:50.816Z", "session": "9ce06319", "event": "PreToolUse", "tool": "Bash"}
+{"at": "2026-12-30T10:00:51.996Z", "session": "9ce06319", "event": "PostToolUse", "tool": "Bash"}
+{"at": "2026-12-30T10:00:52.081Z", "session": "9ce06319", "event": "PostToolBatch"}
+{"at": "2026-12-30T10:00:57.746Z", "session": "9ce06319", "event": "PreToolUse", "tool": "Bash"}
+{"at": "2026-12-30T10:01:10.042Z", "session": "9ce06319", "event": "PostToolUse", "tool": "Bash"}
+{"at": "2026-12-30T10:01:10.127Z", "session": "9ce06319", "event": "PostToolBatch"}
+{"at": "2026-12-30T10:01:13.923Z", "session": "9ce06319", "event": "PreToolUse", "tool": "Bash"}
+{"at": "2026-12-30T10:01:14.077Z", "session": "9ce06319", "event": "PostToolUse", "tool": "Bash"}
+{"at": "2026-12-30T10:01:14.166Z", "session": "9ce06319", "event": "PostToolBatch"}
+{"at": "2026-12-30T10:01:22.080Z", "session": "9ce06319", "event": "PreToolUse", "tool": "Bash"}
+{"at": "2026-12-30T10:01:29.359Z", "session": "9ce06319", "event": "PostToolUse", "tool": "Bash"}
+{"at": "2026-12-30T10:01:29.446Z", "session": "9ce06319", "event": "PostToolBatch"}
+{"at": "2026-12-30T10:01:38.886Z", "session": "9ce06319", "event": "PreToolUse", "tool": "Bash"}
+{"at": "2026-12-30T10:01:39.083Z", "session": "9ce06319", "event": "PostToolUse", "tool": "Bash"}
+{"at": "2026-12-30T10:01:39.170Z", "session": "9ce06319", "event": "PostToolBatch"}
+{"at": "2026-12-30T10:01:40.098Z", "session": "9ce06319", "event": "SessionEnd"}

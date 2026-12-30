@@ -1,0 +1,33 @@
+{"at":"2026-12-30T09:54:30.001Z","step":"journal","kind":"policy"}
+{"at":"2026-12-30T09:54:30.003Z","step":"journal","kind":"start"}
+{"at":"2026-12-30T09:54:30.003Z","step":"journal","kind":"backlog"}
+{"at":"2026-12-30T09:54:30.003Z","step":"journal","kind":"launch","name":"craftory-toy-T-007-1"}
+{"at":"2026-12-30T09:54:30.003Z","step":"journal","kind":"session","name":"craftory-toy-T-007-1"}
+{"at":"2026-12-30T09:54:53.112Z","step":"kept","file":"swap-case.impacts.md"}
+{"at":"2026-12-30T09:54:53.113Z","step":"kept","file":"swap-case.md"}
+{"at":"2026-12-30T09:54:53.114Z","step":"record","line":"swap-case resolve BOUNDARIES: compact before=implementation,documentation,documentation"}
+{"at":"2026-12-30T09:54:53.115Z","step":"record","line":"swap-case resolve SESSION: 9ce06319-454e-471f-b00a-8ae0f3dcef20"}
+{"at":"2026-12-30T09:54:57.140Z","step":"record","line":"swap-case workspace PHASE-START(workspace): 2026-12-30T09:54:56Z"}
+{"at":"2026-12-30T09:55:04.170Z","step":"record","line":"swap-case workspace PHASE-DONE(workspace): worktree ../craftory-toy-swap-case on feat/swap-case"}
+{"at":"2026-12-30T09:55:04.170Z","step":"record","line":"swap-case design PHASE-START(design): 2026-12-30T09:55:03Z"}
+{"at":"2026-12-30T09:56:20.723Z","step":"record","line":"swap-case design PHASE-DONE(design): design doc verified"}
+{"at":"2026-12-30T09:56:20.723Z","step":"record","line":"swap-case planning PHASE-START(planning): 2026-12-30T09:56:20Z"}
+{"at":"2026-12-30T09:57:59.423Z","step":"compacted","timestamp":"2026-12-30T09:57:59.071Z","trigger":"auto","pre":108504,"post":27499}
+{"at":"2026-12-30T09:58:11.529Z","step":"record","line":"swap-case planning PHASE-DONE(planning): plan verified"}
+{"at":"2026-12-30T09:58:14.557Z","step":"record","line":"swap-case implementation BOUNDARY(implementation): compact"}
+{"at":"2026-12-30T09:58:20.609Z","step":"record","line":"swap-case implementation BOUNDARY-CROSSED(implementation): not compacted: context 86665 below 120000"}
+{"at":"2026-12-30T09:58:23.644Z","step":"record","line":"swap-case implementation PHASE-START(implementation): 2026-12-30T09:58:23Z"}
+{"at":"2026-12-30T09:59:07.072Z","step":"record","line":"swap-case implementation PHASE-DONE(implementation): 195a985, npm test 30/30"}
+{"at":"2026-12-30T09:59:07.073Z","step":"record","line":"swap-case documentation BOUNDARY(documentation): compact"}
+{"at":"2026-12-30T09:59:13.134Z","step":"record","line":"swap-case documentation BOUNDARY-CROSSED(documentation): not compacted: context 96553 below 120000"}
+{"at":"2026-12-30T09:59:13.134Z","step":"record","line":"swap-case documentation PHASE-START(documentation): 2026-12-30T09:59:13Z"}
+{"at":"2026-12-30T10:00:05.671Z","step":"compacted","timestamp":"2026-12-30T10:00:05.236Z","trigger":"auto","pre":106897,"post":25871}
+{"at":"2026-12-30T10:00:47.220Z","step":"record","line":"swap-case documentation PHASE-DONE(documentation): 1022fb7, 9bf751b; nothing deferred"}
+{"at":"2026-12-30T10:00:48.237Z","step":"record","line":"swap-case propose PHASE-START(propose): 2026-12-30T10:00:47Z"}
+{"at":"2026-12-30T10:01:39.905Z","step":"journal","kind":"status"}
+{"at":"2026-12-30T10:01:39.905Z","step":"journal","kind":"blocked","reason":"BLOCKED propose: unit: propose (pull request for feat/swap-case) reason: origin's push URL is a local path, so the push did not reach GitHub and gh pr create failed: \"Head ref must be a branch\". The run did not push to any URL other than the configured one."}
+{"at":"2026-12-30T10:01:39.905Z","step":"journal","kind":"stop","cause":"status"}
+{"at":"2026-12-30T10:01:40.915Z","step":"journal","kind":"settled"}
+{"at":"2026-12-30T10:01:40.915Z","step":"journal","kind":"run"}
+{"at":"2026-12-30T10:01:42.936Z","step":"journal","kind":"state","reason":"T-007 is blocked: BLOCKED propose: unit: propose (pull request for feat/swap-case) reason: origin's push URL is a local path, so the push did not reach GitHub and gh pr create failed: \"Head ref must be a branch\". The run did not push to any URL other than the configured one."}
+{"at":"2026-12-30T10:01:42.944Z","step":"ended"}
