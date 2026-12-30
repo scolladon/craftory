@@ -56,3 +56,9 @@ Principles distilled from the owner's rulings. The decisions phase cites an entr
 - **Rule:** Tell it, and never launch it again without an order. After a merge the item stays done and the loop goes on. After a discard the item is blocked, since its new run needs the names.
 - **Evidence:** R-168, R-239
 - **Counter-cases:** none
+
+## D-10 — The first init of a path asks for no yes
+- **Trigger:** A design, a plan or a review proposes that the first init of a path ask for the owner's yes for a setting given by a flag.
+- **Rule:** The first init of a path registers what its flags hold and asks for no yes, since no record exists yet that the order could widen. The yes guards a change of a project that is already registered.
+- **Evidence:** R-340 (tested)
+- **Counter-cases:** none
