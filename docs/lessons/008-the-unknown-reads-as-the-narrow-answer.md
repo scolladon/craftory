@@ -14,7 +14,7 @@ evidence:
 source: { run: on-blocked-ask-or-next, phase: review, date: 2026-12-28 }
 status: active
 supersedes: []
-last-verified: 2026-12-28
+last-verified: 2026-12-30
 ---
 # 008 — What is not known reads as the narrow answer
 
