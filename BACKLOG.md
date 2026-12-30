@@ -459,7 +459,10 @@ M6 is sliced just before PB5: M5 leaves no four items of one size to measure.
   - engine: craft
   - Delivers: the mode `split` is accepted. On `YIELDED <run-id> <phase>` craftory journals the hand-off, removes `status` and `resume.prompt`, stops the session, waits until its process has exited, and starts a joining session in the same directory with the same state directory. craftory builds the join prompt itself, from the run id and its own policy.
   - Evidence: tests against the stub, on the files PB8 recorded: an item that yields, then finishes, is done in two sessions and one run; craftory killed at each step of the join, then restarted, never has two live sessions and never loses the join; text or flags in `resume.prompt` change nothing in the launched prompt; the cap counts both sessions.
-  - Not here: a yield whose status write failed (F-046).
+  - Known, from `docs/probes/PB8.md`: a joining session prints the key of the run with the time it was first opened, so `findRunId` (`src/craft.ts`) finds nothing there: the id comes from `YIELDED` and is journaled for the join. The join prompt is the `--policy` flags and `--join <run-id>`, with no `--boundaries`: craft takes the mode back from its run record. `status` comes 5 to 9 s before the end of the turn. A session that yielded is listed as `idle`, with the state `blocked`: the listing says nothing of the run. The process exits about 1 s after `claude stop`.
+  - To settle in the design: what the journal holds for a join, so that a craftory killed at any step neither loses it nor starts a second live session.
+  - No live run: the files of `docs/probes/PB8/` are the evidence. A paid run needs the owner's yes first.
+  - Not here: a yield whose status write failed (F-046); the auto-compact window (F-047).
 - [ ] **F-046** A boundary that stalls is continued or joined
   - covers: H8, H14, CUT-5
   - size: S
