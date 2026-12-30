@@ -128,7 +128,7 @@ Three readers assumed one launch for each state directory. Each gives a wrong re
 |---|---|---|
 | `handOffOf` (47) | It takes a retry line older than the join: `since` then holds the end of the session before | The retry is looked for after the launch line only |
 | `stillUnsettled` (119) | A slow process that ends session 1 takes session 2 for it. It would kill its processes and settle it | Also compares `at`, the time of the launch line |
-| `isUnseen` (147) | A slow look settles the second launch of a join | The same comparison, in one shared `isSame` |
+| `isUnseen` (147) | A slow look writes the `session` line of a join that another start launched | The same comparison, in one shared `isSame` |
 
 `findLaunched` (153) settles a launch that never started. It leaves a join as it is: it is still due.
 
@@ -200,18 +200,20 @@ From the `dueJoin` of `launchDue` to the launch line there is no wait.
 | 4 | Exit seen, leftovers ended | No session | The same. `claude stop` on a stopped session exits 0 (R-146) |
 | 5 | `status` removed | `resume.prompt` alone | The journal still says that a join is due. The stop again, then 6 |
 | 6 | `resume.prompt` removed | An empty directory | The same |
-| 7 | `launch` line | No session, or one that starts, or one that lives | Looks for its name, ten looks: the table below |
+| 7 | `launch` line | No session, or one that starts, or one that lives | Looks for its name, twice ten looks: the table below |
 | 8 | `claude --bg` answered | Session 2 alive, no `session` line | Finds it by its name, writes the line, waits on it |
 | 9 | `session` line | Session 2 alive | Adopts it, as any run |
 
 | At step 7 the session is | The next start |
 |---|---|
 | alive | One look finds it. Its line is written. Nothing is launched |
-| still starting | A later look of the ten finds it |
-| never started | After ten looks the join is launched again, with the same prompt. Its line follows the first one, with the same name |
+| still starting | A later look finds it |
+| never started | After twice ten looks, about 20 s, the join is launched again, with the same prompt. Its line follows the first one, with the same name |
 | not found, but a `status` is there | `start` throws and launches nothing: nobody has read that status, and it is kept |
 | not known: the listing fails or prints nothing | `start` throws and launches nothing (R-144). The join stays due |
 
+- **Two looks.** The one at the top of `start` finds what a kill left. The one before a join finds what another start launched since: without it,
+  two starts launch the same join.
 - **Journal before files** (HND-5): the only change of a file comes at step 5, after the `status` line.
 - **`status` is removed first.** With `resume.prompt` gone and `status` there, a restart would read a refused yield.
 - **The old session has exited before the launch line.** The sign is the exit of the pid listed before the stop (R-134). The listing drops
@@ -321,6 +323,9 @@ describes F-044 and stays as it was written.
 - **A session that yielded and that Claude Code no longer lists.** `claude stop` exits 1 on it, so each start throws and the project stays
   there (C10). The end of any run has this limit today (`idempotent-hand-off.md`). Not seen at a yield.
 - **A join that never started, then a hook copy that changed.** The project is halted. `skip` ends it, and what the run left is removed by hand.
+- **A join that left a `status` and that is never found.** Each start throws `the state directory already holds a status: <dir>`, and a retry is
+  refused. The owner reads that file, then removes it: the next start goes on. Forced with a stub, not seen.
+- **A pause at the yield of an item that was halted, then retried.** The join is held, but `start` tells the old halt. The next start joins.
 - **5 s is a measured bound, not a proof.** A session that takes longer to exit, with no pid listed, would overlap the first seconds of the next one.
 - **A yield whose status was never written** waits, as today: F-046.
 
@@ -378,7 +383,7 @@ in three sessions of one run`. The stub reads the status and the prompt from `do
 
 | File | What else it proves |
 |---|---|
-| `test/hand-off.test.ts` | a process that ends session 1 while session 2 runs writes nothing and ends no process; a look that ends after a second launch of the join does not settle it; a joined run retried before its yield is open again |
+| `test/hand-off.test.ts` | a process that ends session 1 while session 2 runs writes nothing and ends no process; a look that ends after a second launch of the join writes no line for it; a joined run retried before its yield is open again |
 | `test/retry.test.ts`, `test/discard.test.ts` | a joined run is resumed in its last session; `--fresh` journals its run id |
 | `test/cleanup.test.ts` | after a merge by the owner, the cleanup of a joined run names it |
 | `test/run-record.test.ts` | the phase of a joined run, on `docs/probes/PB8/ledger-2.txt` |
