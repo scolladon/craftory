@@ -7,7 +7,7 @@ phases: [design, implementation, review]
 kind: trap
 trigger: a view tells the owner what another command would do next, or reads several sources to show one state
 evidence:
-  - src/status-view.ts:131
+  - src/status-view.ts:132
   - src/cleanup.ts:189
   - src/budget.ts:104
   - test/status-view.test.ts:392
@@ -17,7 +17,7 @@ evidence:
 source: { run: status-view, phase: review, date: 2026-12-28 }
 status: active
 supersedes: []
-last-verified: 2026-12-28
+last-verified: 2026-12-30
 ---
 # 009 — A view asks what the command asks
 
