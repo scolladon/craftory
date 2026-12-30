@@ -54,6 +54,7 @@ appendFileSync(
 // Mode `refused`: the same as `unmerged`, for each session of an item.
 // Mode `forgotten`: the same as `faithful`, but the first session is no longer listed, and a stop of it fails.
 // Mode `split`: the same as `faithful`, but the first two sessions yield, as the ones that were recorded.
+// Mode `yielding`: the same as `split`, but only the first session yields.
 // Mode `joining`: the first session yields, and the second has no status until the test writes it.
 // The other modes are the same as `faithful`, but for a check session, which has no prompt.
 // Modes `hookless` and `envless`: its hooks do not run, or get no env. With `resumed-`, at its resume only.
@@ -76,6 +77,7 @@ const WORKING_BY_MODE: Readonly<Record<string, number>> = {
 };
 const YIELDS_BY_MODE: Readonly<Record<string, number>> = {
   split: 2,
+  yielding: 1,
   joining: 1,
 };
 const RECORDED_YIELDS = join(
@@ -237,6 +239,7 @@ if (
     'blocked',
     'forgotten',
     'split',
+    'yielding',
     'joining',
     ...UNMERGED,
     ...CHECKED,

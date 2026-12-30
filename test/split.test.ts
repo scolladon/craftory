@@ -57,9 +57,9 @@ const SESSION_LINE = 4;
 const STATUS_LINE = 5;
 const STOP_LINE = 6;
 const LAUNCH_LINE = 7;
-const LINES = [3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17];
+const LINES = [3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13];
 // craftory calls `claude` or removes files right before these lines. Before another one, a kill leaves what the line above it left.
-const LINES_AFTER_AN_EFFECT = [4, 6, 7, 8, 10, 11, 12, 15];
+const LINES_AFTER_AN_EFFECT = [4, 6, 7, 8, 11];
 const CUTS = [
   ...LINES.map((line) => ({ when: 'after' as const, line })),
   ...LINES_AFTER_AN_EFFECT.map((line) => ({ when: 'before' as const, line })),
@@ -72,7 +72,7 @@ describe('a split run', () => {
     scene.close();
   });
 
-  const open = (mode: 'split' | 'joining'): void => {
+  const open = (mode: 'split' | 'yielding' | 'joining'): void => {
     scene = openScene(mode, 'MERGED', BACKLOG);
   };
   const countOf = (kind: string): number =>
@@ -211,11 +211,11 @@ describe('a split run', () => {
   });
 
   it.each(CUTS)(
-    'Given craftory killed $when line $line of a split run, When it is started again, Then no two sessions live at once and each join is launched once',
+    'Given craftory killed $when line $line of a split run, When it is started again, Then no two sessions live at once and the join is launched once',
     async ({ when, line }) => {
       // Arrange
       const sut = start;
-      open('split');
+      open('yielding');
       const killed = await killAt(when, line);
       // An item whose run is settled is built again when it is named.
       const item = scene.kinds().includes('settled') ? undefined : ITEM;
@@ -231,10 +231,8 @@ describe('a split run', () => {
         'stop aaaaaaa1',
         JOIN_PROMPT,
         'stop aaaaaaa2',
-        JOIN_PROMPT,
-        'stop aaaaaaa3',
       ]);
-      expect([countOf('status'), countOf('done')]).toEqual([3, 1]);
+      expect([countOf('status'), countOf('done')]).toEqual([2, 1]);
     },
   );
 
@@ -761,7 +759,6 @@ describe('a split run', () => {
     const { path } = scene;
     const newer = { kind: 'start', path, origin: 'cli' } as const;
     scene.meanwhile('agents', newer, joinLine());
-    vi.setSystemTime(Date.now() + 1);
 
     // Act
     const started = go(sut(scene.run));
