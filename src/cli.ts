@@ -24,6 +24,12 @@ import {
 } from './caps.ts';
 import { checkCli, lastCheck, untestedWarning } from './cli-check.ts';
 import {
+  type CutModes,
+  cutModeEntriesOf,
+  cutModesFrom,
+  isCutModeEntry,
+} from './cut-mode.ts';
+import {
   fetchDefaultBranch,
   LOOK_BRANCH,
   readFromDefaultBranch,
@@ -77,7 +83,8 @@ const USAGE = [
   '                     [--engine <engine>] [--config <name>] [--channel <channel>]',
   '                     [--policy <action>=<verdict>|item-cap=<tokens>|system-cap=<tokens>|',
   '                               estimate-<size>=<tokens>|estimate-approval=always|never|<tokens>|',
-  '                               on-blocked=ask|next]...',
+  '                               on-blocked=ask|next|cut-mode=continue|compact|',
+  '                               cut-mode-<item>=continue|compact]...',
   '       craftory start [<item>]',
   '       craftory accept <item>',
   '       craftory park <item>',
@@ -86,7 +93,8 @@ const USAGE = [
   '       craftory pause [--now]',
   '       craftory policy [<action>=<verdict>|item-cap=<tokens>|system-cap=<tokens>|',
   '                        estimate-<size>=<tokens>|estimate-approval=always|never|<tokens>|',
-  '                        on-blocked=ask|next]...',
+  '                        on-blocked=ask|next|cut-mode=continue|compact|',
+  '                        cut-mode-<item>=continue|compact]...',
   '       craftory backlog lint',
   '       craftory preflight',
   '       craftory status',
@@ -113,21 +121,29 @@ const NEXT_START = 'applies from the next craftory start';
 // The item and the config name are parts of the launched prompt: a space in one would add a flag.
 const PROMPT_WORD = /^\w[\w-]*$/;
 
-type Settings = Pick<Project, 'policy' | 'caps' | 'estimates' | 'onBlocked'>;
+type Settings = Pick<
+  Project,
+  'policy' | 'caps' | 'estimates' | 'onBlocked' | 'cutModes'
+>;
 type SettledProject = Project & {
   readonly caps: Partial<Caps>;
   readonly estimates: EstimateSettings;
   readonly onBlocked: OnBlocked;
+  readonly cutModes: CutModes;
 };
 
 const isApprovalEntry = (entry: string): boolean =>
-  !isCapEntry(entry) && !isEstimateEntry(entry) && !isOnBlockedEntry(entry);
+  !isCapEntry(entry) &&
+  !isEstimateEntry(entry) &&
+  !isOnBlockedEntry(entry) &&
+  !isCutModeEntry(entry);
 
 const settingsFrom = (entries: readonly string[]): Settings => ({
   policy: approvalsFrom(entries.filter(isApprovalEntry)),
   caps: capsFrom(entries.filter(isCapEntry)),
   estimates: estimatesFrom(entries.filter(isEstimateEntry)),
   ...onBlockedFrom(entries.filter(isOnBlockedEntry)),
+  cutModes: cutModesFrom(entries.filter(isCutModeEntry)),
 });
 
 const projectFrom = (args: readonly string[], directory: string): Project => {
@@ -375,7 +391,7 @@ const orderPause = async (
 };
 
 const writePolicy = (home: string, project: SettledProject): void => {
-  const { path, policy, caps, estimates, onBlocked } = project;
+  const { path, policy, caps, estimates, onBlocked, cutModes } = project;
   registerProject(home, project);
   appendEvent(journalPath(home), {
     kind: 'policy',
@@ -384,6 +400,7 @@ const writePolicy = (home: string, project: SettledProject): void => {
     caps,
     estimates,
     onBlocked,
+    cutModes,
     origin: 'cli',
   });
 };
@@ -394,6 +411,7 @@ const settledBy = (project: Project, given: Settings): SettledProject => ({
   caps: { ...project.caps, ...given.caps },
   estimates: { ...project.estimates, ...given.estimates },
   onBlocked: given.onBlocked ?? onBlockedOf(project),
+  cutModes: { ...project.cutModes, ...given.cutModes },
 });
 
 const setPolicy = async (
@@ -422,6 +440,7 @@ const runPolicy = async (
     ...capEntriesOf(caps),
     ...estimateEntriesOf(estimates),
     onBlockedEntryOf(project),
+    ...cutModeEntriesOf(project),
   ];
   for (const entry of shown) console.log(entry);
   console.log(LIMIT);
