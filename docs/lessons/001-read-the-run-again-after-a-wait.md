@@ -65,7 +65,7 @@ time of the last `retry` line are needed too: the three together name one attemp
 ## How to apply
 
 - After each call to `claude` or `gh`, and after each `delay()`, read the run again before a journal line, a stop or a launch.
-- Compare the state directory, the time of the launch line and the time of the retry line: `stillUnsettled` does the three. Not the item, nor the place in the journal.
+- Compare the state directory, the time of the launch line and that of the retry line: `stillUnsettled` does. Not the item, nor the place in the journal.
 - A start also gives way to a newer one: call `refuseReplaced` before each launch, each resume and the stop of a retry.
 - Before a launch, put each check after the last slow read: `refuseToLaunch` and `refusePaused` do. An order of the owner counts too.
 - Test it with a stub that writes the lines of another start during its answer.
