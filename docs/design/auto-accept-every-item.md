@@ -1,8 +1,9 @@
 # Design — auto-accept-every-item
 
 > Brief: F-050 (BKL-4, ORD-5). A project holds `accept=ask`, the default, or `accept=always`. Under `always`, an unticked
-> item with no order in the scope ledger is accepted, not proposed. Going to `always` needs the yes of the owner.
-> Status: self-reviewed ×3, one open candidate (C3)
+> item with no order in the scope ledger is accepted, not proposed. On a registered project, going to `always`
+> needs the yes of the owner.
+> Status: self-reviewed ×3, settled by R-338 to R-344 (C3: the owner chose (b), against the recommendation: R-340, D-10)
 
 ## Context
 
@@ -10,17 +11,17 @@
   accepted ones, and `start` builds only those. The owner types one `craftory accept <item>` for each item.
 - **What is missing.** A setting of the project that accepts the items with no order.
 - **The pattern.** `on-blocked=ask|next`: `src/on-blocked.ts`, `docs/design/on-blocked-ask-or-next.md`. An entry of
-  `policy` and of `init --policy`, a field of the record, a yes to widen.
+  `policy` and of `init --policy`, a field of the record, a yes to widen a registered project. The first
+  `init` of a path asks for none.
 - **Owner's ruling (2026-12-30).** The owner accepts a project as a whole, against the remedy of P4, for that project
   only. The caps, `park` and `pause` bound it.
-- **Rulings kept.** R-002, R-016, R-083, R-086, R-087, R-091, R-115, R-120, R-189, R-190, R-194, R-221, R-222, R-249,
-  R-251, R-286, R-287, R-298.
-- **Rulings narrowed, by the brief.** They hold as written under `ask`.
+- **Rulings kept.** R-002, R-016, R-083, R-086, R-087, R-091, R-115, R-120, R-189, R-190, R-194, R-221, R-222, R-224,
+  R-226, R-249, R-251, R-286, R-287, R-298.
+- **Ruling narrowed, by the brief.** It holds as written under `ask`.
 
 | Ruling | Under `always` |
 |---|---|
-| R-081, an item with no order is proposed | An unticked item of the backlog with no order is accepted. The last order still wins |
-| R-224, the first `init` of a path does not change | Open: C3 |
+| R-081, an item with no order is proposed | An unticked item of the backlog with no order is accepted. The last order still wins (R-338) |
 
 - **Lessons.** 001: no new wait. `confirmChanges` already looks again after the yes. 003: an id goes from the backlog to
   the prompt with no `accept` typed. `ITEM` in `src/backlog.ts` reads `\w[\w-]*`, the same word as `PROMPT_WORD`. 008: an
@@ -30,8 +31,9 @@
 
 1. R1. A project holds `accept`: `ask` or `always`. A record with none, or with another value, is `ask`.
 2. R2. `craftory policy accept=always` and `init --policy accept=always` set it. `craftory policy` prints it.
-3. R3. `ask` to `always` needs the yes of the owner at a terminal. Without it nothing changes, and the error says why.
-   `always` to `ask` needs none.
+3. R3. On a registered path, `ask` to `always` needs the yes of the owner at a terminal, by `policy` or by `init`. Without
+   it nothing changes, and the error says why. `always` to `ask` needs none. The first `init` of a path takes
+   `accept=always` from its flag and asks nothing.
 4. R4. Under `always`, each unticked item with no order is open: it is elected, built and counted as `open`.
 5. R5. Under `always`, an id that appears during an item is built after it, with no `accept`.
 6. R6. Under `always`, a parked or skipped item is not built. A blocked, capped, halted or awaiting-merge item holds the
@@ -42,7 +44,7 @@
 
 ## Design
 
-The text follows the pick of each candidate.
+The text follows the ruling on each candidate.
 
 ```
 an unticked item of the backlog ─► its last order or outcome in the journal
@@ -77,6 +79,14 @@ applies from the next craftory start
 $ craftory start                                                   T-001 is built, then T-002, both merged
 toy is done: every accepted item is done or skipped
   ends with: a new item, accepted
+```
+
+The other way to set it is the first `init` of the path. It asks for no yes to this setting, with a terminal or with none:
+
+```
+$ craftory init … --policy accept=always                           no record at this path: registered
+$ craftory init … --policy accept=always                           a record at this path holds ask, no terminal
+Error: nothing changed: approve accept=always in toy needs your yes at a terminal
 ```
 
 ### The setting: `src/auto-accept.ts`, new
@@ -149,8 +159,8 @@ comes after its `estimate` line: `pendingEstimate` (47). `always` writes no `acc
 | `USAGE` (81) | `accept=ask\|always` after `on-blocked=ask\|next`, in `init --policy` and in `policy` |
 | `Settings` (124), `SettledProject` (128) | The field `autoAccept`, set in the second one |
 | `isApprovalEntry` (135), `settingsFrom` (141) | The entry goes to `autoAcceptFrom` |
-| `wideningOf` (221) | `widenedAutoAccept(before, after)`, last. Its text moves to `approvalOf(name, widened)` |
-| `changesOf` (238) | On a first `init`: `approvalOf(project.name, widenedAutoAccept({}, project))` (C3) |
+| `wideningOf` (221) | `widenedAutoAccept(before, after)`, last |
+| `changesOf` (238) | No change. With no record at the path it does not call `wideningOf`, so a first `init` asks nothing for the setting (C3) |
 | `writePolicy` (393), `settledBy` (408) | The event holds it; `given.autoAccept ?? autoAcceptOf(project)` |
 | `runPolicy` (431) | Prints `autoAcceptEntryOf(project)` after `on-blocked`, the default too |
 | `Project` in `src/registry.ts` (8) | `autoAccept?: AutoAccept`, for the records written before it |
@@ -175,6 +185,9 @@ comes after its `estimate` line: `pendingEstimate` (47). `always` writes no `acc
 | Back to `accept=ask` | The items with no order and not built yet are proposed again (C4) |
 | Back to `accept=ask`, a run of an item with no order still open | The next `start` adopts it: that reads the run, not the standing |
 | A record that holds `ALWAYS`, typed by hand | `ask` |
+| The first `init` of a path with `accept=always`, with a terminal or with none | Registered with it. No question names it (R-340) |
+| The same, with a name that belongs to another path | It asks as today, to replace that record (R-226). The question does not name `accept=always` |
+| A second `init` with `accept=always`, on a record that holds it | It asks nothing |
 
 Known costs of `always`. No line of craftory states them (C6):
 
@@ -185,8 +198,10 @@ Known costs of `always`. No line of craftory states them (C6):
 
 ### Tried
 
-A throwaway copy holds this code: 86 lines in and 42 out in 9 files, and the new file. `src` passes the type check and the
-lint. The probes ran in the test files of the repository, with their stubs and their throwaway homes.
+A throwaway copy holds this code: 76 lines in and 39 out in 9 files, and the new file. `src` passes the type check and the
+lint. The probes ran in the test files of the repository, with their stubs and their throwaway homes. The rows on `start`
+were seen on a first copy, written before R-340. The rows on `policy` and `init`, and the whole suite, ran on the code of
+this document.
 
 | Case | Seen |
 |---|---|
@@ -198,29 +213,30 @@ lint. The probes ran in the test files of the repository, with their stubs and t
 | `always`, `estimate-approval=always`, two `start`, then `accept T-001` | No launch, `waiting` twice; then T-001 alone, and T-002 waits |
 | A record that holds `ALWAYS` | No launch |
 | `policy accept=always`: no terminal; `y` | The refusal and the same record; the record, the event and the printed entry |
-| A first `init` with it: no terminal; `n`; `y` | Refused twice, nothing registered; then registered with it |
+| A first `init` with it: no terminal; a terminal | Registered with it twice, no question |
+| The same, with a name that belongs to another path: no terminal; `n`; `y` | Refused twice, the same record; then registered with it. The question names the replaced record only |
+| An `init` on a registered path with it: no terminal; `n`; `y` | Refused twice, the same record; then registered with it |
+| An `init` on a path set to `always`, no terminal: with it; without it | No question; `always`, then no setting in the record |
 | The whole existing suite, 2,578 tests, before any test was changed | 38 fail: 37 on the text of the usage, of an unknown entry or of `policy`, one on the parameters of `openItems`. None on the loop: R9 |
 
 ## Decision candidates
 
 | # | Choice | Alternatives (≤3) | Recommendation | Why |
 |---|---|---|---|---|
-| C1 | Where the setting makes an item open | (a) A field of `Scope`, read by one function, `standingIn` · (b) A parameter beside `scope`, as `on-blocked` has · (c) `start` writes an `accept` line for each item with no order | (a) | (b) adds a parameter to most functions that take a scope, and one that forgets it shows another answer than `start`. (c) approves an estimate that is pending, since an `accept` line does; `status`, which only reads, would still show the items as proposed; and the journal would hold orders nobody gave. Level: mechanics. Trade-off: item-with-no-order-under-always -> read-through-the-scope. Basis: DOCTRINE(D-1), R-010, R-249, docs/lessons/009 |
-| C2 | How the record and the journal hold it | (a) A field of its own, `autoAccept`, in the record and on the `policy` event · (b) The key `accept` in the approvals map | (a) | The approvals are the actions of craft and go to the prompt as flags: `accept` is none of them. Level: contract. Trade-off: source-of-auto-accept -> project-record. Basis: PRECEDENT(R-286, R-315), R-190 |
-| C3 | A first `init` of a path with `accept=always` | (a) It asks for the same yes, and is refused with no terminal: nothing is registered · (b) As for every setting today: the flag is enough, and nothing is asked | (a) | The brief says that `always` takes effect only once the owner confirms it at a terminal, and that without it nothing changes. It names no exception. With (b), one command in a script opens a whole backlog. (a) costs about 10 lines, and at a terminal one more question. The other settings of a first `init` do not change. Level: story. ASK(a\|b): case (a): (a) collides with R-224, "the first init of a path does not change", and with R-186, no terminal asks nothing; (b) collides with the brief and ORD-5 |
-| C4 | Back to `accept=ask` | (a) The items with no order that are not built are proposed again · (b) They stay accepted | (a) | It follows from C1: nothing was written. The setting is about items with no order, and `ask` proposes them. (b) needs the lines that C1 refuses. Level: story. Trade-off: items-after-a-narrowed-accept -> proposed-again. Basis: BRIEF(under `ask` an item with no order is proposed), R-081 |
-| C5 | When a change takes effect, and what `policy` prints with none set | (a) At the next `start`; `accept=ask` · (b) At the next item of a running `start`; nothing | (a) | The settings of one `start` come from one record, read once. A setting with a default is shown. Level: contract. Trade-off: change-during-a-start -> next-start. Basis: PRECEDENT(R-288, R-294, R-319, R-321) |
-| C6 | Where the known costs are told | (a) In this document, and the `Known` line of the backlog · (b) A line printed by `policy` and `init`, as for the limits of the guard and of the caps | (a) | The printed limits say what a protection does not catch. Here the owner chose the cost, and the question names the setting. The `engine` one ends with M9. Level: story. Trade-off: known-cost-of-a-setting -> in-the-design. Basis: PATTERN(docs/design/on-blocked-ask-or-next.md), DOCTRINE(D-1) |
-| C7 | The text of the state `done` under `always` | (a) No change: `ends with: a new item, accepted` · (b) `a new item` | (a) | It stays true: a new item is accepted by the setting. (b) gives the state a second text and `DONE` a parameter. Level: contract. Trade-off: text-of-done-under-always -> unchanged. Basis: DOCTRINE(D-1) |
-
-If the owner picks (b) in C3: `changesOf` and `approvalOf` are left out, and `init` with no terminal registers the setting.
+| C1 | Where the setting makes an item open | (a) A field of `Scope`, read by one function, `standingIn` · (b) A parameter beside `scope`, as `on-blocked` has · (c) `start` writes an `accept` line for each item with no order | (a) | (b) adds a parameter to most functions that take a scope, and one that forgets it shows another answer than `start`. (c) approves an estimate that is pending, since an `accept` line does; `status`, which only reads, would still show the items as proposed; and the journal would hold orders nobody gave. Level: mechanics. Trade-off: item-with-no-order-under-always -> read-through-the-scope. Basis: DOCTRINE(D-1), R-010, R-249, docs/lessons/009. Settled: R-338 |
+| C2 | How the record and the journal hold it | (a) A field of its own, `autoAccept`, in the record and on the `policy` event · (b) The key `accept` in the approvals map | (a) | The approvals are the actions of craft and go to the prompt as flags: `accept` is none of them. Level: contract. Trade-off: source-of-auto-accept -> project-record. Basis: PRECEDENT(R-286, R-315), R-190. Settled: R-339 |
+| C3 | A first `init` of a path with `accept=always` | (a) It asks for the same yes, and is refused with no terminal: nothing is registered · (b) As for every setting today: the flag is enough, and nothing is asked | (a). The owner chose (b) | For (a): the brief says that `always` takes effect only once the owner confirms it at a terminal, and that without it nothing changes. It names no exception. With (b), one command in a script opens a whole backlog. (a) costs about 10 lines, and at a terminal one more question. Against (a): R-224, "the first init of a path does not change", and R-186, no terminal asks nothing. The ruling: a first `init` has no record to widen, and the yes guards a registered project (D-10). Level: story. Trade-off: first-init-that-accepts-every-item -> flag-is-enough. Settled: R-340, against the recommendation |
+| C4 | Back to `accept=ask` | (a) The items with no order that are not built are proposed again · (b) They stay accepted | (a) | It follows from C1: nothing was written. The setting is about items with no order, and `ask` proposes them. (b) needs the lines that C1 refuses. Level: story. Trade-off: items-after-a-narrowed-accept -> proposed-again. Basis: BRIEF(under `ask` an item with no order is proposed), R-081. Settled: R-341 |
+| C5 | When a change takes effect, and what `policy` prints with none set | (a) At the next `start`; `accept=ask` · (b) At the next item of a running `start`; nothing | (a) | The settings of one `start` come from one record, read once. A setting with a default is shown. Level: contract. Trade-off: change-during-a-start -> next-start. Basis: PRECEDENT(R-288, R-294, R-319, R-321). Settled: R-342 |
+| C6 | Where the known costs are told | (a) In this document, and the `Known` line of the backlog · (b) A line printed by `policy` and `init`, as for the limits of the guard and of the caps | (a) | The printed limits say what a protection does not catch. Here the owner chose the cost, and the question, when there is one, names the setting. The `engine` one ends with M9. Level: story. Trade-off: known-cost-of-a-setting -> in-the-design. Basis: PATTERN(docs/design/on-blocked-ask-or-next.md), DOCTRINE(D-1). Settled: R-343 |
+| C7 | The text of the state `done` under `always` | (a) No change: `ends with: a new item, accepted` · (b) `a new item` | (a) | It stays true: a new item is accepted by the setting. (b) gives the state a second text and `DONE` a parameter. Level: contract. Trade-off: text-of-done-under-always -> unchanged. Basis: DOCTRINE(D-1). Settled: R-344 |
 
 PRD lines to amend:
 
 - BKL-4: "An item with no order is proposed; in a project set to `accept=always` it is accepted."
 - BKL-5: "`craftory status` lists the proposed items" holds under `accept=ask`.
 
-ORD-5 already names `policy`: no change. If C3 is (a), it covers a first `init` with `accept=always` too.
+ORD-5 does not change. It already names `policy`, and the first `init` of a path asks for no yes (D-10).
 
 ## Test strategy
 
@@ -236,7 +252,7 @@ the tests. The first red test: under `always`, a backlog of two items with no or
 | `test/loop.test.ts` | R4 to R6, R8, the evidence: two items with no order under `ask` and under `always`; a parked one; T-010 published while T-001 builds, with and with no election; `park` while T-001 builds; a record with an unknown value |
 | `test/estimate.test.ts` | R7: `always` with `estimate-approval=always`: no launch, twice; then `accept`, and only that item is launched |
 | `test/status-view.test.ts` | Under `always`: no `proposed:` line, the count of `open`, the next item, a pending estimate of an item with no order |
-| `test/cli.test.ts` | `policy accept=always`: the yes, its three refusals (`NOT_YES`), the record, the event, the printed entry. `always` to `ask` with no terminal. `policy push=always` keeps it. A second `init` with it and without it. A first `init` (C3): the three refusals register nothing, the yes registers it, and one with no `accept` entry still asks nothing. A bad value after a wider entry: no question, no change. The launched prompt holds none |
+| `test/cli.test.ts` | `policy accept=always`: the yes, its three refusals (`NOT_YES`), the record, the event, the printed entry. `always` to `ask` with no terminal. `policy push=always` keeps it. An `init` on a registered path with it: the three refusals and the yes; without it, the record holds none. A first `init` with it (C3): with no terminal it registers it and asks nothing, and with a terminal no question names it. A bad value after a wider entry: no question, no change. The launched prompt holds none |
 
 Existing tests that change, counted on the prototype:
 
