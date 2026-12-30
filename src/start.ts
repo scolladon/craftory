@@ -21,7 +21,7 @@ import {
   lastCheck,
   untestedWarning,
 } from './cli-check.ts';
-import { launchCraft, recordRunId } from './craft.ts';
+import { joinedRun, launchCraft, launchJoin, recordRunId } from './craft.ts';
 import {
   GRACE_PERIOD_MS,
   RESUME_LIMIT,
@@ -34,6 +34,8 @@ import { type Offer, offerOf, recordOffer } from './estimate.ts';
 import {
   findLaunched,
   isCutCleanup,
+  type Join,
+  joinAfter,
   lastHandOff,
   openRun,
   promptAfter,
@@ -82,8 +84,10 @@ import {
   holdsStatus,
   newStateDir,
   readElection,
+  readJoinPrompt,
   readStatus,
   removeStatus,
+  removeYield,
 } from './state-dir.ts';
 import { deliveryOf, parseStatus, type Status } from './status.ts';
 import { outcomeOf } from './vcs-host.ts';
@@ -133,6 +137,8 @@ const OUTCOMES: readonly string[] = [
 const POLL_INTERVAL_MS = 1000;
 const POLLS_PER_LOOK = 5;
 const LOOK_INTERVAL_MS = POLLS_PER_LOOK * POLL_INTERVAL_MS;
+// The longest exit that was measured is 2.4 s.
+const EXIT_LIMIT_MS = 5000;
 const MERGE_POLL_INTERVAL_MS = 60_000;
 
 const deliveryOutcome = (
@@ -160,6 +166,15 @@ const undelivered = (
   return { kind: 'halted', path, item, reason };
 };
 
+const yieldOutcome = (
+  { path, item, stateDir }: Run,
+  runId: string,
+): Transition | undefined => {
+  if (joinedRun(readJoinPrompt(stateDir) ?? '') === runId) return undefined;
+  const reason = `yielded, but its resume.prompt does not name the run ${runId}`;
+  return { kind: 'blocked', path, item, reason };
+};
+
 const reportedEnd = ({ gh, home }: Start, run: Run): End => {
   const { name, path, item, stateDir, cleans } = run;
   if (!holdsStatus(stateDir))
@@ -168,16 +183,24 @@ const reportedEnd = ({ gh, home }: Start, run: Run): End => {
   const status = parseStatus(content);
   if (cleans !== undefined)
     return { status, outcome: cleanupOutcome(home, run) };
+  if (status.kind === 'yielded')
+    return { status, outcome: yieldOutcome(run, status.runId) };
   const url = deliveryOf(status);
   if (url !== undefined)
     return { status, outcome: deliveryOutcome(gh, { path, item, url }) };
   return { status, outcome: undelivered(run, status, content) };
 };
 
+// The files of a yield are removed right before the launch of the next session.
+const isJoining = (run: Run): boolean =>
+  joinAfter(run) !== undefined && !holdsStatus(run.stateDir);
+
 const endOf = (start: Start, run: Run): End => {
   const halt = changedCopyHalt(start.home, run);
   if (halt !== undefined) return { outcome: halt };
-  return isCutCleanup(run) ? { outcome: undefined } : reportedEnd(start, run);
+  return isCutCleanup(run) || isJoining(run)
+    ? { outcome: undefined }
+    : reportedEnd(start, run);
 };
 
 const hasOutcome = ({ item, since }: Run): boolean =>
@@ -213,12 +236,16 @@ const settleRun = async (
   const run = stillUnsettled(home, ended);
   if (run === undefined) return;
   const cause = stopCauseOf(run);
+  const isDue = joinAfter(run) !== undefined;
   const pid = pidOf(claude, run.fullId);
   // A retry may have resumed the session while `claude` answered.
   if (stillUnsettled(home, run) === undefined) return;
   stopSession(claude, home, run, cause);
+  // The listing can drop the pid before the exit: a time stands for it then.
+  if (isDue && pid === undefined) await delay(EXIT_LIMIT_MS);
   await settleAfterExit(home, run, pid);
-  if (cause === 'status' && run.cleans === undefined) recordRunId(home, run);
+  if (cause === 'status' && run.cleans === undefined && !isDue)
+    recordRunId(home, run);
 };
 
 const endRun = async (start: Start, run: Run | undefined): Promise<void> => {
@@ -450,6 +477,24 @@ const handedOff = async (run: Ordered, stateDir: string): Promise<void> => {
   }
 };
 
+const dueJoin = ({ home, project }: Start): Join | undefined => {
+  const last = unsettledHandOff(home, project.path);
+  return last && joinAfter(last);
+};
+
+const joinYielded = async (run: Ordered): Promise<void> => {
+  let join = dueJoin(run);
+  while (join !== undefined) {
+    const { item, runId, stateDir } = join;
+    console.log(`the run ${runId} of ${item} goes on in a new session`);
+    removeYield(stateDir);
+    launchJoin(run, join);
+    await handedOff(run, stateDir);
+    await recordEnd(run);
+    join = dueJoin(run);
+  }
+};
+
 const adopt = async (run: Ordered, last: Run): Promise<void> => {
   const { name, stateDir } = last;
   if (isRetryPending(last)) await carryOutRetry(run, last);
@@ -541,6 +586,7 @@ const build = async (
   launchCraft({ ...run, item, stateDir });
   await handedOff(run, stateDir);
   await recordEnd(run);
+  await joinYielded(run);
   await mergeDecided(run);
   await cleanUp(run);
 };
@@ -633,9 +679,10 @@ export const start = async (asked: Start): Promise<void> => {
   const run = { ...asked, order: startsOf(asked) };
   await findLaunched(claude, home, path);
   const last = unsettledRun(home, path);
-  const ended = last ?? awaitedIn(run);
+  const ended = unsettledHandOff(home, path) ?? awaitedIn(run);
   if (last !== undefined) await adopt(run, last);
   await endRun(run, unsettledRun(home, path));
+  await joinYielded(run);
   await mergeDecided(run);
   await cleanUp(run);
   const scope = freshScope(run);

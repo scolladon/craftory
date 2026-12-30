@@ -579,11 +579,12 @@ describe('start', () => {
       reason: 'BLOCKED build: tests are red',
     },
     {
-      given: 'a yielded status',
+      given: 'a yielded status and no prompt to join its run',
       content: 'YIELDED reverse-text build\n',
       status: { kind: 'yielded', runId: 'reverse-text', phase: 'build' },
       outcome: 'blocked',
-      reason: 'YIELDED reverse-text build',
+      reason:
+        'yielded, but its resume.prompt does not name the run reverse-text',
     },
     {
       given: 'an unknown verb',
