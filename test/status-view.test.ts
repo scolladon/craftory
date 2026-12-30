@@ -1404,6 +1404,78 @@ describe('statusView', () => {
     ]);
   });
 
+  describe('a project that accepts every item', () => {
+    const FIRST = '- [ ] **T-009** Item\n';
+    const SECOND = '- [ ] **T-010** Item\n';
+    const DEPENDENT = '- [ ] **T-012** Item\n  - deps: T-009\n';
+    const stalled = (standing: string): readonly string[] => [
+      `toy is stalled: T-012 depends on T-009 (${standing})`,
+      `  ends with: the dependency ticked, or ${ANY_ORDER}`,
+      'done 0, open 1, skipped 0, proposed 0',
+    ];
+
+    it.each([
+      {
+        given: 'two items with no order',
+        backlog: `${FIRST}${SECOND}`,
+        events: () => [],
+        lines: [
+          'toy builds nothing: T-009 is next',
+          START,
+          'done 0, open 2, skipped 0, proposed 0',
+        ],
+      },
+      {
+        given: 'a parked item and one with no order',
+        backlog: `${FIRST}${SECOND}`,
+        events: () => [order('park', 'T-009')],
+        lines: [
+          'toy builds nothing: T-010 is next',
+          START,
+          'done 0, open 1, skipped 0, proposed 0',
+        ],
+      },
+      {
+        given: 'an item with no order that depends on a parked one',
+        backlog: `${FIRST}${DEPENDENT}`,
+        events: () => [order('park', 'T-009')],
+        lines: stalled('parked'),
+      },
+      {
+        given: 'an item with no order that depends on an id of no item',
+        backlog: DEPENDENT,
+        events: () => [],
+        lines: stalled('accepted'),
+      },
+      {
+        given: 'an estimate to approve on an item with no order',
+        backlog: FIRST,
+        events: () => [estimate('T-009', 5)],
+        lines: [
+          `toy is waiting: ${toApprove('T-009', '5 tokens')}`,
+          approval('T-009'),
+          toApprove('T-009', '5 tokens'),
+          approval('T-009'),
+          'done 0, open 1, skipped 0, proposed 0',
+        ],
+      },
+    ])(
+      'Given $given, When the view is read, Then no item is shown as proposed',
+      ({ backlog, events, lines }) => {
+        // Arrange
+        const sut = view;
+        scene = openScene('faithful', 'MERGED', backlog);
+        append(...events());
+
+        // Act
+        const result = sut({ autoAccept: 'always', estimates: ALWAYS });
+
+        // Assert
+        expect(result).toEqual(lines);
+      },
+    );
+  });
+
   it('Given a remote that is gone, When the view is read, Then it throws', () => {
     // Arrange
     const sut = view;

@@ -89,11 +89,7 @@ export const standingIn = (
     : standing;
 };
 
-export const openItems = (
-  events: readonly JournalEvent[],
-  path: string,
-  items: readonly Item[],
-): readonly Item[] =>
-  items.filter(
-    ({ done, id }) => !done && standingOf(events, path, id) === 'accepted',
+export const openItems = (scope: Scope): readonly Item[] =>
+  scope.items.filter(
+    ({ done, id }) => !done && standingIn(scope, id) === 'accepted',
   );
