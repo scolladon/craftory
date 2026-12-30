@@ -9,7 +9,7 @@ trigger: code launches, stops or resumes a session of claude, then reads what th
 evidence:
   - test/cli-check.test.ts:275
   - test/cli-check.test.ts:249
-  - test/claude-stub.ts:52
+  - test/claude-stub.ts:61
   - src/cli-check.ts:123
 source: { run: declared-cli-capability-checks, phase: review, date: 2026-12-27 }
 status: active

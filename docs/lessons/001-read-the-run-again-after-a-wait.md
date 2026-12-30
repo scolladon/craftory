@@ -11,13 +11,15 @@ phases: [design, implementation, review]
 kind: trap
 trigger: code reads a run in the journal, then calls claude or gh, reads transcripts, waits or asks the owner, then acts on that run
 evidence:
-  - src/start.ts:194
-  - src/start.ts:549
-  - src/hand-off.ts:119
+  - src/start.ts:226
+  - src/start.ts:527
+  - src/start.ts:632
+  - src/hand-off.ts:152
+  - test/split.test.ts
   - test/hand-off.test.ts
   - test/restart.test.ts
   - test/retry.test.ts
-  - test/cli.test.ts:2583
+  - test/cli.test.ts:2593
   - test/raise.test.ts:143
   - test/estimate.test.ts:595
 source: { run: idempotent-hand-off, phase: review, date: 2026-12-23 }
@@ -48,6 +50,10 @@ given during the read, such as a `park`, was ignored. The review fixed both in `
 
 The check of the CLI before a launch takes seconds too. In its first version, a `craftory pause --now` given during the
 check of a retry was ignored, and the session was resumed. The review fixed it in `src/start.ts`.
+
+The join of a split run had it again. A start looked for a session with no `session` line at its top only, then stopped the
+last session, which takes seconds. Another start could launch the join in between, and the first one launched it a second
+time. The review fixed it: `joinYielded` looks again right before the launch. It was seen in tests only.
 
 ## Lesson
 
