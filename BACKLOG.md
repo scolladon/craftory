@@ -16,7 +16,7 @@
 | M3 | Safety and budget, on a toy repository | ✅ done |
 | M4 | Asks over Remote Control, and the status view | ✅ done |
 | Gate | I1 to I8 shown on the toy repository; the first real project starts here: craftory itself (D6) | ✅ done |
-| M5 | Cuts | 🚧 PB8, PB10, F-044, F-045 and F-050 done; F-046 to F-049 can start |
+| M5 | Cuts | 🚧 PB8, PB10, F-044, F-045 and F-050 done; F-046 to F-049 and F-051 can start |
 | M6 to M12 | Resilience, orders, plain engine, lifecycle, measured cuts, acceptance | ⬜ parked, one line each |
 
 > ✅ M0 is done. `npm test` passes locally and in CI on `main`, on Node 22.18.0, 22.x, 24.2.0 and 24.x:
@@ -428,6 +428,7 @@
 Order (owner, 2026-12-29): the probes head the milestone, and F-044 and F-049 can start before they end.
 M6 is sliced just before PB5: M5 leaves no four items of one size to measure.
 F-050 is not a cut: the owner asked for it on 2026-12-30, and it can start at once.
+F-051 is not a cut either: the owner asked for it on 2026-12-30, so that craftory can read the backlog of tsgit. It can start at once.
 
 - [x] **PB8** Probe: craft's metrics for a run split over several sessions
   - covers: CUT-6, BUD-2, H3
@@ -505,6 +506,15 @@ F-050 is not a cut: the owner asked for it on 2026-12-30, and it can start at on
   - Owner's ruling (2026-12-30, R-340): the first `init` of a path takes `accept=always` from its flag and asks nothing, as for every other setting. The yes is for `policy` and for an `init` on a registered path.
   - Known: `start` does not read the `engine` of an item (until M9). Under `always` a `plain` item and a milestone line are launched as craft runs unless the owner parks them: on this repository, PB5 and M6 to M12.
   - Not here: an end date for the setting; several ids on one `accept`.
+- [ ] **F-051** An id may hold a dot
+  - covers: BKL-2, SCH-2
+  - size: S
+  - deps: F-009, F-011, F-044
+  - engine: craft
+  - Delivers: a backlog id may hold a dot after its first character, as in `31.12`. The backlog reader, the item given to `start`, `accept`, `park` and `skip`, the id an election names and the `cut-mode-<item>` entry all take it. The rule of "How to read this file" follows. Today each of the four refuses it (`src/backlog.ts`, `src/cli.ts`, `src/scheduler.ts`, `src/cut-mode.ts`), so a backlog whose ids hold a dot gives no item.
+  - Evidence: tests: a line `- [ ] **31.12** <title>` is read as the item `31.12`, and a `deps` line may name it; `accept 31.12` is journaled with that id; an election whose first line names `31.12` elects it, and not an item `31` or `12`; `cut-mode-31.12=split` is taken; this file passes the lint.
+  - Known, on `docs/BACKLOG.md` of tsgit at its `origin/main` (2026-12-30): 0 of its 341 checkbox lines are read today. With a dot allowed, 305 are read, its 19 open ones included. The 36 others are old lines, ticked or abandoned (`**4.1**–**4.5**`, `- [-] ~~…~~`, indented boxes): the lint names them and `start` passes over them. `preflight` already passes there.
+  - Not here: those 36 lines; a backlog with no `deps`, `size` or `Evidence` line, as tsgit's is: its items are built in file order, with no estimate; a live run on tsgit.
 - [ ] **PB5** M5 exit: four real items, one per mode and one with a 200k auto-compact window
   - covers: CUT-4, CUT-7, SC2
   - size: L
@@ -549,7 +559,7 @@ before: its slicing depends on probes that have not run.
 | SES-1 | M1 | PB2, PB7, F-004, F-005, F-008 |
 | SES-2 | M1 | F-005, F-008 |
 | BKL-1 | M2 | F-009 |
-| BKL-2 | M2 | F-009 |
+| BKL-2 | M2 | F-009, F-051 |
 | BKL-3 | M2 | F-009, F-021 |
 | BKL-4 | M2 | F-010, F-050 |
 | CUT-1 | M2 | F-012, F-021 |
@@ -569,7 +579,7 @@ before: its slicing depends on probes that have not run.
 | HND-9 | M2 | F-013, F-020 |
 | ORD-4 | M2 | F-014 |
 | SCH-1 | M2 | F-011, F-021 |
-| SCH-2 | M2 | F-011 |
+| SCH-2 | M2 | F-011, F-051 |
 | SCH-3 | M2 | F-011, F-045 |
 | SCH-4 | M2 | F-014 |
 | SES-3 | M2 | PB2, F-015 |
