@@ -101,6 +101,7 @@ describe('cutModesFrom', () => {
     'cut-mode-T-001 --policy integrate=compact',
     'cut-mode-T 1=split',
     'cut-modes=compact',
+    'cut-mode x cut-mode=compact',
   ])(
     'Given the entry %s before a good one, When the entries are read, Then it throws and names it',
     (entry) => {

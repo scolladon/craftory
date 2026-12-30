@@ -2085,7 +2085,7 @@ describe('craftory', () => {
       expect(calls(root)[0]?.args.at(-1)).toBe(promptOf('T-001'));
     });
 
-    it('Given a project with no cut mode and no terminal, When two orders set them, Then the modes that the second one does not name are kept, and all are journaled and printed', async () => {
+    it('Given a project with two cut modes set and no terminal, When an order changes one and adds one, Then the mode it does not name is kept, and all are journaled and printed', async () => {
       // Arrange
       const sut = invoke;
       await sut(...INIT);
@@ -2093,11 +2093,15 @@ describe('craftory', () => {
       print.mockClear();
 
       // Act
-      await sut('policy', 'cut-mode-T-002=compact');
+      await sut('policy', 'cut-mode-T-001=compact', 'cut-mode-T-002=compact');
 
       // Assert
       const first = { 'cut-mode': 'compact', 'cut-mode-T-001': 'continue' };
-      const second = { ...first, 'cut-mode-T-002': 'compact' };
+      const second = {
+        ...first,
+        'cut-mode-T-001': 'compact',
+        'cut-mode-T-002': 'compact',
+      };
       expect(recordOf('toy')).toMatchObject({
         policy: APPROVALS,
         cutModes: second,
@@ -2110,7 +2114,7 @@ describe('craftory', () => {
         ...CAP_ENTRIES,
         'on-blocked=ask',
         'cut-mode=compact',
-        'cut-mode-T-001=continue',
+        'cut-mode-T-001=compact',
         'cut-mode-T-002=compact',
         LIMIT,
         CAP_LIMIT,
