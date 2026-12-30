@@ -15,7 +15,7 @@ const isCutMode = (mode: string | undefined): mode is CutMode =>
   mode === 'continue' || mode === 'compact';
 
 // The record is read back unchecked: a value that is not known must not reach the prompt.
-export const cutModeOf = ({ cutModes = {} }: Setting): CutMode => {
-  const mode = cutModes[PROJECT_ENTRY];
-  return isCutMode(mode) ? mode : DEFAULT;
-};
+export const cutModeOf = ({ cutModes = {} }: Setting, item: string): CutMode =>
+  [cutModes[`${PROJECT_ENTRY}-${item}`], cutModes[PROJECT_ENTRY]].find(
+    isCutMode,
+  ) ?? DEFAULT;

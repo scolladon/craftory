@@ -118,6 +118,31 @@ const CUT_MODES = [
     cutModes: { 'cut-mode': 'compact --policy integrate=always' },
     mode: 'continue',
   },
+  {
+    given: 'not set, and compact for the item',
+    cutModes: { 'cut-mode-T-001': 'compact' },
+    mode: 'compact',
+  },
+  {
+    given: 'continue, and compact for the item',
+    cutModes: { 'cut-mode': 'continue', 'cut-mode-T-001': 'compact' },
+    mode: 'compact',
+  },
+  {
+    given: 'compact, and continue for the item',
+    cutModes: { 'cut-mode': 'compact', 'cut-mode-T-001': 'continue' },
+    mode: 'continue',
+  },
+  {
+    given: 'not set, and compact for another item',
+    cutModes: { 'cut-mode-T-002': 'compact' },
+    mode: 'continue',
+  },
+  {
+    given: 'compact, and split typed by hand for the item',
+    cutModes: { 'cut-mode': 'compact', 'cut-mode-T-001': 'split' },
+    mode: 'compact',
+  },
 ];
 // A repeatable draw: the same seed gives the same mixes.
 const randomFrom = (seed: number) => {

@@ -19,6 +19,8 @@ export type CraftLaunch = {
   readonly stateDir: string;
 };
 
+type LaunchedItem = Pick<CraftLaunch, 'project' | 'item'>;
+
 type LaunchedSession = Pick<Run, 'fullId' | 'at'>;
 
 type TranscriptEntry = {
@@ -32,10 +34,10 @@ const WORD_SEPARATOR = ' ';
 const RUN_KEY =
   /^([a-z0-9][a-z0-9-]{0,251})@(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2})Z .*\/craft-runs\/\1\.md$/gm;
 
-const flagsOf = (project: Project): readonly string[] => [
+const flagsOf = ({ project, item }: LaunchedItem): readonly string[] => [
   ...entriesOf(project.policy).flatMap((entry) => ['--policy', entry]),
   '--boundaries',
-  cutModeOf(project),
+  cutModeOf(project, item),
   ...(project.config === undefined ? [] : ['--config', project.config]),
 ];
 
@@ -54,7 +56,7 @@ const launchEvent = (
   item,
   name,
   prompt,
-  flags: flagsOf(project),
+  flags: flagsOf({ project, item }),
   approvals: approvalsOf(project.policy),
   stateDir,
   hooks: hookHash(home, stateDir),
@@ -63,7 +65,7 @@ const launchEvent = (
 export const launchCraft = (launch: CraftLaunch): void => {
   const { claude, home, project, item, stateDir } = launch;
   refuseStale(stateDir);
-  const prompt = [RUN_COMMAND, ...flagsOf(project), item].join(WORD_SEPARATOR);
+  const prompt = [RUN_COMMAND, ...flagsOf(launch), item].join(WORD_SEPARATOR);
   const name = nextName(home, project, item);
   copyHooks(home, stateDir);
   appendEvent(journalPath(home), launchEvent(launch, name, prompt));
