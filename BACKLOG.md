@@ -16,7 +16,7 @@
 | M3 | Safety and budget, on a toy repository | ✅ done |
 | M4 | Asks over Remote Control, and the status view | ✅ done |
 | Gate | I1 to I8 shown on the toy repository; the first real project starts here: craftory itself (D6) | ✅ done |
-| M5 | Cuts | 🚧 PB8, PB10, F-044 and F-045 done; F-046 to F-050 can start |
+| M5 | Cuts | 🚧 PB8, PB10, F-044, F-045 and F-050 done; F-046 to F-049 can start |
 | M6 to M12 | Resilience, orders, plain engine, lifecycle, measured cuts, acceptance | ⬜ parked, one line each |
 
 > ✅ M0 is done. `npm test` passes locally and in CI on `main`, on Node 22.18.0, 22.x, 24.2.0 and 24.x:
@@ -494,7 +494,7 @@ F-050 is not a cut: the owner asked for it on 2026-12-30, and it can start at on
   - Delivers: the events file stays under a fixed size. What craftory still reads from older events is kept: the state of a live session, its pending asks, and the transcript path of each session, which the meter needs.
   - Evidence: tests: past the cap the file is under it again; the spend of a finished item, the pending asks and the liveness of a live session are the same before and after; an event recorded during the cut is not lost; craftory polls no more often than once a second.
   - Not here: a cap on the journal: the state is rebuilt from it.
-- [ ] **F-050** Auto-accept: a project accepts every item
+- [x] **F-050** Auto-accept: a project accepts every item — [design](docs/design/auto-accept-every-item.md)
   - covers: BKL-4, ORD-5
   - size: S
   - deps: F-010, F-026
