@@ -1,5 +1,6 @@
 import { ageOf } from './age.ts';
 import { type Ask, askLine, pendingAsks } from './asks.ts';
+import { autoAcceptOf } from './auto-accept.ts';
 import { readItems } from './backlog.ts';
 import {
   itemBudgetIfRead,
@@ -52,7 +53,7 @@ import {
   openItems,
   type Standing,
   standingEvent,
-  standingOf,
+  standingIn,
 } from './scope.ts';
 import {
   type ListedSession,
@@ -290,13 +291,11 @@ const stoppedLines = (read: Read, stopped: Stopped): Lines => {
   return [reasonOf(stopped), endedBy(`${dropOrder(item)}, or ${retry}${once}`)];
 };
 
-const estimateLines = (read: Read): Lines => {
-  const { events, path, items } = read.scope;
-  return openItems(events, path, items).flatMap(({ id }) => {
+const estimateLines = (read: Read): Lines =>
+  openItems(read.scope).flatMap(({ id }) => {
     const state = estimateState(read, id);
     return state === undefined ? [] : [state.reason, endedBy(state.endedBy)];
   });
-};
 
 const proposedLines = ({ scope }: Read): Lines => {
   const proposed = [...new Set(proposedIds(scope))];
@@ -305,9 +304,8 @@ const proposedLines = ({ scope }: Read): Lines => {
 };
 
 const countsLine = ({ scope }: Read): string => {
-  const { events, path, items } = scope;
-  const standings = [...new Set(items.map(({ id }) => id))].map((id) =>
-    isTicked(scope, id) ? 'done' : standingOf(events, path, id),
+  const standings = [...new Set(scope.items.map(({ id }) => id))].map((id) =>
+    isTicked(scope, id) ? 'done' : standingIn(scope, id),
   );
   return Object.entries(COUNTS)
     .map(([name, standing]) => {
@@ -325,7 +323,9 @@ const readAll = (look: Look): Read => {
   const listing = listedSessions(look.claude) ?? [];
   const events = readJournalSoFar(journalPath(look.home));
   const building = unsettledHandOff(look.home, path);
-  return { ...look, listing, scope: { events, path, items }, building };
+  const autoAccept = autoAcceptOf(look.project);
+  const scope = { events, path, items, autoAccept };
+  return { ...look, listing, scope, building };
 };
 
 export const statusView = (look: Look): Lines => {

@@ -1,3 +1,4 @@
+import type { AutoAccept } from './auto-accept.ts';
 import type { Item } from './backlog.ts';
 import { journalPath } from './home.ts';
 import { appendEvent, type JournalEvent } from './journal.ts';
@@ -8,6 +9,7 @@ export type Scope = {
   readonly events: readonly JournalEvent[];
   readonly path: string;
   readonly items: readonly Item[];
+  readonly autoAccept: AutoAccept;
 };
 
 type Verdict = { readonly item: string } | { readonly ignored: string };
@@ -31,12 +33,12 @@ export const unmetDependencies = (
   deps.filter((dep) => !items.some(({ done, id }) => done && id === dep));
 
 const judge = (prompt: string, scope: Scope): Verdict => {
-  const { events, path, items } = scope;
+  const { items } = scope;
   const [id, ...others] = idsNamed(prompt, items);
   if (id === undefined) return { ignored: 'no backlog id is named' };
   if (others.length > 0)
     return { ignored: `several ids are named: ${[id, ...others].join(', ')}` };
-  const item = openItems(events, path, items).find((open) => open.id === id);
+  const item = openItems(scope).find((open) => open.id === id);
   if (item === undefined) return { ignored: `${id} is not open` };
   const unmet = unmetDependencies(item, items);
   if (unmet.length > 0)
@@ -44,9 +46,9 @@ const judge = (prompt: string, scope: Scope): Verdict => {
   return { item: id };
 };
 
-const firstReady = ({ events, path, items }: Scope): string | undefined =>
-  openItems(events, path, items).find(
-    (item) => unmetDependencies(item, items).length === 0,
+const firstReady = (scope: Scope): string | undefined =>
+  openItems(scope).find(
+    (item) => unmetDependencies(item, scope.items).length === 0,
   )?.id;
 
 export const nextItem = (scope: Scope, prompt?: string): string | undefined => {

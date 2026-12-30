@@ -37,7 +37,7 @@ flowchart LR
 | A session asks | be at the terminal | phone push |
 | A session dies | notice it, resume by hand | waits for the supervisor, resumes only a stopped session |
 | The machine reboots | everything is gone | restarts itself, resumes the build |
-| The backlog grows | read it, pick, hope it ends | builds accepted items; follow-ups wait for a yes |
+| The backlog grows | read it, pick, hope it ends | builds accepted items; follow-ups wait for a yes, unless the project is set to `accept=always` |
 
 ## 2. Evidence base
 
@@ -139,7 +139,7 @@ subscription, and is often away from the desk.
 | S1 | The owner runs `craftory start` in a repository that has a backlog. | Items are built one after another. |
 | S2 | A session asks a design question while the owner is out. | The phone buzzes. The owner taps an answer. The run goes on. |
 | S3 | A craft run stops before `review` in `split` mode. | A new session joins the run. The owner sees nothing. |
-| S4 | The owner wants one more feature. | The owner types it into the console session on the phone. It waits as a proposed item. |
+| S4 | The owner wants one more feature. | The owner types it into the console session on the phone. It waits as a proposed item, unless the project is set to `accept=always`. |
 | S5 | The owner comes back after a night. | `craftory status` and `digest` show merged PRs, pending asks, spend and what is blocked. |
 | S6 | The laptop reboots in the middle of an item. | After login the build resumes with no duplicate session. |
 | S7 | A run goes over its cap. | The session is stopped within one poll. The owner is asked what to do. |
@@ -153,7 +153,7 @@ subscription, and is often away from the desk.
 | **Item** | One backlog entry, sized so one run delivers it. |
 | **Brief** | The text of an item in the backlog: its line and the lines under it. |
 | **Unticked** | An item whose checkbox is not ticked on the default branch. |
-| **Accepted / parked / proposed** | An unticked item is accepted when its id is in the scope ledger, parked when the owner refused it, proposed while the owner has not ruled. Only accepted items are built. |
+| **Accepted / parked / proposed** | An unticked item is accepted when its id is in the scope ledger, parked when the owner refused it, proposed while the owner has not ruled; in a project set to `accept=always`, an item with no order is accepted. Only accepted items are built. |
 | **Open** | An accepted, unticked item that is in none of craftory's other states. |
 | **Size** | `S`, `M` or `L`, set when the item is written. It feeds estimates and the `auto` cut mode. |
 | **Engine** | What does the work of an item: `craft` or `plain`. |
@@ -184,7 +184,7 @@ subscription, and is often away from the desk.
 ```mermaid
 flowchart LR
   D[define<br/>PRD] --> SL[slice<br/>backlog] --> B[build<br/>item loop] --> V[verify<br/>against the PRD] --> DONE([done])
-  V -- "gaps, as proposed items" --> B
+  V -- "gaps, as new items" --> B
 ```
 
 `build` comes first (M1 to M9). `define`, `slice` and `verify` are M10.
@@ -194,6 +194,7 @@ flowchart LR
 ```mermaid
 stateDiagram-v2
   [*] --> proposed
+  [*] --> open: accept=always
   proposed --> open: owner accepts
   proposed --> parked: owner parks
   open --> running: elected
@@ -302,9 +303,11 @@ Each requirement is one checkable statement. Ids are stable: the backlog traces 
 - **BKL-3** craftory reads the backlog from the default branch as the VCS host has it, after
   a fetch. It never reads it from a working tree a session may be editing.
 - **BKL-4** A scope ledger in the craftory home lists the accepted ids. `accept` adds ids;
-  `park` records a refusal. Only open items are scheduled.
+  `park` records a refusal. An item with no order is proposed; in a project set to
+  `accept=always` it is accepted. Only open items are scheduled.
 - **BKL-5** After each item craftory records the ids that appeared and the ids ticked.
-  `craftory status` lists the proposed items. The build of open items does not wait for them.
+  Under `accept=ask`, `craftory status` lists the proposed items; under `accept=always` there
+  is no proposed item to list. The build of open items does not wait for them.
 
 ### 7.3 Scheduler — SCH
 
@@ -476,7 +479,8 @@ has data (CUT-8).
   no Remote Control, orders are given at the CLI.
 - **ORD-3** `add "<text>"` stores the text in an inbox of the craftory home. When no item
   session runs, craftory starts a system session that files the inbox as backlog items by a
-  PR. They are proposed until accepted.
+  PR. They are proposed until accepted; in a project set to `accept=always` they are
+  accepted.
 - **ORD-4** `pause` takes effect after the current session's hand-off, or at once with
   `--now`. Every order is journaled with its origin.
 - **ORD-5** An order that widens what is approved or built (`accept`, `policy`, a raised

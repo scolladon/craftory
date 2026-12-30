@@ -6,6 +6,7 @@ import {
   haltedItem,
   isDoneAndHalted,
   openItems,
+  standingIn,
   standingOf,
 } from '../src/scope.ts';
 
@@ -147,45 +148,87 @@ describe('standingOf', () => {
   );
 });
 
+describe('standingIn', () => {
+  const STANDINGS = [
+    { events: [accept], standing: 'accepted' },
+    { events: [park], standing: 'parked' },
+    { events: [skip], standing: 'skipped' },
+    { events: [done], standing: 'done' },
+    { events: [awaitingMerge], standing: 'awaiting-merge' },
+    { events: [blocked], standing: 'blocked' },
+    { events: [capped], standing: 'capped' },
+    { events: [halted], standing: 'halted' },
+  ];
+
+  it.each([
+    ...STANDINGS.flatMap(({ events, standing }) => [
+      { autoAccept: 'ask' as const, events, standing },
+      { autoAccept: 'always' as const, events, standing },
+    ]),
+    { autoAccept: 'ask' as const, events: [], standing: 'proposed' },
+    { autoAccept: 'always' as const, events: [], standing: 'accepted' },
+  ])(
+    'Given accept=$autoAccept and the events $events, When the standing of the item is read in the scope, Then it is $standing',
+    ({ autoAccept, events, standing }) => {
+      // Arrange
+      const sut = standingIn;
+      const scope = { events, path: TOY, items: [], autoAccept };
+
+      // Act
+      const result = sut(scope, 'T-001');
+
+      // Assert
+      expect(result).toBe(standing);
+    },
+  );
+});
+
 describe('openItems', () => {
-  it('Given items of every standing, When the open ones are asked, Then the accepted and unticked ones are given in the order of the file', () => {
-    // Arrange
-    const sut = openItems;
-    const items = readItems(
-      [
-        '- [x] **T-000** Accepted and ticked',
-        '- [ ] **T-001** Accepted last',
-        '- [ ] **T-002** Parked',
-        '- [ ] **T-003** Accepted first',
-        '- [ ] **T-004** In no order',
-        '- [ ] **T-005** Done and not ticked',
-        '- [ ] **T-006** Awaiting its merge',
-        '- [ ] **T-007** Blocked',
-        '- [ ] **T-008** Halted',
-      ].join('\n'),
-    );
-    const events = [
-      order('accept', 'T-003'),
-      order('accept', 'T-000'),
-      order('park', 'T-002'),
-      order('accept', 'T-999'),
-      order('accept', 'T-005'),
-      order('accept', 'T-006'),
-      order('accept', 'T-007'),
-      order('done', 'T-005'),
-      order('awaiting-merge', 'T-006'),
-      order('blocked', 'T-007'),
-      order('accept', 'T-008'),
-      order('halted', 'T-008'),
-      accept,
-    ];
+  it.each([
+    { autoAccept: 'ask' as const, expected: ['T-001', 'T-003'] },
+    { autoAccept: 'always' as const, expected: ['T-001', 'T-003', 'T-004'] },
+  ])(
+    'Given accept=$autoAccept and items of every standing, When the open ones are asked, Then they are $expected, in the order of the file',
+    ({ autoAccept, expected }) => {
+      // Arrange
+      const sut = openItems;
+      const items = readItems(
+        [
+          '- [x] **T-000** Accepted and ticked',
+          '- [ ] **T-001** Accepted last',
+          '- [ ] **T-002** Parked',
+          '- [ ] **T-003** Accepted first',
+          '- [ ] **T-004** In no order',
+          '- [ ] **T-005** Done and not ticked',
+          '- [ ] **T-006** Awaiting its merge',
+          '- [ ] **T-007** Blocked',
+          '- [ ] **T-008** Halted',
+          '- [x] **T-009** In no order and ticked',
+        ].join('\n'),
+      );
+      const events = [
+        order('accept', 'T-003'),
+        order('accept', 'T-000'),
+        order('park', 'T-002'),
+        order('accept', 'T-999'),
+        order('accept', 'T-005'),
+        order('accept', 'T-006'),
+        order('accept', 'T-007'),
+        order('done', 'T-005'),
+        order('awaiting-merge', 'T-006'),
+        order('blocked', 'T-007'),
+        order('accept', 'T-008'),
+        order('halted', 'T-008'),
+        accept,
+      ];
 
-    // Act
-    const open = sut(events, TOY, items);
+      // Act
+      const open = sut({ events, path: TOY, items, autoAccept });
 
-    // Assert
-    expect(open.map(({ id }) => id)).toEqual(['T-001', 'T-003']);
-  });
+      // Assert
+      expect(open.map(({ id }) => id)).toEqual(expected);
+    },
+  );
 });
 
 describe('awaitedMerge', () => {

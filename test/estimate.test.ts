@@ -443,6 +443,40 @@ describe('the estimate of an item', () => {
     },
   );
 
+  it('Given a project that accepts every item and estimates that are always approved, When start is asked twice, Then nothing is launched until an item is accepted, and that one alone is', async () => {
+    // Arrange
+    const sut = start;
+    const backlog = sized({ 'T-008': 'S', 'T-009': 'S' });
+    publish(join(scene.root, 'author'), 'BACKLOG.md', backlog);
+    const estimates = { S: 5, approval: 'always' } as const;
+    const project = {
+      ...scene.run.project,
+      estimates,
+      autoAccept: 'always',
+    } as const;
+    const before = scene.kinds().length;
+
+    // Act
+    await toEnd(sut({ ...scene.run, project }));
+    await toEnd(sut({ ...scene.run, project }));
+    const kinds = scene.kinds().slice(before);
+    accept('T-008');
+    scene.answerAs('faithful');
+    await toEnd(sut({ ...scene.run, project }));
+
+    // Assert
+    expect(kinds).toEqual(['start', 'backlog', 'estimate', 'state', 'start']);
+    expect(scene.printed()).toContain(
+      toldToApprove('T-008', 'estimate 5 tokens (default of size S)'),
+    );
+    expect(scene.printed()).toContainEqual(
+      expect.stringContaining(
+        'toy is waiting: T-009 has an estimate to approve',
+      ),
+    );
+    expect(launched()).toEqual(['T-008']);
+  });
+
   it.each([
     { given: 'one token under it', settings: { M: 9 }, items: ['T-002'] },
     { given: 'at it', settings: { M: 10 }, items: [] },

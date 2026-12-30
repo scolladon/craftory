@@ -12,6 +12,7 @@ import {
   isDoneAndHalted,
   openItems,
   standingEvent,
+  standingIn,
   standingOf,
 } from './scope.ts';
 
@@ -108,15 +109,15 @@ export const reasonOf = ({ item, kind, reason }: Stop): string =>
 
 const isCapped = ({ kind }: Stop): boolean => kind === 'capped';
 
-const unmetReason = ({ events, path, items }: Scope, item: Item): string => {
-  const unmet = unmetDependencies(item, items).map(
-    (dep) => `${printable(dep)} (${standingOf(events, path, dep)})`,
+const unmetReason = (scope: Scope, item: Item): string => {
+  const unmet = unmetDependencies(item, scope.items).map(
+    (dep) => `${printable(dep)} (${standingIn(scope, dep)})`,
   );
   return `${item.id} depends on ${unmet.join(ID_SEPARATOR)}`;
 };
 
 const stalledState = (scope: Scope): ProjectState | undefined => {
-  const open = openItems(scope.events, scope.path, scope.items);
+  const open = openItems(scope);
   if (open.length === 0 || nextItem(scope) !== undefined) return undefined;
   const stops = stopsOf(scope);
   const unmet = open.map((item) => unmetReason(scope, item));
@@ -153,15 +154,9 @@ const blockedState = (
   };
 };
 
-export const proposedIds = ({
-  events,
-  path,
-  items,
-}: Scope): readonly string[] =>
-  items
-    .filter(
-      ({ done, id }) => !done && standingOf(events, path, id) === 'proposed',
-    )
+export const proposedIds = (scope: Scope): readonly string[] =>
+  scope.items
+    .filter(({ done, id }) => !done && standingIn(scope, id) === 'proposed')
     .map(({ id }) => id);
 
 const proposedState = (scope: Scope): ProjectState | undefined => {

@@ -1,4 +1,5 @@
 import { askLine, pendingAsks, recordAsks } from './asks.ts';
+import { autoAcceptOf } from './auto-accept.ts';
 import { readItems } from './backlog.ts';
 import { recordBacklog } from './backlog-record.ts';
 import { cappedOutcome, excessOf, itemBudget, refuseSpent } from './budget.ts';
@@ -544,7 +545,8 @@ const freshScope = ({ home, project }: Start): Scope => {
   const { path, backlog } = project;
   fetchDefaultBranch(path);
   const items = readItems(readFromDefaultBranch(path, backlog));
-  return { events: readJournalSoFar(journalPath(home)), path, items };
+  const events = readJournalSoFar(journalPath(home));
+  return { events, path, items, autoAccept: autoAcceptOf(project) };
 };
 
 const refuseStopped = ({ events, path }: Scope, item: string): void => {

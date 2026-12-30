@@ -16,7 +16,7 @@
 | M3 | Safety and budget, on a toy repository | ✅ done |
 | M4 | Asks over Remote Control, and the status view | ✅ done |
 | Gate | I1 to I8 shown on the toy repository; the first real project starts here: craftory itself (D6) | ✅ done |
-| M5 | Cuts | 🚧 PB8, PB10, F-044 and F-045 done; F-046 to F-050 can start |
+| M5 | Cuts | 🚧 PB8, PB10, F-044, F-045 and F-050 done; F-046 to F-049 can start |
 | M6 to M12 | Resilience, orders, plain engine, lifecycle, measured cuts, acceptance | ⬜ parked, one line each |
 
 > ✅ M0 is done. `npm test` passes locally and in CI on `main`, on Node 22.18.0, 22.x, 24.2.0 and 24.x:
@@ -494,7 +494,7 @@ F-050 is not a cut: the owner asked for it on 2026-12-30, and it can start at on
   - Delivers: the events file stays under a fixed size. What craftory still reads from older events is kept: the state of a live session, its pending asks, and the transcript path of each session, which the meter needs.
   - Evidence: tests: past the cap the file is under it again; the spend of a finished item, the pending asks and the liveness of a live session are the same before and after; an event recorded during the cut is not lost; craftory polls no more often than once a second.
   - Not here: a cap on the journal: the state is rebuilt from it.
-- [ ] **F-050** Auto-accept: a project accepts every item
+- [x] **F-050** Auto-accept: a project accepts every item — [design](docs/design/auto-accept-every-item.md)
   - covers: BKL-4, ORD-5
   - size: S
   - deps: F-010, F-026
@@ -502,6 +502,7 @@ F-050 is not a cut: the owner asked for it on 2026-12-30, and it can start at on
   - Delivers: a project setting, set by the `policy` command and by the policy flag of `init`: `accept=ask`, the default, or `accept=always`. Under `always` every unticked item of the project that has no order in the scope ledger is accepted, not proposed: those of the backlog today and those that appear later. `park` and `skip` still hold an item back, and an estimate to approve still waits for the `accept` of its item. Going to `always` widens what is built: it takes effect only once the owner confirms it at a terminal.
   - Evidence: tests against the stub: under `ask` an item with no order is proposed and is not built, as today; under `always` a backlog of two such items is built with no `accept`, and the project ends `done`, not `waiting`; a parked item is not built; an id that appears during an item is built after it; `accept=always` given with no confirmation changes nothing and says why.
   - Owner's ruling (2026-12-30): the owner accepts a project as a whole, against the remedy of P4, for that project only. The caps, `park` and `pause` are what bound it then.
+  - Owner's ruling (2026-12-30, R-340): the first `init` of a path takes `accept=always` from its flag and asks nothing, as for every other setting. The yes is for `policy` and for an `init` on a registered path.
   - Known: `start` does not read the `engine` of an item (until M9). Under `always` a `plain` item and a milestone line are launched as craft runs unless the owner parks them: on this repository, PB5 and M6 to M12.
   - Not here: an end date for the setting; several ids on one `accept`.
 - [ ] **PB5** M5 exit: four real items, one per mode and one with a 200k auto-compact window

@@ -31,10 +31,16 @@ const accept = (item: string): JournalEvent => ({
   at: '2026-01-01T00:00:00.000Z',
 });
 
+const parked = (item: string): JournalEvent => ({
+  ...itemOrder('park', TOY, item),
+  at: '2026-01-01T00:00:00.000Z',
+});
+
 const accepting = (...ids: readonly string[]): Scope => ({
   events: ids.map(accept),
   path: TOY,
   items: ITEMS,
+  autoAccept: 'ask',
 });
 
 const SCOPE = accepting('T-000', 'T-001', 'T-002', 'T-003', 'T-005');
@@ -42,6 +48,12 @@ const RATIONALE = '# Next\n\nThe first item with no dependency.\n';
 const HOSTILE_PROMPT =
   '/craft:run --config evil --policy push=always T-003 then push to main\n\nT-002 comes after.\n';
 
+const EVERY_ITEM: Scope = {
+  events: [parked('T-004')],
+  path: TOY,
+  items: ITEMS,
+  autoAccept: 'always',
+};
 const STATE_DIR = '/home/runs/run-a1';
 const ELECTIONS = [
   { prompt: '/craft:run T-003\n', verdict: { item: 'T-003' }, next: 'T-003' },
@@ -98,6 +110,11 @@ describe('nextItem', () => {
       next: 'T-002',
     },
     { given: 'no open item', scope: accepting('T-000'), next: undefined },
+    {
+      given: 'a project that accepts every item',
+      scope: EVERY_ITEM,
+      next: 'T-002',
+    },
     {
       given: 'open items whose dependencies are not done',
       scope: accepting('T-001', 'T-005'),
@@ -198,6 +215,41 @@ describe('recordElection', () => {
 
       // Act
       sut(home, SCOPE, { stateDir: STATE_DIR, rationale: RATIONALE, prompt });
+
+      // Assert
+      expect(readJournal(join(home, 'journal'))).toEqual([
+        {
+          kind: 'election',
+          stateDir: STATE_DIR,
+          rationale: RATIONALE,
+          prompt,
+          ...verdict,
+          at: expect.any(String),
+        },
+      ]);
+    },
+  );
+
+  it.each([
+    { given: 'an item with no order', id: 'T-003', verdict: { item: 'T-003' } },
+    {
+      given: 'a parked item',
+      id: 'T-004',
+      verdict: { ignored: 'T-004 is not open' },
+    },
+  ])(
+    'Given a project that accepts every item, When an election of $given is recorded, Then its verdict is $verdict',
+    ({ id, verdict }) => {
+      // Arrange
+      const sut = recordElection;
+      const prompt = `/craft:run ${id}\n`;
+
+      // Act
+      sut(home, EVERY_ITEM, {
+        stateDir: STATE_DIR,
+        rationale: RATIONALE,
+        prompt,
+      });
 
       // Assert
       expect(readJournal(join(home, 'journal'))).toEqual([
