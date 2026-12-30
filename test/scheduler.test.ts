@@ -102,7 +102,7 @@ const ELECTIONS = [
   })),
 ].map((election) => ({ ...election, scope: SCOPE }));
 
-const DOTTED_IDS = ['31', '12', '31.12', 'F-052'];
+const DOTTED_IDS = ['31', '12', '31.12', 'F-052', 'config', '3', '1.2.3'];
 const DOTTED: Scope = {
   events: DOTTED_IDS.map(accept),
   path: TOY,
@@ -128,6 +128,12 @@ const DOTTED_ELECTIONS = [
     verdict: { ignored: 'several ids are named: 31, 31.12' },
     next: '31',
   },
+  {
+    prompt: '/craft:run --config cheap 31.12',
+    verdict: { item: '31.12' },
+    next: '31.12',
+  },
+  { prompt: '/craft:run 1.2.3', verdict: { item: '1.2.3' }, next: '1.2.3' },
 ].map((election) => ({ ...election, scope: DOTTED }));
 
 describe('nextItem', () => {
