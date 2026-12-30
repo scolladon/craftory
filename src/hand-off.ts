@@ -1,3 +1,4 @@
+import type { Approvals } from './approvals.ts';
 import { delay } from './delay.ts';
 import { journalPath } from './home.ts';
 import { appendEvent, type JournalEvent, readJournalSoFar } from './journal.ts';
@@ -15,9 +16,18 @@ export type HandOff = Pick<
 > & {
   // Set on a cleanup: the state directory of the run it cleans.
   readonly cleans?: string;
+  // These two come from the launch of an item: a cleanup has none.
+  readonly approvals?: Approvals;
+  readonly joins?: string;
   readonly session: Of<'session'> | undefined;
   readonly retry: Of<'retry'> | undefined;
   readonly since: readonly JournalEvent[];
+};
+
+// The hand-off of a session that yielded, with the run that the next session joins.
+export type Join = HandOff & {
+  readonly approvals: Approvals;
+  readonly runId: string;
 };
 
 export type Run = HandOff & {

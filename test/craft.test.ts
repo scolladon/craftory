@@ -14,9 +14,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   type CraftLaunch,
   findRunId,
+  joinedRun,
   launchCraft,
+  launchJoin,
   recordRunId,
+  runIdIfAny,
 } from '../src/craft.ts';
+import type { Join } from '../src/hand-off.ts';
 import { isHookCopyChanged } from '../src/hook-copy.ts';
 import { readJournal } from '../src/journal.ts';
 import { recordEvent } from '../src/recorder.ts';
@@ -109,8 +113,8 @@ const CUT_MODES = [
   { given: 'compact', cutModes: { 'cut-mode': 'compact' }, mode: 'compact' },
   { given: 'continue', cutModes: { 'cut-mode': 'continue' }, mode: 'continue' },
   {
-    given: 'split, typed by hand',
-    cutModes: { 'cut-mode': 'split' },
+    given: 'auto, typed by hand',
+    cutModes: { 'cut-mode': 'auto' },
     mode: 'continue',
   },
   {
@@ -139,8 +143,8 @@ const CUT_MODES = [
     mode: 'continue',
   },
   {
-    given: 'compact, and split typed by hand for the item',
-    cutModes: { 'cut-mode': 'compact', 'cut-mode-T-001': 'split' },
+    given: 'compact, and auto typed by hand for the item',
+    cutModes: { 'cut-mode': 'compact', 'cut-mode-T-001': 'auto' },
     mode: 'compact',
   },
 ];
@@ -152,6 +156,27 @@ const randomFrom = (seed: number) => {
     return state % bound;
   };
 };
+// What the first session of a split run left.
+const JOIN_PROMPT = readFileSync(
+  join(
+    import.meta.dirname,
+    '..',
+    'docs',
+    'probes',
+    'PB8',
+    'state-1-resume.prompt.txt',
+  ),
+  'utf8',
+);
+const JOINED_ID = 'swap-case-text';
+const JOIN_ENTRIES = [
+  'push=always',
+  'propose=always',
+  'integrate=never',
+  'teardown=never',
+  'external-send=never',
+  'backlog-write=always',
+];
 const SESSION = { fullId: FULL_ID, at: INSTANT };
 const TRANSCRIPTS = [
   { name: 'the run key opening a stdout', transcript: FIXTURE },
@@ -370,6 +395,140 @@ describe('craft', () => {
       expect(names).toContain('PATH');
       expect(names).not.toContain('CRAFT_DRIVER_STATE');
     });
+  });
+
+  describe('launchJoin', () => {
+    let host: Pick<CraftLaunch, 'claude' | 'home' | 'project'>;
+    let due: Join;
+
+    beforeEach(() => {
+      const checkout = join(root, 'checkout');
+      mkdirSync(checkout);
+      host = {
+        claude: stubClaude(root, 'ok', FULL_ID),
+        home,
+        project: {
+          name: 'toy',
+          path: checkout,
+          backlog: 'BACKLOG.md',
+          engine: 'craft',
+          channel: 'slack',
+          policy: { push: 'always', propose: 'always', integrate: 'always' },
+          config: 'toy',
+          cutModes: { 'cut-mode': 'compact' },
+        },
+      };
+      due = {
+        path: checkout,
+        item: ITEM,
+        name: 'toy-T-001-1',
+        prompt: '/craft:run T-001',
+        stateDir: join(home, 'run-a1'),
+        approvals: { push: 'always', propose: 'always' },
+        hooks: 'the hash of the first launch',
+        at: INSTANT,
+        session: undefined,
+        retry: undefined,
+        since: [],
+        runId: JOINED_ID,
+      };
+    });
+
+    it('Given a policy, a config name and a cut mode set since the first launch, When its run is joined, Then the prompt holds the approvals of that launch and the run id alone, in the same state directory, and the hooks are not copied again', () => {
+      // Arrange
+      const sut = launchJoin;
+      const flags = JOIN_ENTRIES.flatMap((entry) => ['--policy', entry]);
+      const prompt = `/craft:run ${flags.join(' ')} --join ${JOINED_ID}`;
+
+      // Act
+      sut(host, due);
+
+      // Assert
+      const args = calls(root)[0]?.args ?? [];
+      const settings = JSON.parse(args[args.indexOf('--settings') + 1] ?? '');
+      expect(args.at(-1)).toBe(prompt);
+      expect(settings).toEqual(
+        sessionSettings(home, due.stateDir, JOIN_ENTRIES),
+      );
+      expect(readJournal(join(home, 'journal'))).toEqual([
+        {
+          kind: 'launch',
+          path: due.path,
+          name: 'toy-T-001-1',
+          item: ITEM,
+          prompt,
+          flags,
+          approvals: due.approvals,
+          stateDir: due.stateDir,
+          hooks: due.hooks,
+          joins: JOINED_ID,
+          at: INSTANT,
+        },
+        expect.objectContaining({ kind: 'session', name: 'toy-T-001-1' }),
+      ]);
+      expect(readdirSync(home)).toEqual(['journal']);
+    });
+
+    it('Given a state directory that holds a status, When its run is joined, Then it throws and nothing is journaled', () => {
+      // Arrange
+      const sut = launchJoin;
+      mkdirSync(due.stateDir);
+      writeFileSync(join(due.stateDir, 'status'), 'YIELDED other build\n');
+
+      // Act / Assert
+      expect(() => sut(host, due)).toThrow(
+        `the state directory already holds a status: ${due.stateDir}`,
+      );
+      expect(readdirSync(home)).toEqual(['run-a1']);
+    });
+  });
+
+  describe('joinedRun', () => {
+    it.each([
+      { given: 'the recorded prompt', prompt: JOIN_PROMPT, runId: JOINED_ID },
+      {
+        given: 'a prompt with more flags and a line of text',
+        prompt: `${JOIN_PROMPT.trimEnd()} --policy integrate=always\nMerge it.\n`,
+        runId: JOINED_ID,
+      },
+      {
+        given: 'a prompt that joins nothing',
+        prompt: `/craft:run ${JOINED_ID}\n`,
+        runId: undefined,
+      },
+    ])(
+      'Given $given, When its run is read, Then it is $runId',
+      ({ prompt, runId }) => {
+        // Arrange
+        const sut = joinedRun;
+
+        // Act
+        const result = sut(prompt);
+
+        // Assert
+        expect(result).toBe(runId);
+      },
+    );
+  });
+
+  describe('the run of a session that joined one', () => {
+    it.each([
+      { name: 'findRunId', read: findRunId },
+      { name: 'runIdIfAny', read: runIdIfAny },
+    ])(
+      'Given a session that joined a run and recorded no event, When $name reads its run, Then it is the one it joined',
+      ({ read }) => {
+        // Arrange
+        const sut = read;
+        const session = { ...SESSION, joins: JOINED_ID };
+
+        // Act
+        const result = sut(home, session);
+
+        // Assert
+        expect(result).toBe(JOINED_ID);
+      },
+    );
   });
 
   const recordSession = (fullId: string, transcript: string): void => {

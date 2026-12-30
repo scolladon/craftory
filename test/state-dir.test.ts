@@ -1,4 +1,5 @@
 import {
+  mkdirSync,
   mkdtempSync,
   readdirSync,
   rmSync,
@@ -13,7 +14,9 @@ import {
   createStateDir,
   holdsStatus,
   readElection,
+  readJoinPrompt,
   readStatus,
+  removeYield,
 } from '../src/state-dir.ts';
 
 const OWNER_ONLY_MODE = 0o700;
@@ -163,6 +166,61 @@ describe('state dir', () => {
 
       // Assert
       expect(result).toBe('BLOCKED build: é\n');
+    });
+  });
+
+  describe('readJoinPrompt', () => {
+    it.each([
+      { given: 'a prompt', content: '/craft:run --join é\n' },
+      { given: 'no prompt', content: undefined },
+    ])(
+      'Given a state dir with $given to join, When it is read, Then its content is returned as written, if any',
+      ({ content }) => {
+        // Arrange
+        const sut = readJoinPrompt;
+        const stateDir = createStateDir(parent);
+        if (content !== undefined)
+          writeFileSync(join(stateDir, 'resume.prompt'), content);
+
+        // Act
+        const result = sut(stateDir);
+
+        // Assert
+        expect(result).toBe(content);
+      },
+    );
+  });
+
+  describe('removeYield', () => {
+    it.each([
+      { given: 'the two files of a yield', files: ['status', 'resume.prompt'] },
+      { given: 'nothing', files: [] },
+    ])(
+      'Given a state dir with $given, When the yield is removed, Then the directory is empty',
+      ({ files }) => {
+        // Arrange
+        const sut = removeYield;
+        const stateDir = createStateDir(parent);
+        for (const file of files) writeFileSync(join(stateDir, file), '');
+
+        // Act
+        sut(stateDir);
+
+        // Assert
+        expect(readdirSync(stateDir)).toEqual([]);
+      },
+    );
+
+    it('Given a status that cannot be removed, When the yield is removed, Then it throws and the prompt is still there', () => {
+      // Arrange
+      const sut = removeYield;
+      const stateDir = createStateDir(parent);
+      mkdirSync(join(stateDir, 'status'));
+      writeFileSync(join(stateDir, 'resume.prompt'), '');
+
+      // Act / Assert
+      expect(() => sut(stateDir)).toThrow('status');
+      expect(readdirSync(stateDir)).toContain('resume.prompt');
     });
   });
 
