@@ -16,7 +16,7 @@
 | M3 | Safety and budget, on a toy repository | ✅ done |
 | M4 | Asks over Remote Control, and the status view | ✅ done |
 | Gate | I1 to I8 shown on the toy repository; the first real project starts here: craftory itself (D6) | ✅ done |
-| M5 | Cuts | 🚧 PB8, PB10 and F-044 done; F-045, F-047 and F-049 can start |
+| M5 | Cuts | 🚧 PB8, PB10, F-044 and F-045 done; F-046 to F-049 can start |
 | M6 to M12 | Resilience, orders, plain engine, lifecycle, measured cuts, acceptance | ⬜ parked, one line each |
 
 > ✅ M0 is done. `npm test` passes locally and in CI on `main`, on Node 22.18.0, 22.x, 24.2.0 and 24.x:
@@ -452,7 +452,7 @@ M6 is sliced just before PB5: M5 leaves no four items of one size to measure.
   - Delivers: the cut mode of an item, `continue` or `compact`: a project default and a per-item override, both set by the owner. It is `continue` when nothing is set. craftory passes it as `--boundaries <mode>` and journals it with the launch, so it is fixed for the run. Today no flag is passed, and a run takes craft's own default, `compact`.
   - Evidence: tests against the stub: with nothing set the launched prompt holds `--boundaries continue`; the project default and the override each change it, and the override wins; a mode changed during a run changes neither its retry nor its resume; `split` is refused with its reason.
   - Not here: `split` (F-045); `auto` (M11).
-- [ ] **F-045** `split`: follow `YIELDED` and join in a new session
+- [x] **F-045** `split`: follow `YIELDED` and join in a new session — [design](docs/design/split-cut-join.md)
   - covers: H3, CUT-3, SCH-3
   - size: M
   - deps: PB8, F-044

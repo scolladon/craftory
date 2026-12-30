@@ -1,5 +1,11 @@
 import { execFileSync } from 'node:child_process';
-import { appendFileSync, readFileSync, writeFileSync } from 'node:fs';
+import {
+  appendFileSync,
+  constants,
+  copyFileSync,
+  readFileSync,
+  writeFileSync,
+} from 'node:fs';
 import { join } from 'node:path';
 import type { SessionSettings } from '../src/session-settings.ts';
 import { endTurn, stateDirIn, writeElection, writeStatus } from './session.ts';
@@ -47,6 +53,9 @@ appendFileSync(
 // Modes `dirty`, `lost` and `crashed`: the same as `unmerged`, but a cleanup ends blocked, writes nothing, or dies.
 // Mode `refused`: the same as `unmerged`, for each session of an item.
 // Mode `forgotten`: the same as `faithful`, but the first session is no longer listed, and a stop of it fails.
+// Mode `split`: the same as `faithful`, but the first two sessions yield, as the ones that were recorded.
+// Mode `yielding`: the same as `split`, but only the first session yields.
+// Mode `joining`: the first session yields, and the second has no status until the test writes it.
 // The other modes are the same as `faithful`, but for a check session, which has no prompt.
 // Modes `hookless` and `envless`: its hooks do not run, or get no env. With `resumed-`, at its resume only.
 // Mode `late`: its first listing has no pid.
@@ -61,6 +70,23 @@ const CHECKED = [
   'copying',
 ];
 const UNMERGED = ['unmerged', 'dirty', 'lost', 'crashed', 'refused'];
+// The launch whose session has no status until the test writes it.
+const WORKING_BY_MODE: Readonly<Record<string, number>> = {
+  working: 0,
+  joining: 1,
+};
+const YIELDS_BY_MODE: Readonly<Record<string, number>> = {
+  split: 2,
+  yielding: 1,
+  joining: 1,
+};
+const RECORDED_YIELDS = join(
+  import.meta.dirname,
+  '..',
+  'docs',
+  'probes',
+  'PB8',
+);
 const recorded = (): readonly (readonly string[])[] =>
   readFileSync(record, 'utf8')
     .trimEnd()
@@ -144,13 +170,28 @@ const endResumed = (launches: readonly (readonly string[])[]): void => {
     writeFileSync(join(stateDirIn(launch), 'status'), FINISHED, { flag: 'wx' });
 };
 
+const yieldAt = (launch: readonly string[], index: number): void => {
+  const recordedAs = join(RECORDED_YIELDS, `state-${index + 1}-`);
+  const stateDir = stateDirIn(launch);
+  copyFileSync(
+    `${recordedAs}resume.prompt.txt`,
+    join(stateDir, 'resume.prompt'),
+  );
+  // craft refuses to write a status over another one.
+  copyFileSync(
+    `${recordedAs}status.txt`,
+    join(stateDir, 'status'),
+    constants.COPYFILE_EXCL,
+  );
+};
+
 const endRunAt = (index: number): void => {
   process.stdout.write(`backgrounded · ${idAt(index)} · ${args[2]}\n`);
   if (isCheck(args)) {
     startCheck(args);
     return;
   }
-  if (mode === 'working' && index === 0) return;
+  if (WORKING_BY_MODE[mode] === index) return;
   endTurn(args, fullIdAt(index));
   if (isCleanup(args)) {
     if (mode !== 'lost' && mode !== 'crashed') report(args);
@@ -162,6 +203,10 @@ const endRunAt = (index: number): void => {
   }
   if (mode === 'blocked' && index === 0) {
     writeStatus(args, BLOCKED);
+    return;
+  }
+  if (index < (YIELDS_BY_MODE[mode] ?? 0)) {
+    yieldAt(args, index);
     return;
   }
   if (args.at(-1)?.endsWith(ELECTING_ITEM))
@@ -193,6 +238,9 @@ if (
     'working',
     'blocked',
     'forgotten',
+    'split',
+    'yielding',
+    'joining',
     ...UNMERGED,
     ...CHECKED,
   ].includes(mode)

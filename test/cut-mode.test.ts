@@ -49,13 +49,14 @@ describe('cutModesFrom', () => {
     { entries: [], expected: {} },
     { entries: ['cut-mode=continue'], expected: { 'cut-mode': 'continue' } },
     { entries: ['cut-mode=compact'], expected: { 'cut-mode': 'compact' } },
+    { entries: ['cut-mode=split'], expected: { 'cut-mode': 'split' } },
     {
       entries: ['cut-mode=compact', 'cut-mode=continue'],
       expected: { 'cut-mode': 'continue' },
     },
     {
-      entries: ['cut-mode-T-001=compact', 'cut-mode-F_2=continue'],
-      expected: { 'cut-mode-T-001': 'compact', 'cut-mode-F_2': 'continue' },
+      entries: ['cut-mode-T-001=split', 'cut-mode-F_2=continue'],
+      expected: { 'cut-mode-T-001': 'split', 'cut-mode-F_2': 'continue' },
     },
   ])(
     'Given the entries $entries, When they are read, Then the last one of each name holds',
@@ -68,21 +69,6 @@ describe('cutModesFrom', () => {
 
       // Assert
       expect(result).toEqual(expected);
-    },
-  );
-
-  it.each(['cut-mode=split', 'cut-mode-T-001=split'])(
-    'Given the entry %s after a good one, When the entries are read, Then it throws and says why split is refused',
-    (entry) => {
-      // Arrange
-      const sut = cutModesFrom;
-
-      // Act / Assert
-      expect(() => sut(['cut-mode=compact', entry])).toThrow(
-        new Error(
-          `split is refused: craftory does not start the next session of a split run, so its item would end blocked: ${entry}`,
-        ),
-      );
     },
   );
 
@@ -111,7 +97,7 @@ describe('cutModesFrom', () => {
       // Act / Assert
       expect(() => sut([entry, 'cut-mode=compact'])).toThrow(
         new Error(
-          `not a cut mode: ${entry}; give cut-mode=continue or compact, or cut-mode-<item>=continue or compact`,
+          `not a cut mode: ${entry}; give cut-mode=continue, compact or split, or cut-mode-<item>=continue, compact or split`,
         ),
       );
     },
@@ -137,8 +123,8 @@ describe('cutModeEntriesOf', () => {
       ],
     },
     {
-      given: 'split, typed by hand for the project and for an item',
-      setting: { cutModes: { 'cut-mode': 'split', 'cut-mode-T-001': 'split' } },
+      given: 'auto, typed by hand for the project and for an item',
+      setting: { cutModes: { 'cut-mode': 'auto', 'cut-mode-T-001': 'auto' } },
       expected: ['cut-mode=continue'],
     },
   ])(
@@ -165,8 +151,10 @@ describe('cutModeOf', () => {
     const pairs = Array.from({ length: RUNS }, () => [pick(), pick()] as const);
     const expected = pairs.map(
       (pair) =>
-        pair.find((value) => value === 'continue' || value === 'compact') ??
-        'continue',
+        pair.find(
+          (value) =>
+            value === 'continue' || value === 'compact' || value === 'split',
+        ) ?? 'continue',
     );
 
     // Act
@@ -183,7 +171,7 @@ describe('cutModeOf', () => {
     );
 
     // Assert
-    expect(new Set(expected).size).toBe(2);
+    expect(new Set(expected).size).toBe(3);
     expect(result).toEqual(expected);
   });
 });

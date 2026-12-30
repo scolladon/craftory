@@ -2122,7 +2122,7 @@ describe('craftory', () => {
       ]);
     });
 
-    it.each(['cut-mode=split', 'cut-mode-T-001=split'])(
+    it.each(['cut-mode=auto', 'cut-mode-T-001=auto'])(
       'Given a terminal and a wider entry then %s, When the policy is changed, Then it throws, asks nothing and nothing changes',
       async (entry) => {
         // Arrange
@@ -2134,7 +2134,7 @@ describe('craftory', () => {
 
         // Act / Assert
         await expect(sut({ ...order, input, output })).rejects.toThrow(
-          `split is refused: craftory does not start the next session of a split run, so its item would end blocked: ${entry}`,
+          `not a cut mode: ${entry}; give cut-mode=continue, compact or split, or cut-mode-<item>=continue, compact or split`,
         );
         expect(questions).toEqual([]);
         expect(readProjects(home)).toEqual(before);
@@ -2143,11 +2143,21 @@ describe('craftory', () => {
     );
 
     it.each([
-      { given: 'compact for all', entry: 'cut-mode=compact' },
-      { given: 'compact for T-001', entry: 'cut-mode-T-001=compact' },
+      { given: 'compact for all', entry: 'cut-mode=compact', mode: 'compact' },
+      {
+        given: 'compact for T-001',
+        entry: 'cut-mode-T-001=compact',
+        mode: 'compact',
+      },
+      { given: 'split for all', entry: 'cut-mode=split', mode: 'split' },
+      {
+        given: 'split for T-001',
+        entry: 'cut-mode-T-001=split',
+        mode: 'split',
+      },
     ])(
-      'Given a project initialised with the cut mode $given, When T-001 is started, Then its prompt holds compact',
-      async ({ entry }) => {
+      'Given a project initialised with the cut mode $given, When T-001 is started, Then its prompt holds $mode',
+      async ({ entry, mode }) => {
         // Arrange
         const sut = invoke;
         await sut(...INIT, '--policy', entry);
@@ -2157,7 +2167,7 @@ describe('craftory', () => {
 
         // Assert
         expect(calls(root)[0]?.args.at(-1)).toMatch(
-          / --boundaries compact T-001$/,
+          new RegExp(` --boundaries ${mode} T-001$`),
         );
       },
     );
@@ -2636,7 +2646,7 @@ describe('craftory', () => {
 
       // Act / Assert
       await expect(sut(...args)).rejects.toThrow(
-        /^usage: craftory init [^\n]+\n {21}\[--engine <engine>\] \[--config <name>\] \[--channel <channel>\]\n {21}\[--policy <action>=<verdict>\|item-cap=<tokens>\|system-cap=<tokens>\|\n {31}estimate-<size>=<tokens>\|estimate-approval=always\|never\|<tokens>\|\n {31}on-blocked=ask\|next\|cut-mode=continue\|compact\|\n {31}cut-mode-<item>=continue\|compact\]\.\.\.\n {7}craftory start \[<item>\]\n {7}craftory accept <item>\n {7}craftory park <item>\n {7}craftory skip <item>\n {7}craftory retry \[--fresh\] \[--cap <tokens>\] <item> \[<message>\]\n {7}craftory pause \[--now\]\n {7}craftory policy \[<action>=<verdict>\|item-cap=<tokens>\|system-cap=<tokens>\|\n {24}estimate-<size>=<tokens>\|estimate-approval=always\|never\|<tokens>\|\n {24}on-blocked=ask\|next\|cut-mode=continue\|compact\|\n {24}cut-mode-<item>=continue\|compact\]\.\.\.\n {7}craftory backlog lint\n {7}craftory preflight\n {7}craftory status$/,
+        /^usage: craftory init [^\n]+\n {21}\[--engine <engine>\] \[--config <name>\] \[--channel <channel>\]\n {21}\[--policy <action>=<verdict>\|item-cap=<tokens>\|system-cap=<tokens>\|\n {31}estimate-<size>=<tokens>\|estimate-approval=always\|never\|<tokens>\|\n {31}on-blocked=ask\|next\|cut-mode=continue\|compact\|split\|\n {31}cut-mode-<item>=continue\|compact\|split\]\.\.\.\n {7}craftory start \[<item>\]\n {7}craftory accept <item>\n {7}craftory park <item>\n {7}craftory skip <item>\n {7}craftory retry \[--fresh\] \[--cap <tokens>\] <item> \[<message>\]\n {7}craftory pause \[--now\]\n {7}craftory policy \[<action>=<verdict>\|item-cap=<tokens>\|system-cap=<tokens>\|\n {24}estimate-<size>=<tokens>\|estimate-approval=always\|never\|<tokens>\|\n {24}on-blocked=ask\|next\|cut-mode=continue\|compact\|split\|\n {24}cut-mode-<item>=continue\|compact\|split\]\.\.\.\n {7}craftory backlog lint\n {7}craftory preflight\n {7}craftory status$/,
       );
     },
   );

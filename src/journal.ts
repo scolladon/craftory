@@ -26,6 +26,8 @@ export type Transition =
       readonly stateDir: string;
       // The hash of the hook copy of the session. The lines written before there was one have none.
       readonly hooks?: string;
+      // The run that this session goes on with. None on the launch that opens a run.
+      readonly joins?: string;
     }
   | {
       readonly kind: 'session';

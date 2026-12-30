@@ -1,3 +1,4 @@
+import type { Approvals } from './approvals.ts';
 import { delay } from './delay.ts';
 import { journalPath } from './home.ts';
 import { appendEvent, type JournalEvent, readJournalSoFar } from './journal.ts';
@@ -15,9 +16,18 @@ export type HandOff = Pick<
 > & {
   // Set on a cleanup: the state directory of the run it cleans.
   readonly cleans?: string;
+  // These two come from the launch of an item: a cleanup has none.
+  readonly approvals?: Approvals;
+  readonly joins?: string;
   readonly session: Of<'session'> | undefined;
   readonly retry: Of<'retry'> | undefined;
   readonly since: readonly JournalEvent[];
+};
+
+// The hand-off of a session that yielded, with the run that the next session joins.
+export type Join = HandOff & {
+  readonly approvals: Approvals;
+  readonly runId: string;
 };
 
 export type Run = HandOff & {
@@ -44,17 +54,19 @@ export const linesOf = (home: string, path: string): readonly JournalEvent[] =>
   );
 
 // A retry opens its launch again: the lines of the attempts before it are out of `since`.
+// One given before this launch opened the session before it, in the same state directory.
 const handOffOf = (
   events: readonly JournalEvent[],
   launch: Opening,
 ): HandOff => {
-  const retry = events
+  const later = events.slice(events.indexOf(launch) + 1);
+  const retry = later
     .filter((event) => event.kind === 'retry')
     .findLast(({ stateDir }) => stateDir === launch.stateDir);
   const session = events
     .filter((event) => event.kind === 'session')
     .findLast(({ name }) => name === launch.name);
-  const since = events.slice(events.indexOf(retry ?? launch) + 1);
+  const since = retry ? later.slice(later.indexOf(retry) + 1) : later;
   return { ...launch, session, retry, since };
 };
 
@@ -115,14 +127,31 @@ export const unsettledRun = (home: string, path: string): Run | undefined => {
   return last && runOf(last);
 };
 
+const yieldedId = (event: JournalEvent): string | undefined =>
+  event.kind === 'status' && event.status.kind === 'yielded'
+    ? event.status.runId
+    : undefined;
+
+// The next session of its run is to launch: this one yielded, or it is a join that nobody saw start.
+export const joinAfter = (last: HandOff): Join | undefined => {
+  const { approvals, joins, session, since } = last;
+  if (approvals === undefined) return undefined;
+  const closing = since.findLast(({ kind }) => CLOSINGS.includes(kind));
+  const unseen = session === undefined ? joins : undefined;
+  const runId = closing === undefined ? unseen : yieldedId(closing);
+  return runId === undefined ? undefined : { ...last, approvals, runId };
+};
+
+// The sessions of a run share its state directory: the time of the launch line tells them apart.
+const isSame = (last: HandOff | undefined, read: HandOff): boolean =>
+  last?.stateDir === read.stateDir &&
+  last.at === read.at &&
+  last.retry?.at === read.retry?.at;
+
 // Since it was read, the run may be settled, then followed by a launch or opened again by a retry.
-export const stillUnsettled = (
-  home: string,
-  { path, stateDir, retry }: Run,
-): Run | undefined => {
-  const last = unsettledRun(home, path);
-  const isSame = last?.stateDir === stateDir && last.retry?.at === retry?.at;
-  return isSame ? last : undefined;
+export const stillUnsettled = (home: string, read: Run): Run | undefined => {
+  const last = unsettledRun(home, read.path);
+  return isSame(last, read) ? last : undefined;
 };
 
 const isCut = (event: JournalEvent): boolean =>
@@ -144,9 +173,9 @@ export const settle = (
   { path, stateDir }: Pick<HandOff, 'path' | 'stateDir'>,
 ): void => appendEvent(journalPath(home), { kind: 'settled', path, stateDir });
 
-const isUnseen = (home: string, { path, stateDir }: HandOff): boolean => {
-  const last = unsettledHandOff(home, path);
-  return last?.stateDir === stateDir && last.session === undefined;
+const isUnseen = (home: string, read: HandOff): boolean => {
+  const last = unsettledHandOff(home, read.path);
+  return isSame(last, read) && last?.session === undefined;
 };
 
 // A launch line with no session line: the session may live, or still be starting.
@@ -165,7 +194,7 @@ export const findLaunched = async (
     await delay(LOOK_INTERVAL_MS);
     if (!isUnseen(home, last)) return;
   }
-  settle(home, last);
+  if (joinAfter(last) === undefined) settle(home, last);
 };
 
 // A launch that never started is the next step itself.

@@ -226,7 +226,7 @@ traced like requirements.
 |---|---|---|---|
 | H1 | a `status` in the state directory before launch | a stale directory | refuses the launch |
 | H2 | `status` reads `FINISHED <url>` | the item is delivered | verifies it with the VCS host, stops the session, marks the item done, elects, starts a fresh session |
-| H3 | `status` reads `YIELDED <run-id> <phase>` | the run stopped at a `split` boundary | journals the hand-off, removes `status` and `resume.prompt`, stops the session, starts a joining session in the same directory with the same state directory |
+| H3 | `status` reads `YIELDED <run-id> <phase>` | the run stopped at a `split` boundary | journals the hand-off, stops the session, waits until its process has exited, removes `status` and `resume.prompt`, starts a joining session in the same directory with the same state directory |
 | H4 | `status` reads `BLOCKED integrate: not merged <pr>`, and `<pr>` is a PR of the project on the VCS host | the PR waits for a merge by hand | stops the session, marks the item `awaiting-merge`, tells the owner, watches the PR |
 | H5 | `status` reads any other `BLOCKED <phase>: <reason>` | the run cannot go on | stops the session, marks the item blocked, tells the owner, applies `on-blocked` |
 | H6 | `status` holds an unknown verb | a newer contract | stops the item, halts the project |
@@ -319,7 +319,7 @@ Each requirement is one checkable statement. Ids are stable: the backlog traces 
   | Launch | Prompt | Where the id comes from |
   |---|---|---|
   | a craft item | `/craft:run`, one `--policy` flag per action, `--boundaries`, `--config`, the item id | SCH-1 |
-  | a join | `/craft:run --join <run-id>` and the same `--policy` flags | the `YIELDED` line; `resume.prompt` must name the same run, else the item is blocked |
+  | a join | `/craft:run`, the `--policy` flags of the launch of the run, `--join <run-id>` | the `YIELDED` line; `resume.prompt` must name the same run, else the item is blocked |
   | a plain item | the item's brief and the protocol block | SCH-1 |
   | a continued run (HND-7) | a fixed text, plus the owner's own words when the owner gave some | — |
   | a cleanup (HND-7, HND-9) | a fixed text with the run id and the name of the state directory of the run to clean | the run key in the session's transcript (HND-8) |
@@ -396,7 +396,8 @@ Each requirement is one checkable statement. Ids are stable: the backlog traces 
   a new state directory, after a system session removed what the old run left.
 - **HND-8** Each run gets a new, empty state directory, used only by that run's sessions.
   craftory records the run id the engine gave the run; for craft it reads the run key the
-  engine prints in the session's transcript.
+  engine prints in the session's transcript. A joining session prints that key with an older
+  time: its run id is the one of `YIELDED`.
 - **HND-9** An item that is `awaiting-merge` holds its PR. craftory watches the PR on the
   VCS host: merged makes the item done, closed makes it blocked. Once the PR is merged, a
   system session removes what the run left: its worktree and its branch.

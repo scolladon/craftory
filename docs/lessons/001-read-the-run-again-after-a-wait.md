@@ -11,13 +11,15 @@ phases: [design, implementation, review]
 kind: trap
 trigger: code reads a run in the journal, then calls claude or gh, reads transcripts, waits or asks the owner, then acts on that run
 evidence:
-  - src/start.ts:194
-  - src/start.ts:549
-  - src/hand-off.ts:119
+  - src/start.ts:226
+  - src/start.ts:527
+  - src/start.ts:632
+  - src/hand-off.ts:152
+  - test/split.test.ts
   - test/hand-off.test.ts
   - test/restart.test.ts
   - test/retry.test.ts
-  - test/cli.test.ts:2583
+  - test/cli.test.ts:2593
   - test/raise.test.ts:143
   - test/estimate.test.ts:595
 source: { run: idempotent-hand-off, phase: review, date: 2026-12-23 }
@@ -49,16 +51,21 @@ given during the read, such as a `park`, was ignored. The review fixed both in `
 The check of the CLI before a launch takes seconds too. In its first version, a `craftory pause --now` given during the
 check of a retry was ignored, and the session was resumed. The review fixed it in `src/start.ts`.
 
+The join of a split run had it again. A start looked for a session with no `session` line at its top only, then stopped the
+last session, which takes seconds. Another start could launch the join in between, and the first one launched it a second
+time. The review fixed it: `joinYielded` looks again right before the launch. It was seen in tests only.
+
 ## Lesson
 
 A run read before a wait can be over after it. `claude agents`, `claude stop`, `gh`, `delay()` and a read of
-the transcripts all take long enough. The state directory names one launch. A retry opens that launch again in the same state
-directory, so the time of the last `retry` line is needed too: both together name one attempt.
+the transcripts all take long enough. The state directory names one run. A split run has one launch
+line for each of its sessions, and a retry opens the last one again, all in the same state directory. So the time of the launch line and the
+time of the last `retry` line are needed too: the three together name one attempt.
 
 ## How to apply
 
 - After each call to `claude` or `gh`, and after each `delay()`, read the run again before a journal line, a stop or a launch.
-- Compare the state directory and the time of the retry line: `stillUnsettled` does both. Not the item, nor the place in the journal.
+- Compare the state directory, the time of the launch line and that of the retry line: `stillUnsettled` does. Not the item, nor the place in the journal.
 - A start also gives way to a newer one: call `refuseReplaced` before each launch, each resume and the stop of a retry.
 - Before a launch, put each check after the last slow read: `refuseToLaunch` and `refusePaused` do. An order of the owner counts too.
 - Test it with a stub that writes the lines of another start during its answer.

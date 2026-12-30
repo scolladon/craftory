@@ -50,7 +50,7 @@ const haltedState = (
   };
 };
 
-const pausedState = (
+export const pausedState = (
   events: readonly JournalEvent[],
   path: string,
 ): ProjectState | undefined => {
