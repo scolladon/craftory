@@ -506,7 +506,7 @@ F-051 is not a cut either: the owner asked for it on 2026-12-30, so that craftor
   - Owner's ruling (2026-12-30, R-340): the first `init` of a path takes `accept=always` from its flag and asks nothing, as for every other setting. The yes is for `policy` and for an `init` on a registered path.
   - Known: `start` does not read the `engine` of an item (until M9). Under `always` a `plain` item and a milestone line are launched as craft runs unless the owner parks them: on this repository, PB5 and M6 to M12.
   - Not here: an end date for the setting; several ids on one `accept`.
-- [ ] **F-051** An id may hold a dot
+- [x] **F-051** An id may hold a dot — [design](docs/design/id-may-hold-a-dot.md)
   - covers: BKL-2, SCH-2
   - size: S
   - deps: F-009, F-011, F-044
