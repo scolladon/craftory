@@ -1,0 +1,49 @@
+$ craftory init --policy push=always --policy propose=always --policy integrate=never --policy external-send=never --policy backlog-write=always --policy item-cap=9000000 --policy system-cap=300000  [2026-12-30T09:53:15.736Z]
+limit: a session runs as your user. It can change the hooks of craftory between two looks, write in its home, or answer its questions. Only a sandbox of the system prevents it.
+limit: a cap and an estimate count what the transcripts hold: 1.8 % under the bill on 21 sessions, 20.8 % on the worst one. The turn in flight is not seen, nor a session with no transcript.
+exit 0  [2026-12-30T09:53:15.738Z]
+$ craftory policy cut-mode=compact  [2026-12-30T09:53:15.810Z]
+push=always
+propose=always
+integrate=never
+teardown=never
+external-send=never
+backlog-write=always
+item-cap=9000000
+system-cap=300000
+on-blocked=ask
+cut-mode=compact
+limit: a session runs as your user. It can change the hooks of craftory between two looks, write in its home, or answer its questions. Only a sandbox of the system prevents it.
+limit: a cap and an estimate count what the transcripts hold: 1.8 % under the bill on 21 sessions, 20.8 % on the worst one. The turn in flight is not seen, nor a session with no transcript.
+applies from the next craftory start
+exit 0  [2026-12-30T09:53:15.813Z]
+$ craftory policy  [2026-12-30T09:53:15.883Z]
+push=always
+propose=always
+integrate=never
+teardown=never
+external-send=never
+backlog-write=always
+item-cap=9000000
+system-cap=300000
+on-blocked=ask
+cut-mode=compact
+limit: a session runs as your user. It can change the hooks of craftory between two looks, write in its home, or answer its questions. Only a sandbox of the system prevents it.
+limit: a cap and an estimate count what the transcripts hold: 1.8 % under the bill on 21 sessions, 20.8 % on the worst one. The turn in flight is not seen, nor a session with no transcript.
+exit 0  [2026-12-30T09:53:15.884Z]
+$ craftory preflight  [2026-12-30T09:54:15.390Z]
+Starting background service…
+note: woke session a1d9557b with its saved options (--name, --settings, --remote-control, --model).
+exit 0  [2026-12-30T09:54:20.744Z]
+$ craftory start T-007  [2026-12-30T09:54:25.022Z]
+T-007: no estimate: no finished item of size S, craftory policy estimate-S=<tokens> sets a default; cap 9000000 tokens; no past error yet
+Starting background service…
+craftory-toy-T-007-1 waits on a background task: Design doc for swapCase
+craftory-toy-T-007-1 waits on a background task: Plan for swapCase
+craftory-toy-T-007-1 waits on a background task: Implement swapCase part 1
+craftory-toy-T-007-1 waits on a background task: Refresh README function count
+craftory-toy-T-007-1 waits on a background task: Tick T-007 backlog entry
+craftory-toy is waiting: T-007 is blocked: BLOCKED propose: unit: propose (pull request for feat/swap-case) reason: origin's push URL is a local path, so the push did not reach GitHub and gh pr create failed: "Head ref must be a branch". The run did not push to any URL other than the configured one.
+  ends with: craftory retry, accept, skip or park <item>
+ERROR T-007 is blocked: BLOCKED propose: unit: propose (pull request for feat/swap-case) reason: origin's push URL is a local path, so the push did not reach GitHub and gh pr create failed: "Head ref must be a branch". The run did not push to any URL other than the configured one.
+exit 1  [2026-12-30T10:01:42.235Z]

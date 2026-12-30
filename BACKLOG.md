@@ -16,7 +16,7 @@
 | M3 | Safety and budget, on a toy repository | ✅ done |
 | M4 | Asks over Remote Control, and the status view | ✅ done |
 | Gate | I1 to I8 shown on the toy repository; the first real project starts here: craftory itself (D6) | ✅ done |
-| M5 | Cuts | 🚧 PB8 and F-044 done; PB10, F-045 and F-049 can start |
+| M5 | Cuts | 🚧 PB8, PB10 and F-044 done; F-045, F-047 and F-049 can start |
 | M6 to M12 | Resilience, orders, plain engine, lifecycle, measured cuts, acceptance | ⬜ parked, one line each |
 
 > ✅ M0 is done. `npm test` passes locally and in CI on `main`, on Node 22.18.0, 22.x, 24.2.0 and 24.x:
@@ -436,13 +436,14 @@ M6 is sliced just before PB5: M5 leaves no four items of one size to measure.
   - Delivers: one toy craft run in `--boundaries split`, joined by hand in a new `--bg` session with the same state directory, and a record of what each session leaves. One toy item is about $2: the owner's yes first.
   - Evidence: the total of craft's metrics for the run is compared with the sum of the transcripts of its sessions, and the gap is stated. The record holds a real `YIELDED` line, a real `resume.prompt`, and the run record before and after the join. It lands by PR.
   - Record: `docs/probes/PB8.md`, on CLI 2.1.358: two joins, three sessions, $2.12. craft's rows hold the sub-agents of the three sessions to the token, and leave out the main thread, 86.6 % of the run. Its miner and craftory's meter match the transcripts, 6,638,546 tokens; the transcripts are 3.4 % under Claude Code's own total. For F-045: `findRunId` finds no run id in a joining session. The evidence is in `docs/probes/PB8/`.
-- [ ] **PB10** Probe: `compact` in a `--bg` session, with the auto-compact window
+- [x] **PB10** Probe: `compact` in a `--bg` session, with the auto-compact window
   - covers: CUT-3, CUT-5, CUT-7
   - size: S
   - deps: none
   - engine: plain
   - Delivers: a record of a `compact` run in a `--bg` session with an auto-compact window in its inline settings. The case without the window is shown already: `docs/probes/F-041/ledger.txt` holds `compacted 129256->31175`, on CLI 2.1.358. One toy item is about $2: the owner's yes first.
   - Evidence: the window reaches the session: it compacts at the size the window sets. The run record shows what each boundary then did: compacted, or not and why. The record lands by PR.
+  - Record: `docs/probes/PB10.md`, on CLI 2.1.358: one item, $1.80. With `"autoCompactWindow": 140000` in the inline settings the session compacted at 108,504 and 106,897 tokens. Both boundaries read `not compacted`, at 86,665 and 96,553, under craft's floor of 120,000. A window under about 153,000 fires before that floor, so no fixed boundary can compact. The evidence is in `docs/probes/PB10/`.
 - [x] **F-044** Cut mode: a project default and a per-item override — [design](docs/design/cut-mode-default-override.md)
   - covers: CUT-2, CUT-3, CUT-4
   - size: M
