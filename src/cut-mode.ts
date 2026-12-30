@@ -1,7 +1,7 @@
 import type { Project } from './registry.ts';
 
 // What a run does when its engine reaches a boundary between two phases.
-export type CutMode = 'continue' | 'compact';
+export type CutMode = 'continue' | 'compact' | 'split';
 
 // The mode of each entry of the policy, by the name of the entry.
 export type CutModes = Readonly<Record<string, string>>;
@@ -10,24 +10,20 @@ type Setting = Pick<Project, 'cutModes'>;
 
 const PROJECT_ENTRY = 'cut-mode';
 const DEFAULT: CutMode = 'continue';
-const SPLIT = 'split';
 const ENTRY = /^(cut-mode(?:-\w[\w-]*)?)=(\w+)$/;
 
 const isCutMode = (mode: string | undefined): mode is CutMode =>
-  mode === 'continue' || mode === 'compact';
+  mode === 'continue' || mode === 'compact' || mode === 'split';
 
 export const isCutModeEntry = (entry: string): boolean =>
   entry.startsWith(PROJECT_ENTRY);
 
-const refusalOf = (entry: string, mode: string | undefined): string =>
-  mode === SPLIT
-    ? `split is refused: craftory does not start the next session of a split run, so its item would end blocked: ${entry}`
-    : `not a cut mode: ${entry}; give cut-mode=continue or compact, or cut-mode-<item>=continue or compact`;
+const refusalOf = (entry: string): string =>
+  `not a cut mode: ${entry}; give cut-mode=continue, compact or split, or cut-mode-<item>=continue, compact or split`;
 
 const cutModeFrom = (entry: string): readonly [string, CutMode] => {
   const [, name, mode] = ENTRY.exec(entry) ?? [];
-  if (name === undefined || !isCutMode(mode))
-    throw new Error(refusalOf(entry, mode));
+  if (name === undefined || !isCutMode(mode)) throw new Error(refusalOf(entry));
   return [name, mode];
 };
 
