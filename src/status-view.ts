@@ -18,6 +18,7 @@ import { approvalState, pendingEstimate } from './estimate.ts';
 import { needsApproval } from './estimate-settings.ts';
 import {
   type HandOff,
+  joinAfter,
   lastHandOff,
   openRun,
   promptAfter,
@@ -262,13 +263,13 @@ const isStop = (event: JournalEvent): event is Stopped =>
   event.kind === 'awaiting-merge';
 
 // A retry gives its item no new standing. A line lost from the backlog is no proof that its item is done.
-const stoppedIn = ({ home, scope }: Read): readonly Stopped[] => {
+const stoppedIn = ({ building, home, scope }: Read): readonly Stopped[] => {
   const { events, path } = scope;
-  const retried = openRun(home, path)?.item;
+  const retried = openRun(home, path) ?? (building && joinAfter(building));
   return events
     .filter(isStop)
     .filter((event) => standingEvent(events, path, event.item) === event)
-    .filter(({ item }) => item !== retried && !isTicked(scope, item));
+    .filter(({ item }) => item !== retried?.item && !isTicked(scope, item));
 };
 
 // A retry is refused until then.

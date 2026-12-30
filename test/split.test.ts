@@ -1,5 +1,11 @@
 import { once } from 'node:events';
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  appendFileSync,
+  mkdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { basename, join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { offerOf } from '../src/estimate.ts';
@@ -8,6 +14,7 @@ import type * as Journal from '../src/journal.ts';
 import type { Transition } from '../src/journal.ts';
 import { orderRetry } from '../src/retry.ts';
 import { start } from '../src/start.ts';
+import { removeYield } from '../src/state-dir.ts';
 import { statusView } from '../src/status-view.ts';
 import { answerBefore, calls } from './claude.ts';
 import { startProcess } from './process.ts';
@@ -107,6 +114,10 @@ describe('a split run', () => {
       prompt: JOIN_PROMPT,
       joins: RUN_ID,
     };
+  };
+  const joinCall = (): readonly string[] => {
+    const [option = '', flag = '', , ...rest] = launches()[0] ?? [];
+    return [option, flag, 'toy-T-001-2', ...rest.slice(0, -1), JOIN_PROMPT];
   };
   const order = (
     mode: 'continue' | 'fresh',
@@ -276,6 +287,73 @@ describe('a split run', () => {
     expect([before, launches().length]).toEqual([1, 2]);
     writeFileSync(join(stateDir(), 'status'), 'DONE\n');
     await toEnd(started);
+  });
+
+  it('Given a join that another start launches while the last session is looked at, When start goes on, Then it waits for that session and launches nothing', async () => {
+    // Arrange
+    const sut = start;
+    open('joining');
+    await killAt('after', STATUS_LINE);
+    removeYield(stateDir());
+    scene.meanwhile('agents', joinLine());
+    // The stub lists the session of each launch in this record.
+    appendFileSync(
+      join(scene.root, 'calls'),
+      `${JSON.stringify({ args: joinCall() })}\n`,
+    );
+
+    // Act
+    const started = go(sut(scene.run));
+    await nextPolls(2);
+    const { length } = launches();
+    writeFileSync(join(stateDir(), 'status'), `FINISHED ${PULL_REQUEST}\n`);
+
+    // Assert
+    expect(await toEnd(started)).toBe('ended');
+    expect(length).toBe(2);
+    expect(countOf('launch')).toBe(2);
+    expect(countOf('done')).toBe(1);
+  });
+
+  it('Given a join that wrote its status and whose session is not found, When craftory is started again, Then the status is kept and nothing is launched', async () => {
+    // Arrange
+    const sut = start;
+    open('joining');
+    await killAt('before', LAUNCH_LINE + 1);
+    const file = join(stateDir(), 'status');
+    const status = `FINISHED ${PULL_REQUEST}\n`;
+    writeFileSync(file, status);
+    answerBefore(scene.run.claude, scene.root, { agents: { text: '[]' } });
+
+    // Act
+    const end = await toEnd(sut(scene.run));
+
+    // Assert
+    expect(end).toBe(
+      `the state directory already holds a status: ${stateDir()}`,
+    );
+    expect(readFileSync(file, 'utf8')).toBe(status);
+    expect(launches()).toHaveLength(2);
+  });
+
+  it('Given a halted item that was retried, When its resumed session yields, Then its run is joined', async () => {
+    // Arrange
+    const sut = start;
+    open('split');
+    await killAt('after', SESSION_LINE);
+    const { append, path } = scene;
+    const dir = stateDir();
+    append({ kind: 'halted', path, item: ITEM, reason: 'unknown status' });
+    append({ kind: 'settled', path, stateDir: dir });
+    append({ kind: 'retry', path, stateDir: dir, origin: 'cli' });
+    append({ kind: 'resume', path, fullId: sessionIdOf(1), cause: 'retry' });
+
+    // Act
+    const end = await toEnd(sut({ ...scene.run, item: ITEM }));
+
+    // Assert
+    expect(end).toBe('ended');
+    expect(prompts()).toEqual([promptOf(ITEM), JOIN_PROMPT, JOIN_PROMPT]);
   });
 
   it('Given a join whose session is listed late, When craftory is started again, Then it is found and nothing is launched', async () => {

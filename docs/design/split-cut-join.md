@@ -135,31 +135,49 @@ Three readers assumed one launch for each state directory. Each gives a wrong re
 ### `src/start.ts`
 
 ```ts
-// A pause takes effect at the end of a session.
+// A pause takes effect at the end of a session, and the next start joins the run.
+// A halt cannot hold it back: the one of an item that was retried still stands.
 const dueJoin = (run: Ordered): Join | undefined => {
   refuseReplaced(run);
-  if (heldIn(run) !== undefined) return undefined;
-  const last = unsettledHandOff(run.home, run.project.path);
+  const { home, project } = run;
+  const events = readJournalSoFar(journalPath(home));
+  if (pausedState(events, project.path) !== undefined) return undefined;
+  const last = unsettledHandOff(home, project.path);
   return last && joinAfter(last);
 };
 
+// Launches nothing when the session of the join was found, or when an order holds it back.
+const launchDue = (run: Ordered): void => {
+  const join = dueJoin(run);
+  if (join === undefined) return;
+  const halt = changedCopyHalt(run.home, join);
+  if (halt !== undefined) {
+    haltJoin(run.home, join, halt);
+    return;
+  }
+  const { item, runId, session, stateDir } = join;
+  console.log(`the run ${runId} of ${item} goes on in a new session`);
+  // With no session line, a status is the one of the join itself, and nobody read it.
+  if (session !== undefined) removeYield(stateDir);
+  launchJoin(run, join);
+};
+
 const joinYielded = async (run: Ordered): Promise<void> => {
-  while (dueJoin(run) !== undefined) {
+  let due = dueJoin(run);
+  while (due !== undefined) {
+    const { path, stateDir } = due;
     await refuseFailingCli(run);
-    const join = dueJoin(run);                       // read again: the check takes seconds
-    if (join === undefined) return;
-    const halt = changedCopyHalt(run.home, join);
-    if (halt !== undefined) return haltJoin(run.home, join, halt);   // the `halted` line, then `settled`
-    console.log(`the run ${join.runId} of ${join.item} goes on in a new session`);
-    removeYield(join.stateDir);
-    launchJoin(run, join);
-    await handedOff(run, join.stateDir);
+    // Another start may have launched this join since.
+    await findLaunched(run.claude, run.home, path);
+    launchDue(run);
+    await handedOff(run, stateDir);
     await recordEnd(run);
+    due = dueJoin(run);
   }
 };
 ```
 
-From the second `dueJoin` to the launch line there is no wait.
+From the `dueJoin` of `launchDue` to the launch line there is no wait.
 
 | Symbol, line today | Change |
 |---|---|
@@ -191,6 +209,7 @@ From the second `dueJoin` to the launch line there is no wait.
 | alive | One look finds it. Its line is written. Nothing is launched |
 | still starting | A later look of the ten finds it |
 | never started | After ten looks the join is launched again, with the same prompt. Its line follows the first one, with the same name |
+| not found, but a `status` is there | `start` throws and launches nothing: nobody has read that status, and it is kept |
 | not known: the listing fails or prints nothing | `start` throws and launches nothing (R-144). The join stays due |
 
 - **Journal before files** (HND-5): the only change of a file comes at step 5, after the `status` line.

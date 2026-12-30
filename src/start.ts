@@ -63,6 +63,7 @@ import {
   heldState,
   isPassedOver,
   type ProjectState,
+  pausedState,
   restingState,
   tell,
   tellPassedOver,
@@ -486,10 +487,13 @@ const handedOff = async (run: Ordered, stateDir: string): Promise<void> => {
 };
 
 // A pause takes effect at the end of a session, and the next start joins the run.
+// A halt cannot hold it back: the one of an item that was retried still stands.
 const dueJoin = (run: Ordered): Join | undefined => {
   refuseReplaced(run);
-  if (heldIn(run) !== undefined) return undefined;
-  const last = unsettledHandOff(run.home, run.project.path);
+  const { home, project } = run;
+  const events = readJournalSoFar(journalPath(home));
+  if (pausedState(events, project.path) !== undefined) return undefined;
+  const last = unsettledHandOff(home, project.path);
   return last && joinAfter(last);
 };
 
@@ -498,19 +502,33 @@ const haltJoin = (home: string, join: Join, halt: Transition): void => {
   settle(home, join);
 };
 
+// Launches nothing when the session of the join was found, or when an order holds it back.
+const launchDue = (run: Ordered): void => {
+  const join = dueJoin(run);
+  if (join === undefined) return;
+  const halt = changedCopyHalt(run.home, join);
+  if (halt !== undefined) {
+    haltJoin(run.home, join, halt);
+    return;
+  }
+  const { item, runId, session, stateDir } = join;
+  console.log(`the run ${runId} of ${item} goes on in a new session`);
+  // With no session line, a status is the one of the join itself, and nobody read it.
+  if (session !== undefined) removeYield(stateDir);
+  launchJoin(run, join);
+};
+
 const joinYielded = async (run: Ordered): Promise<void> => {
-  while (dueJoin(run) !== undefined) {
+  let due = dueJoin(run);
+  while (due !== undefined) {
+    const { path, stateDir } = due;
     await refuseFailingCli(run);
-    const join = dueJoin(run);
-    if (join === undefined) return;
-    const halt = changedCopyHalt(run.home, join);
-    if (halt !== undefined) return haltJoin(run.home, join, halt);
-    const { item, runId, stateDir } = join;
-    console.log(`the run ${runId} of ${item} goes on in a new session`);
-    removeYield(stateDir);
-    launchJoin(run, join);
+    // Another start may have launched this join since.
+    await findLaunched(run.claude, run.home, path);
+    launchDue(run);
     await handedOff(run, stateDir);
     await recordEnd(run);
+    due = dueJoin(run);
   }
 };
 

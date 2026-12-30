@@ -148,6 +148,11 @@ describe('statusView', () => {
     stateDir: stateDirOf(item),
     origin: 'cli',
   });
+  const yielded = (): Transition => ({
+    kind: 'status',
+    path: scene.path,
+    status: { kind: 'yielded', runId: RUN_ID, phase: 'build' },
+  });
   const discarded = (item: string, runId?: string): Transition => ({
     kind: 'discard',
     path: scene.path,
@@ -320,6 +325,15 @@ describe('statusView', () => {
     {
       given: 'a blocked item that a retry builds again',
       events: () => [...run('T-001', blocked('T-001')), retried('T-001')],
+      lines: [],
+    },
+    {
+      given: 'a blocked item that a retry built again until it yielded',
+      events: () => [
+        ...run('T-001', blocked('T-001')),
+        retried('T-001'),
+        yielded(),
+      ],
       lines: [],
     },
   ])(
