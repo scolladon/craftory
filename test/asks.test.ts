@@ -10,12 +10,12 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { pendingAsks, recordAsks } from '../src/asks.ts';
-import { isAtBoundary } from '../src/boundary.ts';
+import { awaitedBoundary } from '../src/boundary.ts';
 import { appendEvent, readJournalSoFar } from '../src/journal.ts';
 import type { RecordedEvent } from '../src/recorder.ts';
 import type { ListedSession } from '../src/session-host.ts';
 
-vi.mock(import('../src/boundary.ts'), () => ({ isAtBoundary: vi.fn() }));
+vi.mock(import('../src/boundary.ts'), () => ({ awaitedBoundary: vi.fn() }));
 
 const OTHER_ID = '0a8cdda2-9f00-4096-a4be-0dbcfe47995b';
 const SUBAGENT = 'a7e00773686aa29f4';
@@ -108,7 +108,7 @@ describe('asks', () => {
     home = join(root, 'home');
     mkdirSync(home);
     vi.useFakeTimers({ toFake: ['Date'] });
-    vi.mocked(isAtBoundary).mockReset().mockReturnValue(false);
+    vi.mocked(awaitedBoundary).mockReset();
   });
 
   afterEach(() => {
@@ -380,7 +380,11 @@ describe('asks', () => {
     it('Given a turn that ended at a boundary, When the boundary is crossed later, Then the ask is raised then, and not before', () => {
       // Arrange
       const sut = recordAsks;
-      vi.mocked(isAtBoundary).mockReturnValueOnce(true);
+      vi.mocked(awaitedBoundary).mockReturnValueOnce({
+        runId: 'capitalize-text',
+        phase: 'documentation',
+        mode: 'compact',
+      });
 
       // Act
       lookSince(sut, ENDED);
@@ -390,7 +394,7 @@ describe('asks', () => {
       // Assert
       expect(atBoundary).toEqual([]);
       expect(pending()).toEqual(PROSE);
-      expect(isAtBoundary).toHaveBeenCalledWith(home, RUN);
+      expect(awaitedBoundary).toHaveBeenCalledWith(home, RUN);
     });
 
     it('Given a turn that ended, When it is looked at before 60 s and after its ask, Then its boundary is read once', () => {
@@ -402,7 +406,7 @@ describe('asks', () => {
         lookSince(sut, ENDED, { after });
 
       // Assert
-      expect(isAtBoundary).toHaveBeenCalledOnce();
+      expect(awaitedBoundary).toHaveBeenCalledOnce();
       expect(journal()).toHaveLength(1);
     });
 

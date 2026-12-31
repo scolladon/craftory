@@ -15,7 +15,7 @@ evidence:
 source: { run: cleanup-by-system-session, phase: review, date: 2026-12-24 }
 status: active
 supersedes: []
-last-verified: 2026-12-30
+last-verified: 2026-12-31
 ---
 # 002 — Refuse an order before its line is written
 

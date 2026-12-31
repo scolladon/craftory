@@ -2,6 +2,7 @@ import { askLine, pendingAsks, recordAsks } from './asks.ts';
 import { autoAcceptOf } from './auto-accept.ts';
 import { readItems } from './backlog.ts';
 import { recordBacklog } from './backlog-record.ts';
+import type { Boundary } from './boundary.ts';
 import { cappedOutcome, excessOf, itemBudget, refuseSpent } from './budget.ts';
 import { capsOf } from './caps.ts';
 import {
@@ -82,6 +83,7 @@ import {
   stopSession,
 } from './session-host.ts';
 import { silenceOf } from './silence.ts';
+import { resumeStalled, stalledBoundary } from './stall.ts';
 import {
   type Election,
   holdsStatus,
@@ -370,7 +372,7 @@ const silentRunAtNextLook = async (
 const resumeRun = (
   run: Ordered,
   stopped: Run,
-  resume: typeof resumeCrashed | typeof resumeRetried,
+  resume: (claude: string, home: string, run: Run) => void,
 ): void => {
   const { claude, home } = run;
   if (silentRun(run, stopped.stateDir) === undefined) return;
@@ -382,7 +384,7 @@ const resumeRun = (
 const stopAndExit = async (
   run: Ordered,
   old: Run,
-  cause: 'retry' | 'discard',
+  cause: 'retry' | 'discard' | 'stall',
 ): Promise<void> => {
   const { claude, home } = run;
   const pid = pidOf(claude, old.fullId);
@@ -471,6 +473,51 @@ const tellLook = (
   return { silence, asks: [...told.asks, ...asks.map(({ since }) => since)] };
 };
 
+const stalledNow = (
+  run: Ordered,
+  open: Run,
+  listed: ListedSession | undefined,
+): Boundary | undefined =>
+  canAsk(run, open, listed)
+    ? stalledBoundary(run.home, run.project, open, listed)
+    : undefined;
+
+// The line is the one of a yield whose status was read: the join follows it.
+const yieldStalled = async (
+  run: Ordered,
+  open: Run,
+  { runId, phase }: Boundary,
+): Promise<void> => {
+  const { name, path } = open;
+  console.log(`${name} stops: it stalled at the boundary before ${phase}`);
+  const status = { kind: 'yielded', runId, phase } as const;
+  appendEvent(journalPath(run.home), { kind: 'status', path, status });
+  await settleRun(run, open);
+};
+
+const continueStalled = async (
+  run: Ordered,
+  open: Run,
+  boundary: Boundary,
+): Promise<void> => {
+  await stopAndExit(run, open, 'stall');
+  resumeRun(run, open, resumeStalled(boundary));
+};
+
+const passStalled = async (
+  run: Ordered,
+  open: Run,
+  listed: ListedSession | undefined,
+): Promise<void> => {
+  if (stalledNow(run, open, listed) === undefined) return;
+  await refuseFailingCli(run);
+  // The session may have gone on during the check.
+  const boundary = stalledNow(run, open, listed);
+  if (boundary === undefined) return;
+  const pass = boundary.mode === 'split' ? yieldStalled : continueStalled;
+  await pass(run, open, boundary);
+};
+
 const handedOff = async (run: Ordered, stateDir: string): Promise<void> => {
   let told: Told = { silence: undefined, asks: [] };
   let deadLooks = 0;
@@ -483,6 +530,7 @@ const handedOff = async (run: Ordered, stateDir: string): Promise<void> => {
       await resumeDead(run, open);
       deadLooks = 0;
     }
+    await passStalled(run, open, listed);
     open = await silentRunAtNextLook(run, stateDir);
   }
 };

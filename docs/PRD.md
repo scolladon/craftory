@@ -232,13 +232,13 @@ traced like requirements.
 | H5 | `status` reads any other `BLOCKED <phase>: <reason>` | the run cannot go on | stops the session, marks the item blocked, tells the owner, applies `on-blocked` |
 | H6 | `status` holds an unknown verb | a newer contract | stops the item, halts the project |
 | H7 | no `status`, the session waits for input | an ask | journals it and shows it in `status`; the session itself carries it to the owner (ASK-3) |
-| H8 | no `status`, the turn ended, the run record's last line is a `compact` boundary | a compaction is in flight | waits; continues the run when no crossing follows within the stall delay |
+| H8 | no `status`, the turn ended, the run record's last line is a `compact` boundary | a compaction is in flight | waits; when no crossing follows within the stall delay, continues the run once for that boundary, through HND-7: stop, exit, resume of the same session with a fixed message. A boundary still not crossed after that is told as the ask of H10 |
 | H9 | no `status`, the turn ended, a background task is alive | the orchestrator waits on a sub-agent | waits |
 | H10 | no `status`, the turn ended, nothing runs, no boundary pending | a question in prose, or a stall | raises an ask once the state has held for the prose delay; a plain session gets one reminder first |
 | H11 | no `status`, the session is dead, craftory did not stop it | a crash | leaves it to the supervisor for the grace period, then resumes it once it stays stopped |
 | H12 | no `status`, the session is stopped, craftory stopped it | a cap, an order or a safety stop | nothing, until the owner decides |
 | H13 | no `status`, liveness unknown | a listing gap | nothing |
-| H14 | no `status`, the turn ended, the run record's last line is a `split` boundary | a yield whose status write failed | journals it and joins as H3 does, with the run id from the run record |
+| H14 | no `status`, the turn ended, the run record's last line is a `split` boundary | a yield whose status write failed | after the stall delay, once for that boundary: journals it and joins as H3 does, with the run id from the run record. That last line must open with the id craftory knows for the run; with any other id there is no boundary and the owner gets the ask of H10. A boundary still not crossed after the join is told as the ask of H10 |
 
 ```mermaid
 sequenceDiagram
@@ -390,9 +390,11 @@ Each requirement is one checkable statement. Ids are stable: the backlog traces 
   hand-off neither starts two sessions nor loses the next step.
 - **HND-6** craftory keeps the engine's rationale and every prompt it launched in its
   journal.
-- **HND-7** A retry, a raised cap and a reminder continue the same run. craftory removes the
-  old `status`, stops the session, waits until its process has exited, and resumes it by its
-  full id with a message (E19). A resume that answers another id started a copy: craftory
+- **HND-7** A retry, a raised cap, a reminder and a stalled `compact` boundary (CUT-5)
+  continue the same run. craftory removes the old `status` (a stalled boundary has none to
+  remove), stops the session, waits until its process has exited, and resumes it by its
+  full id with a message (E19). The resume of a stalled boundary does not count against the
+  resume limit. A resume that answers another id started a copy: craftory
   stops it. It never starts a second run of an item whose run is open (E18).
   `retry --fresh` discards the old run first; the discard is done by a system session on
   the owner's order. When the engine already closed the run (H4), a retry is a fresh run in
@@ -420,7 +422,11 @@ has data (CUT-8).
   2026-12-15 that it changes only after one real run per mode is measured (PB5). E11 models
   `continue` as the costliest, so M5 ends on PB5.
 - **CUT-5** A `compact` boundary with no crossing in the run record after the stall delay
-  (a setting, 5 min by default) is continued through HND-7.
+  is continued through HND-7. A `split` boundary with no crossing after the delay is joined
+  (H14). Each boundary is continued or joined once. The delay runs from the recorded end of
+  the turn. It is the entry `stall-delay=<minutes>` of `craftory policy` and of `--policy` at
+  `init`, from 1 to 9999, 5 with none set. A change holds from the next `craftory start` and
+  asks for no yes.
 - **CUT-6** craftory records per item: mode, each boundary's outcome as the engine reports
   it, number of sessions, tokens of the main thread and of sub-agents, work time, owner
   wait. `craftory cuts` compares the modes on finished items of the same size. A `compact`

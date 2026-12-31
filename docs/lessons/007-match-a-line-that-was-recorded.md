@@ -7,13 +7,14 @@ phases: [design, planning, implementation]
 kind: trap
 trigger: code matches a line or a field that craft or claude writes, such as the run record, an event or the listing
 evidence:
-  - src/boundary.ts:5
-  - test/boundary.test.ts:41
-  - test/boundary.test.ts:118
+  - src/boundary.ts:16
+  - test/boundary.test.ts:38
+  - test/boundary.test.ts:124
+  - test/boundary.test.ts:155
 source: { run: asks-detected-in-time, phase: planning, date: 2026-12-28 }
 status: active
 supersedes: []
-last-verified: 2026-12-30
+last-verified: 2026-12-31
 ---
 # 007 — Match a line that was recorded, not the line of a spec
 
@@ -37,6 +38,9 @@ A spec names the token, not the line around it. A test on a line typed from the 
 
 ## Evidence
 
-- `PENDING` in `src/boundary.ts` matches the whole last line, with the run id and the phase.
+- `PENDING` in `src/boundary.ts` matches the whole last line, with the run id and the phase, and gives the run id,
+  the phase after the boundary and the mode.
 - `test/boundary.test.ts`: the test titled "Given a recorded run record that ends with the boundary before a phase"
   reads `docs/probes/PB12/steps.jsonl`, and fails with the first pattern of the design.
+- `test/boundary.test.ts`: the tests titled "Given the recorded $file up to its line $line" read a `compact` boundary of
+  `docs/probes/F-041/ledger.txt` and a `split` one of `docs/probes/PB8/ledger-1.txt`, each with its crossing.

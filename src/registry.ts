@@ -25,6 +25,8 @@ export type Project = {
   readonly autoAccept?: AutoAccept;
   // The records written before there were cut modes have none.
   readonly cutModes?: CutModes;
+  // In minutes. The records written before there was a stall delay have none.
+  readonly stallDelay?: number;
 };
 
 type Registry = Readonly<Record<string, Project>>;

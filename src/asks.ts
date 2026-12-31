@@ -1,5 +1,5 @@
 import { isDeepStrictEqual } from 'node:util';
-import { isAtBoundary } from './boundary.ts';
+import { awaitedBoundary } from './boundary.ts';
 import type { Run } from './hand-off.ts';
 import { journalPath } from './home.ts';
 import { appendEvent, readJournalSoFar } from './journal.ts';
@@ -16,7 +16,7 @@ export type AskKind =
   'question' | 'permission' | 'sandbox' | 'dialog' | 'prose';
 export type Ask = { readonly ask: AskKind; readonly since: string };
 
-type AskedRun = Pick<Run, 'path' | 'fullId' | 'at'>;
+type AskedRun = Pick<Run, 'path' | 'fullId' | 'at' | 'joins'>;
 type NamedRun = Pick<Run, 'name' | 'shortId'>;
 
 const QUESTION_TOOL = 'AskUserQuestion';
@@ -86,7 +86,7 @@ const listedAsks = (
   return [known ?? { ask: kind, since: new Date().toISOString() }];
 };
 
-const endedTurn = (events: readonly RecordedEvent[]): readonly Ask[] => {
+export const endedTurn = (events: readonly RecordedEvent[]): readonly Ask[] => {
   const last = lastOfMainThread(events);
   if (last?.payload.hook_event_name !== 'Stop') return [];
   if (last.payload.background_tasks?.[0] !== undefined) return [];
@@ -108,17 +108,23 @@ export const pendingAsks = (home: string, fullId: string): readonly Ask[] => {
 const isIn = (asks: readonly Ask[], { since }: Ask): boolean =>
   asks.some((ask) => ask.since === since);
 
+// The session did nothing since its turn ended, and for that long.
+export const hasHeld = (
+  { status = IDLE }: ListedSession,
+  { since }: Ask,
+  delayMs: number,
+): boolean => status === IDLE && Date.now() - Date.parse(since) >= delayMs;
+
 // The boundary is read last: it takes a call to git and a read of the transcript.
 const isDue = (
   home: string,
   run: AskedRun,
-  { status = IDLE }: ListedSession,
-  { ask, since }: Ask,
+  listed: ListedSession,
+  ask: Ask,
 ): boolean => {
-  if (ask !== 'prose') return true;
-  if (status !== IDLE) return false;
-  if (Date.now() - Date.parse(since) < PROSE_DELAY_MS) return false;
-  return !isAtBoundary(home, run);
+  if (ask.ask !== 'prose') return true;
+  if (!hasHeld(listed, ask, PROSE_DELAY_MS)) return false;
+  return awaitedBoundary(home, run) === undefined;
 };
 
 const openAsks = (
