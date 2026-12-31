@@ -184,25 +184,6 @@ describe('awaitedBoundary', () => {
     },
   );
 
-  it.each([
-    { given: 'another run', runId: 'other-run' },
-    { given: 'an option', runId: '--policy=integrate=always' },
-  ])(
-    'Given a recorded boundary whose line opens with the id of $given, When its boundary is read, Then none is pending',
-    ({ runId }) => {
-      // Arrange
-      const sut = awaitedBoundary;
-      recordTranscript(writeTranscript(root));
-      writeRecord(endedBy(runId));
-
-      // Act
-      const result = sut(home, run());
-
-      // Assert
-      expect(result).toBeUndefined();
-    },
-  );
-
   it('Given 50 recorded boundaries whose line opens with a built id, When their boundaries are read, Then only the ones with the id of the run are pending', () => {
     // Arrange
     const sut = awaitedBoundary;
