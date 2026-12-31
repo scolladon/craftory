@@ -77,11 +77,12 @@ describe('a cleanup at its cap', () => {
 
     // Assert
     expect([first, ...later]).toEqual(['ended', 'ended', 'ended']);
-    expect(kindsFromCleanup().slice(0, 5)).toEqual([
+    expect(kindsFromCleanup().slice(0, 6)).toEqual([
       'cleanup',
       'session',
       'stop',
       'settled',
+      'cuts',
       'launch',
     ]);
     expect(scene.printed()).toContain(`${NAME} stops: ${REASON}`);

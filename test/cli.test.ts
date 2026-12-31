@@ -2614,6 +2614,67 @@ describe('craftory', () => {
     });
   });
 
+  describe('cuts', () => {
+    it('Given a finished item and one of another project, When the cuts are asked, Then those of the project are printed line by line and nothing is journaled', async () => {
+      // Arrange
+      const sut = invoke;
+      await sut(...INIT);
+      const cuts = {
+        kind: 'cuts',
+        size: 'S',
+        runs: [{ mode: 'continue', windows: [null] }],
+        sessions: 1,
+        tokens: 100,
+        subAgents: 30,
+        workMs: 360_000,
+        waitMs: 0,
+      } as const;
+      const journal = join(home, 'journal');
+      appendEvent(journal, { ...cuts, path: checkout, item: 'T-001' });
+      appendEvent(journal, { ...cuts, path: '/work/other', item: 'T-002' });
+      const before = readFileSync(journal, 'utf8');
+      print.mockClear();
+
+      // Act
+      await sut('cuts');
+
+      // Assert
+      expect(print.mock.calls).toEqual([
+        ['size S'],
+        ['  continue: median 100 tokens, items with known tokens: 1'],
+        ['    T-001: 100 tokens, main thread 70, sub-agents 30'],
+        [
+          '      sessions: 1, work time: 6 min, waiting for the owner in it: less than 1 min',
+        ],
+      ]);
+      expect(readFileSync(journal, 'utf8')).toBe(before);
+    });
+
+    it('Given a project with no journal yet, When the cuts are asked, Then there is no item to compare and no journal is made', async () => {
+      // Arrange
+      const sut = invoke;
+      await sut(...INIT);
+      print.mockClear();
+
+      // Act
+      await sut('cuts');
+
+      // Assert
+      expect(print.mock.calls).toEqual([['no finished item to compare']]);
+      expect(readdirSync(home)).not.toContain('journal');
+    });
+
+    it('Given a directory that is not registered, When the cuts are asked, Then it throws', async () => {
+      // Arrange
+      const sut = invoke;
+
+      // Act / Assert
+      await expect(sut('cuts')).rejects.toThrow(
+        `no project is registered at ${checkout}`,
+      );
+    });
+  });
+
   describe('preflight', () => {
     const answers = (): Answers => {
       const craft = join(root, 'craft');
@@ -2985,6 +3046,7 @@ describe('craftory', () => {
     [['backlog', 'lint', 'extra']],
     [['preflight', 'extra']],
     [['status', 'T-001']],
+    [['cuts', 'T-001']],
   ])(
     'Given the arguments %j, When craftory runs, Then it throws its usage',
     async (args) => {
@@ -2993,7 +3055,7 @@ describe('craftory', () => {
 
       // Act / Assert
       await expect(sut(...args)).rejects.toThrow(
-        /^usage: craftory init [^\n]+\n {21}\[--engine <engine>\] \[--config <name>\] \[--channel <channel>\]\n {21}\[--policy <action>=<verdict>\|item-cap=<tokens>\|system-cap=<tokens>\|\n {31}estimate-<size>=<tokens>\|estimate-approval=always\|never\|<tokens>\|\n {31}on-blocked=ask\|next\|accept=ask\|always\|cut-mode=continue\|compact\|split\|\n {31}cut-mode-<item>=continue\|compact\|split\|stall-delay=<minutes>\|\n {31}auto-compact-window=<tokens>\]\.\.\.\n {7}craftory start \[<item>\]\n {7}craftory accept <item>\n {7}craftory park <item>\n {7}craftory skip <item>\n {7}craftory retry \[--fresh\] \[--cap <tokens>\] <item> \[<message>\]\n {7}craftory pause \[--now\]\n {7}craftory policy \[<action>=<verdict>\|item-cap=<tokens>\|system-cap=<tokens>\|\n {24}estimate-<size>=<tokens>\|estimate-approval=always\|never\|<tokens>\|\n {24}on-blocked=ask\|next\|accept=ask\|always\|cut-mode=continue\|compact\|split\|\n {24}cut-mode-<item>=continue\|compact\|split\|stall-delay=<minutes>\|\n {24}auto-compact-window=<tokens>\]\.\.\.\n {7}craftory backlog lint\n {7}craftory preflight\n {7}craftory status$/,
+        /^usage: craftory init [^\n]+\n {21}\[--engine <engine>\] \[--config <name>\] \[--channel <channel>\]\n {21}\[--policy <action>=<verdict>\|item-cap=<tokens>\|system-cap=<tokens>\|\n {31}estimate-<size>=<tokens>\|estimate-approval=always\|never\|<tokens>\|\n {31}on-blocked=ask\|next\|accept=ask\|always\|cut-mode=continue\|compact\|split\|\n {31}cut-mode-<item>=continue\|compact\|split\|stall-delay=<minutes>\|\n {31}auto-compact-window=<tokens>\]\.\.\.\n {7}craftory start \[<item>\]\n {7}craftory accept <item>\n {7}craftory park <item>\n {7}craftory skip <item>\n {7}craftory retry \[--fresh\] \[--cap <tokens>\] <item> \[<message>\]\n {7}craftory pause \[--now\]\n {7}craftory policy \[<action>=<verdict>\|item-cap=<tokens>\|system-cap=<tokens>\|\n {24}estimate-<size>=<tokens>\|estimate-approval=always\|never\|<tokens>\|\n {24}on-blocked=ask\|next\|accept=ask\|always\|cut-mode=continue\|compact\|split\|\n {24}cut-mode-<item>=continue\|compact\|split\|stall-delay=<minutes>\|\n {24}auto-compact-window=<tokens>\]\.\.\.\n {7}craftory backlog lint\n {7}craftory preflight\n {7}craftory status\n {7}craftory cuts$/,
       );
     },
   );
@@ -3020,6 +3082,7 @@ describe('craftory', () => {
       'stop',
       'settled',
       'run',
+      'cuts',
       'state',
     ]);
   });

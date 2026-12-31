@@ -84,9 +84,12 @@ describe('the estimate of an item', () => {
     await sut({ S: 5 });
 
     // Assert
-    expect(scene.kinds().slice(before, before + 4)).toEqual([
+    expect(scene.kinds().slice(before, before + 7)).toEqual([
       'start',
       'backlog',
+      'cuts',
+      'cuts',
+      'cuts',
       'estimate',
       'launch',
     ]);

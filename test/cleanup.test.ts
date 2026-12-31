@@ -94,7 +94,7 @@ describe('the cleanup after a merge by the owner', () => {
     expect(scene.launchesOf('T-001')).toHaveLength(1);
     expect(scene.launchesOf('T-002')).toHaveLength(1);
     expect(scene.earlyLaunches()).toEqual([]);
-    expect(scene.kinds().slice(3, 22)).toEqual([
+    expect(scene.kinds().slice(3, 23)).toEqual([
       'start',
       'backlog',
       'launch',
@@ -112,6 +112,7 @@ describe('the cleanup after a merge by the owner', () => {
       'status',
       'stop',
       'settled',
+      'cuts',
       'launch',
       'session',
     ]);

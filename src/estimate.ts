@@ -4,7 +4,7 @@ import { needsApproval } from './estimate-settings.ts';
 import { linesOf } from './hand-off.ts';
 import { journalPath } from './home.ts';
 import { appendEvent, type JournalEvent, type Transition } from './journal.ts';
-import { type SessionSpend, spendOf } from './meter.ts';
+import { knownSum, spendOf } from './meter.ts';
 import { type ProjectState, tell } from './project-state.ts';
 import type { Project } from './registry.ts';
 
@@ -27,7 +27,7 @@ type Figure = { readonly tokens?: number; readonly source: string };
 
 const DECIDING: readonly string[] = ['estimate', 'accept', 'launch'];
 
-const medianOf = (values: readonly number[]): number | undefined => {
+export const medianOf = (values: readonly number[]): number | undefined => {
   const sorted = values.toSorted((one, other) => one - other);
   const upper = sorted[Math.floor(sorted.length / 2)];
   const lower = sorted[Math.ceil(sorted.length / 2) - 1];
@@ -60,13 +60,6 @@ export const pendingEstimate = (
   return last?.kind === 'estimate' ? last : undefined;
 };
 
-// Undefined when a launch has no transcript, or when none has one.
-const knownSpend = (rows: readonly SessionSpend[]): number | undefined => {
-  const known = rows.flatMap(({ tokens }) => tokens ?? []);
-  if (known.length === 0 || known.length < rows.length) return undefined;
-  return known.reduce((sum, tokens) => sum + tokens, 0);
-};
-
 const finishedIn = (
   home: string,
   { path }: Project,
@@ -81,7 +74,8 @@ const finishedIn = (
     ({ kind, item }) => kind === 'launch' && isDone(item),
   );
   return items.flatMap(({ id, size }) => {
-    const spent = knownSpend(rows.filter(({ item }) => item === id));
+    const own = rows.filter(({ item }) => item === id);
+    const spent = knownSum(own.map(({ tokens }) => tokens));
     if (spent === undefined) return [];
     return [{ size, spent, estimated: lastEstimate(lines, id)?.tokens }];
   });

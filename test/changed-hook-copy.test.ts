@@ -221,12 +221,16 @@ describe('a hook copy that changed', () => {
   });
 
   it.each([
-    { cause: 'merge', told: `T-001 is halted: ${CLEANUP_CHANGED}` },
+    {
+      cause: 'merge',
+      told: `T-001 is halted: ${CLEANUP_CHANGED}`,
+      recorded: ['cuts'],
+    },
     // This start did not build the item: it tells the state, then ends.
-    { cause: 'discard', told: 'ended' },
+    { cause: 'discard', told: 'ended', recorded: [] },
   ] as const)(
     'Given a cleanup that works for a $cause, When its copy changes, Then the project is halted, the cleanup is stopped and nothing else is launched',
-    async ({ cause, told }) => {
+    async ({ cause, told, recorded }) => {
       // Arrange
       const { end } = await openCleaning(cause);
       const before = scene.kinds().length;
@@ -241,6 +245,7 @@ describe('a hook copy that changed', () => {
         'halted',
         'stop',
         'settled',
+        ...recorded,
         'state',
       ]);
       expect(scene.printed()).toContainEqual(
@@ -261,7 +266,13 @@ describe('a hook copy that changed', () => {
 
     // Assert
     expect(result).toBe(`T-001 is halted: ${CLEANUP_CHANGED}`);
-    expect(kindsAfter(before)).toEqual(['halted', 'stop', 'settled', 'state']);
+    expect(kindsAfter(before)).toEqual([
+      'halted',
+      'stop',
+      'settled',
+      'cuts',
+      'state',
+    ]);
   });
 
   it.each([

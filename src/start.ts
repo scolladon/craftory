@@ -1,5 +1,6 @@
 import { askLine, pendingAsks, recordAsks } from './asks.ts';
 import { autoAcceptOf } from './auto-accept.ts';
+import { autoCompactWindowOf } from './auto-compact-window.ts';
 import { readItems } from './backlog.ts';
 import { recordBacklog } from './backlog-record.ts';
 import type { Boundary } from './boundary.ts';
@@ -30,6 +31,7 @@ import {
   resumeCrashed,
   resumesOf,
 } from './crash.ts';
+import { recordCuts } from './cuts.ts';
 import { fetchDefaultBranch, readFromDefaultBranch } from './default-branch.ts';
 import { delay } from './delay.ts';
 import { type Offer, offerOf, recordOffer } from './estimate.ts';
@@ -72,6 +74,7 @@ import {
 } from './project-state.ts';
 import type { Project } from './registry.ts';
 import { isRetryPending, resumeRetried } from './retry.ts';
+import { keepRecord } from './run-record.ts';
 import { nextItem, recordElection, type Scope } from './scheduler.ts';
 import { type AwaitingMerge, awaitedMerge, standingEvent } from './scope.ts';
 import {
@@ -523,6 +526,7 @@ const handedOff = async (run: Ordered, stateDir: string): Promise<void> => {
   let deadLooks = 0;
   let open = await silentRunAtNextLook(run, stateDir);
   while (open !== undefined) {
+    keepRecord(run.home, open);
     const listed = listedSession(run.claude, open.fullId);
     told = tellLook(run, open, listed, told);
     deadLooks = livenessOf(listed) === 'dead' ? deadLooks + 1 : 0;
@@ -595,6 +599,11 @@ const freshScope = ({ home, project }: Start): Scope => {
   const items = readItems(readFromDefaultBranch(path, backlog));
   const events = readJournalSoFar(journalPath(home));
   return { events, path, items, autoAccept: autoAcceptOf(project) };
+};
+
+const recordScope = (home: string, scope: Scope): void => {
+  recordBacklog(home, scope);
+  recordCuts(home, scope);
 };
 
 const refuseStopped = ({ events, path }: Scope, item: string): void => {
@@ -739,7 +748,7 @@ const buildFrom = async (
     await build(run, item, stateDir);
     built = [...built, item];
     scope = freshScope(run);
-    recordBacklog(run.home, scope);
+    recordScope(run.home, scope);
     const election = readElection(stateDir);
     endTurn(run, scope, { item, stateDir, election });
     item = itemToBuild(run, scope, election?.prompt);
@@ -758,11 +767,19 @@ const buildNext = (run: Ordered, scope: Scope): Promise<void> => {
   );
 };
 
+const recordStart = ({ home, project }: Start): void =>
+  appendEvent(journalPath(home), {
+    kind: 'start',
+    path: project.path,
+    ...autoCompactWindowOf(project),
+    origin: 'cli',
+  });
+
 export const start = async (asked: Start): Promise<void> => {
   const { claude, home, project, item } = asked;
   const { path } = project;
   capsOf(project);
-  appendEvent(journalPath(home), { kind: 'start', path, origin: 'cli' });
+  recordStart(asked);
   const run = { ...asked, order: startsOf(asked) };
   await findLaunched(claude, home, path);
   const last = unsettledRun(home, path);
@@ -773,7 +790,7 @@ export const start = async (asked: Start): Promise<void> => {
   await mergeDecided(run);
   await cleanUp(run);
   const scope = freshScope(run);
-  recordBacklog(home, scope);
+  recordScope(home, scope);
   // The item that ended above is the one asked for: it is not built a second time.
   const wanted = ended?.item === item ? undefined : item;
   const named = namedItem(run, wanted ?? itemToRebuild(home, path));

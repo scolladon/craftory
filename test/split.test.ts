@@ -198,6 +198,7 @@ describe('a split run', () => {
       'stop',
       'settled',
       'run',
+      'cuts',
       'state',
     ]);
     expect(runs).toEqual([RUN_ID]);

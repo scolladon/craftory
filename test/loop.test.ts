@@ -215,11 +215,14 @@ describe('the loop', () => {
       'backlog',
       ...FINISHED_KINDS,
       'backlog',
+      'cuts',
       'election',
       ...FINISHED_KINDS,
       'backlog',
+      'cuts',
       ...FINISHED_KINDS,
       'backlog',
+      'cuts',
       'state',
     ]);
     expect(journal()).toContainEqual(
@@ -329,6 +332,7 @@ describe('the loop', () => {
       'state',
       'done',
       'backlog',
+      'cuts',
       'launch',
       'session',
     ]);
@@ -424,6 +428,7 @@ describe('the loop', () => {
     expect(kindsAfter.slice(kindsBefore.length)).toEqual([
       'start',
       'done',
+      'cuts',
       'launch',
       'session',
     ]);

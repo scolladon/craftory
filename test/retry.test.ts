@@ -225,7 +225,7 @@ describe('a retry', () => {
     expect(
       sinceRetry()
         .map(({ kind }) => kind)
-        .slice(0, 10),
+        .slice(0, 11),
     ).toEqual([
       'retry',
       'start',
@@ -236,6 +236,7 @@ describe('a retry', () => {
       'stop',
       'settled',
       'run',
+      'cuts',
       'launch',
     ]);
     expect(readFileSync(join(stateDir, 'status'), 'utf8')).toBe(

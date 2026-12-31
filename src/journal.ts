@@ -3,6 +3,7 @@ import type { AskKind } from './asks.ts';
 import type { AutoAccept } from './auto-accept.ts';
 import type { Caps } from './caps.ts';
 import type { CutModes } from './cut-mode.ts';
+import type { ItemCuts } from './cuts.ts';
 import type { EstimateSettings } from './estimate-settings.ts';
 import type { OnBlocked } from './on-blocked.ts';
 import type { ProjectState } from './project-state.ts';
@@ -160,7 +161,14 @@ export type Transition =
       readonly url: string;
     }
   | {
-      readonly kind: 'start' | 'pause';
+      readonly kind: 'start';
+      readonly path: string;
+      // The window of each session that this start launches. Absent when the project has none.
+      readonly autoCompactWindow?: number;
+      readonly origin: Origin;
+    }
+  | {
+      readonly kind: 'pause';
       readonly path: string;
       readonly origin: Origin;
     }
@@ -187,6 +195,8 @@ export type Transition =
       readonly appeared: readonly string[];
       readonly ticked: readonly string[];
     }
+  // What a finished item took. An item built and done again has a new line: the last one counts.
+  | ({ readonly kind: 'cuts'; readonly path: string } & ItemCuts)
   | {
       readonly kind: 'election';
       readonly stateDir: string;

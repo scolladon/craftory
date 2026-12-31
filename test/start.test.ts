@@ -204,6 +204,7 @@ describe('start', () => {
       expect.objectContaining({ kind: 'stop', cause: 'status' }),
       expect.objectContaining({ kind: 'settled' }),
       expect.objectContaining({ kind: 'run', runId: 'reverse-text' }),
+      expect.objectContaining({ kind: 'cuts', item: 'T-001' }),
       expect.objectContaining({ kind: 'state', state: 'done' }),
     ]);
   });
@@ -233,6 +234,41 @@ describe('start', () => {
     expect(holders).toEqual([]);
     expect(JSON.stringify(calls(root))).not.toContain(TOKEN);
   });
+
+  it.each([
+    {
+      given: 'a window',
+      setting: { autoCompactWindow: 200_000 },
+      expected: { autoCompactWindow: 200_000 },
+    },
+    { given: 'no window', setting: {}, expected: {} },
+    {
+      given: 'a window that no entry gives',
+      setting: { autoCompactWindow: 99_999 },
+      expected: {},
+    },
+  ])(
+    'Given a project that holds $given, When it is started, Then the start line holds the window its sessions get',
+    async ({ setting, expected }) => {
+      // Arrange
+      const sut = start;
+      stubClaude(root, 'finished', FULL_ID);
+
+      // Act
+      const ended = sut({ ...run, project: { ...run.project, ...setting } });
+      await nextPoll();
+      await ended;
+
+      // Assert
+      expect(journal()[0]).toStrictEqual({
+        kind: 'start',
+        path: run.project.path,
+        ...expected,
+        origin: 'cli',
+        at: expect.any(String),
+      });
+    },
+  );
 
   it.each(['toy', 'other'])(
     'Given an item of toy that is building, When a second start is asked on the same path under the name %s, Then the first one throws, the second one waits and nothing starts',
@@ -291,6 +327,7 @@ describe('start', () => {
       'stop',
       'settled',
       'run',
+      'cuts',
       'state',
     ]);
   });
@@ -392,6 +429,7 @@ describe('start', () => {
         content: `FINISHED ${URL}0\n`,
         status: { kind: 'finished', url: `${URL}0` },
         outcomes: [{ kind: 'done', item: 'T-001' }],
+        recorded: [{ kind: 'cuts', item: 'T-001' }],
       },
       {
         content: 'BLOCKED build: tests are red\n',
@@ -403,10 +441,11 @@ describe('start', () => {
             reason: 'BLOCKED build: tests are red',
           },
         ],
+        recorded: [],
       },
     ])(
       'Given its status is $content, When another item is started, Then that end is journaled and the item is launched',
-      async ({ content, status, outcomes }) => {
+      async ({ content, status, outcomes, recorded }) => {
         // Arrange
         const sut = start;
         writeStatus(missedArgs, content);
@@ -424,6 +463,7 @@ describe('start', () => {
           expect.objectContaining({ kind: 'stop' }),
           expect.objectContaining({ kind: 'settled' }),
           expect.objectContaining({ kind: 'run', runId: 'reverse-text' }),
+          ...recorded.map((line) => expect.objectContaining(line)),
           expect.objectContaining({ kind: 'launch' }),
           expect.objectContaining({ kind: 'session', name: 'toy-T-002-3' }),
           expect.objectContaining({ kind: 'status' }),
@@ -431,6 +471,7 @@ describe('start', () => {
           expect.objectContaining({ kind: 'stop' }),
           expect.objectContaining({ kind: 'settled' }),
           expect.objectContaining({ kind: 'run' }),
+          expect.objectContaining({ kind: 'cuts', item: 'T-002' }),
           expect.objectContaining({ kind: 'state' }),
         ]);
       },
@@ -532,6 +573,7 @@ describe('start', () => {
       'stop',
       'settled',
       'run',
+      'cuts',
       'state',
     ]);
   });
@@ -566,6 +608,7 @@ describe('start', () => {
       'stop',
       'settled',
       'run',
+      'cuts',
       'state',
     ]);
   });

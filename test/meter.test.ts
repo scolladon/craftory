@@ -1,5 +1,6 @@
 import {
   copyFileSync,
+  mkdirSync,
   mkdtempSync,
   readFileSync,
   rmSync,
@@ -45,22 +46,26 @@ const CLEANUP_TOKENS = 159_842;
 const CLEANUP_FIRST_TURN = 46_346;
 const MAIN_THREAD_TOKENS = 251_432;
 const BUILD_TOKENS = 450_045;
+const SUB_AGENT_TOKENS = 69_192;
+const UNKNOWN = { tokens: undefined, subAgents: undefined };
 const CLEANUP_ROW = {
   kind: 'cleanup',
   item: 'T-004',
   name: 'craftory-toy-cleanup-T-004-3',
   tokens: CLEANUP_TOKENS,
+  subAgents: 0,
 };
 const BUILD_ROW = {
   kind: 'launch',
   item: 'T-004',
   name: 'craftory-toy-T-004-2',
   tokens: BUILD_TOKENS,
+  subAgents: SUB_AGENT_TOKENS,
 };
 const UNREAD_ROWS = [
   { kind: 'launch', item: 'T-005', name: 'craftory-toy-T-005-4' },
   { kind: 'launch', item: 'T-006', name: 'craftory-toy-T-006-5' },
-].map((row) => ({ ...row, tokens: undefined }));
+].map((row) => ({ ...row, ...UNKNOWN }));
 
 const recorded = (fullId: string): string =>
   join(RECORD, 'transcripts', `${fullId}.jsonl`);
@@ -171,6 +176,7 @@ describe('meter', () => {
     expect(result).toContainEqual({
       ...BUILD_ROW,
       tokens: MAIN_THREAD_TOKENS,
+      subAgents: 0,
     });
   });
 
@@ -194,9 +200,9 @@ describe('meter', () => {
     const result = sut(home, TOY);
 
     // Assert
-    expect(result).toEqual([
-      { ...BUILD_ROW, tokens: undefined },
-      { ...CLEANUP_ROW, tokens: undefined },
+    expect(result).toStrictEqual([
+      { ...BUILD_ROW, ...UNKNOWN },
+      { ...CLEANUP_ROW, ...UNKNOWN },
       ...UNREAD_ROWS,
     ]);
   });
@@ -218,6 +224,7 @@ describe('meter', () => {
         item: 'T-001',
         name: 'other-T-001-1',
         tokens: CLEANUP_TOKENS,
+        subAgents: 0,
       },
     ]);
   });
@@ -255,7 +262,7 @@ describe('meter', () => {
     const result = sut(home, TOY);
 
     // Assert
-    expect(result).toContainEqual({ ...CLEANUP_ROW, tokens: undefined });
+    expect(result).toContainEqual({ ...CLEANUP_ROW, ...UNKNOWN });
   });
 
   it('Given a transcript whose last line is half written, When the spend is read, Then the lines before it are counted', () => {
@@ -342,6 +349,58 @@ describe('meter', () => {
 
     // Assert
     expect(result).toEqual(expected);
+  });
+
+  it('Given any mix of turns of the main thread, of sub-agents and of compactions, When the spend is read, Then the sub-agents have their own turns alone, never more than the tokens', () => {
+    // Arrange
+    const sut = spendOf;
+    const below = seeded(SEED);
+    const subAgents = join(home, 'transcript', 'subagents');
+    mkdirSync(join(subAgents, 'model-calls'), { recursive: true });
+    const someTokens = (): readonly number[] =>
+      Array.from({ length: below(4) }, () => below(1000));
+    const sessions = Array.from({ length: RUNS }, () => ({
+      main: someTokens(),
+      agent: someTokens(),
+      compaction: someTokens(),
+    }));
+    const sumOf = (counts: readonly number[]): number =>
+      counts.reduce((sum, count) => sum + count, 0);
+    const expected = sessions.map(({ main, agent, compaction }) => ({
+      tokens: sumOf([...main, ...agent, ...compaction]),
+      subAgents: sumOf(agent),
+    }));
+    const usageOf = (tokens: number): string =>
+      usageText([`${tokens}`, '0', '0', '0']);
+    const turns = (counts: readonly number[], firstId: number): string =>
+      counts
+        .map((tokens, id) => turnText(firstId + id, usageOf(tokens)))
+        .join('');
+    const compactions = (counts: readonly number[]): string =>
+      counts
+        .map(
+          (tokens, id) =>
+            `{"attachment":{"came":{"requestId":"${200 + id}","usage":${usageOf(tokens)}}}}\n`,
+        )
+        .join('');
+
+    // Act
+    const result = sessions.map(({ main, agent, compaction }) => {
+      writeTranscript(turns(main, 0));
+      writeFileSync(join(subAgents, 'agent-1.jsonl'), turns(agent, 100));
+      writeFileSync(
+        join(subAgents, 'model-calls', 'calls.jsonl.record'),
+        compactions(compaction),
+      );
+      const [row] = sut(home, TOY, ({ kind }) => kind === 'cleanup');
+      return { tokens: row?.tokens, subAgents: row?.subAgents };
+    });
+
+    // Assert
+    expect(result).toEqual(expected);
+    expect(
+      result.every(({ tokens = 0, subAgents = 0 }) => subAgents <= tokens),
+    ).toBe(true);
   });
 
   it('Given a broken transcript of another session, When the spend of one session is asked, Then its row alone is given', () => {
