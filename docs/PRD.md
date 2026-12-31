@@ -432,7 +432,10 @@ has data (CUT-8).
   wait. `craftory cuts` compares the modes on finished items of the same size. A `compact`
   run with no compacted boundary is reported as not compacted.
 - **CUT-7** A project setting gives the auto-compact window craftory passes to each session
-  (E11).
+  (E11). It is the entry `auto-compact-window=<tokens>` of `craftory policy` and of `--policy`
+  at `init`, at least 100000. There is none by default, and then nothing is passed. Each
+  session craftory launches gets it, a join included. A change holds from the next
+  `craftory start` and asks for no yes.
 - **CUT-8** An `auto` mode picks, for the item's size, the mode with the lowest median
   tokens per finished item. A mode with fewer than three finished items of that size is not
   picked. With no mode left, `auto` picks the project default. The pick and its numbers are
