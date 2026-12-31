@@ -250,6 +250,8 @@ export const stallDelayEntryOf = (setting: Setting): string;          // `stall-
 - **A kill between the stop and the resume line** gives the resume of a crash. If that session then stalls at the same boundary, it is resumed
   once more, as a stall. It ends there.
 - **A `status` written more than 5 min after its boundary**, once the yield is journaled: `removeYield` removes it before the join.
+- **A turn that begins during the listing call that comes right before the stop** is stopped with its session: the events are not read
+  again between that call and the stop. The window is one call to `claude agents`, and no such case was seen.
 
 ### Tried
 
