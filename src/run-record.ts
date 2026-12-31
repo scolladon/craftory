@@ -32,12 +32,15 @@ const textOf = (file: string): string | undefined => {
   }
 };
 
+export const recordOf = (checkout: string, runId: string): string | undefined =>
+  textOf(recordFile(checkout, runId));
+
 export const runRecord = (
   home: string,
   run: Pick<Run, 'path' | 'fullId' | 'at'>,
 ): string | undefined => {
   const runId = runIdIfAny(home, run);
-  return runId === undefined ? undefined : textOf(recordFile(run.path, runId));
+  return runId === undefined ? undefined : recordOf(run.path, runId);
 };
 
 export const phaseIn = (record: string): string | undefined =>

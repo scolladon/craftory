@@ -1,6 +1,7 @@
+import { runIdIfAny } from './craft.ts';
 import { linesOf, type Run } from './hand-off.ts';
 import type { JournalEvent } from './journal.ts';
-import { runRecord } from './run-record.ts';
+import { recordOf } from './run-record.ts';
 
 export type Boundary = {
   readonly runId: string;
@@ -14,13 +15,16 @@ type AtBoundary = Pick<Run, 'path' | 'fullId' | 'at' | 'joins'>;
 // The last line of the record. Each line opens with the run id and the phase that wrote it.
 const PENDING = /\n(\S+) \S+ BOUNDARY\(([a-z][a-z0-9-]*)\): (compact|split)\n$/;
 
-// With no record there is no sign of a boundary: the owner is then told of the wait.
+// With no record, or a line of another run, there is no sign of a boundary: the owner is then told of the wait.
 const pendingBoundary = (
   home: string,
   run: AtBoundary,
 ): Boundary | undefined => {
-  const [, runId, phase, mode] = PENDING.exec(runRecord(home, run) ?? '') ?? [];
-  if (runId === undefined || phase === undefined || mode === undefined)
+  const runId = runIdIfAny(home, run);
+  if (runId === undefined) return undefined;
+  const record = recordOf(run.path, runId) ?? '';
+  const [, opening, phase, mode] = PENDING.exec(record) ?? [];
+  if (opening !== runId || phase === undefined || mode === undefined)
     return undefined;
   return { runId, phase, mode };
 };

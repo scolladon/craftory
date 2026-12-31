@@ -90,6 +90,8 @@ const isPassed = (home: string, run: AtBoundary, boundary: Boundary): boolean;  
 export const awaitedBoundary = (home: string, run: AtBoundary): Boundary | undefined;         // pending and not passed
 ```
 
+The line must open with the id that named the record: with any other id there is no boundary, and the owner gets the prose ask.
+
 A boundary is passed when craftory went on with the run there once. `linesOf(home, path)` says it:
 
 | The journal holds | It is |

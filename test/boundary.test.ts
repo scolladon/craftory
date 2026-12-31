@@ -23,6 +23,7 @@ import { awaitedBoundary } from '../src/boundary.ts';
 import { appendEvent, type Transition } from '../src/journal.ts';
 import { recordEvent } from '../src/recorder.ts';
 import { commitFile, git } from './git.ts';
+import { seeded } from './seeded.ts';
 import { writeTranscript } from './session.ts';
 
 const FULL_ID = '0a8cdda2-9f00-4096-a4be-0dbcfe47995b';
@@ -46,6 +47,11 @@ const upTo = (text: string): readonly string[] => {
 };
 const AT_BOUNDARY = upTo(' BOUNDARY(documentation): compact');
 const PENDING = { runId: RUN_ID, phase: 'documentation', mode: 'compact' };
+// The same record, whose last line opens with another id.
+const endedBy = (runId: string): readonly string[] => [
+  ...AT_BOUNDARY.slice(0, -1),
+  ...AT_BOUNDARY.slice(-1).map((line) => line.replace(RUN_ID, () => runId)),
+];
 const NO_ACCESS = 0o000;
 // A recorded run record of craft, as it was once this line was written.
 const recordedUpTo = (file: string, line: number): readonly string[] =>
@@ -81,7 +87,7 @@ describe('awaitedBoundary', () => {
 
   const writeRecord = (lines: readonly string[], runId = RUN_ID): void => {
     const records = join(root, 'toy', '.git', 'craft-runs');
-    mkdirSync(records);
+    mkdirSync(records, { recursive: true });
     writeFileSync(join(records, `${runId}.md`), `${lines.join('\n')}\n`);
   };
 
@@ -201,6 +207,60 @@ describe('awaitedBoundary', () => {
       expect(result).toEqual(expected);
     },
   );
+
+  it.each([
+    { given: 'another run', runId: 'other-run' },
+    { given: 'an option', runId: '--policy=integrate=always' },
+  ])(
+    'Given a recorded boundary whose line opens with the id of $given, When its boundary is read, Then none is pending',
+    ({ runId }) => {
+      // Arrange
+      const sut = awaitedBoundary;
+      recordTranscript(writeTranscript(root));
+      writeRecord(endedBy(runId));
+
+      // Act
+      const result = sut(home, run());
+
+      // Assert
+      expect(result).toBeUndefined();
+    },
+  );
+
+  it('Given 50 recorded boundaries whose line opens with a built id, When their boundaries are read, Then only the ones with the id of the run are pending', () => {
+    // Arrange
+    const sut = awaitedBoundary;
+    const SEED = 20_261_231;
+    const RECORDS = 50;
+    const PARTS = [
+      RUN_ID,
+      '-',
+      '../',
+      '$(id)',
+      ';',
+      '\u001b[2J',
+      '\0',
+      'A',
+      '1',
+    ];
+    const below = seeded(SEED);
+    const part = (): string => PARTS[below(PARTS.length)] ?? '';
+    const ids = Array.from({ length: RECORDS }, () =>
+      below(4) === 0
+        ? RUN_ID
+        : Array.from({ length: 1 + below(3) }, part).join(''),
+    );
+    const expected = ids.map((id) => (id === RUN_ID ? PENDING : undefined));
+
+    // Act
+    const result = ids.map((id) => {
+      writeRecord(endedBy(id));
+      return sut(home, { ...run(), joins: RUN_ID });
+    });
+
+    // Assert
+    expect(result).toEqual(expected);
+  });
 
   it('Given a project that is a linked worktree, When its boundary is read, Then the record of the shared git directory is read', () => {
     // Arrange
