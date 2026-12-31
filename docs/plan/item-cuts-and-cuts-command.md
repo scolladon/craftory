@@ -40,9 +40,14 @@ src/age.ts nor src/cuts-view.ts. What it lists on the other new code cannot be s
 |---|---|
 | src/cuts.ts, `?.kind` after `findLast` | the ids come from the same lines: one is always found |
 | src/run-record.ts, `phase = ''` and `?? []` after the pattern | a line that does not match has no outcome, and is left out |
-| src/work-time.ts, the filter on `launch` | a cleanup has a state directory of its own, that no retry line names |
-| src/work-time.ts, the filter on `ask` | an `ask-ended` line gives the same span as its ask |
-| src/meter.ts, `{}` for two undefined figures | the same when read |
+
+Three more rows stood here, and the mutation run of the session, on the 44 changed hunks, showed each one wrong. A test now kills each:
+
+| Mutant | What tells it apart |
+|---|---|
+| src/work-time.ts, the filter on `launch` | an `election` line holds an item and the state directory of the run before it: without the filter, the attempts of that run count |
+| src/work-time.ts, the filter on `ask` | an `ask-ended` line that no ask raised would count as a wait |
+| src/meter.ts, `{}` for two undefined figures | a strict comparison of the row: it declares both keys |
 
 On src/cut-mode.ts, src/meter.ts and src/run-record.ts it also lists code that was there before. The changed lines of the other modules had no mutation run:
 the session does it.
