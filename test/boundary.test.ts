@@ -22,6 +22,7 @@ import {
 import { awaitedBoundary } from '../src/boundary.ts';
 import { appendEvent, type Transition } from '../src/journal.ts';
 import { recordEvent } from '../src/recorder.ts';
+import { runRecord } from '../src/run-record.ts';
 import { commitFile, git } from './git.ts';
 import { seeded } from './seeded.ts';
 import { writeTranscript } from './session.ts';
@@ -284,19 +285,24 @@ describe('awaitedBoundary', () => {
     expect(result).toBeUndefined();
   });
 
-  it('Given a session that opened no run, When its boundary is read, Then none is pending and git is not asked', () => {
-    // Arrange
-    const sut = awaitedBoundary;
-    const transcript = join(root, 'transcript.jsonl');
-    writeFileSync(transcript, '{}\n');
-    recordTranscript(transcript);
+  it.each([
+    { read: 'boundary', sut: awaitedBoundary },
+    { read: 'record', sut: runRecord },
+  ])(
+    'Given a session that opened no run, When its $read is read, Then there is none and git is not asked',
+    ({ sut }) => {
+      // Arrange
+      const transcript = join(root, 'transcript.jsonl');
+      writeFileSync(transcript, '{}\n');
+      recordTranscript(transcript);
 
-    // Act
-    const result = sut(home, { ...run(), path: root });
+      // Act
+      const result = sut(home, { ...run(), path: root });
 
-    // Assert
-    expect(result).toBeUndefined();
-  });
+      // Assert
+      expect(result).toBeUndefined();
+    },
+  );
 
   describe('once craftory went on with the run', () => {
     const { phase } = PENDING;

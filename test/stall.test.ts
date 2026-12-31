@@ -452,7 +452,7 @@ describe('a run that stalls at a boundary', () => {
       expect(asked()).not.toContain(STOP);
       expect([countOf('stop'), countOf('status')]).toEqual([0, 0]);
       finish();
-      await end();
+      expect(await end()).toBe('ended');
     },
   );
 
