@@ -474,7 +474,7 @@ F-052 is not a cut either: the owner asked for it on 2026-12-31, after F-050 was
   - Delivers: with no `status`, a turn that ended and a run record whose last line is a boundary, craftory waits for the stall delay (a setting, 5 min by default). Then a `compact` boundary is continued through HND-7, and a `split` one is joined as F-045 does, with the run id of the run record. Today such a wait raises no ask and prints nothing.
   - Evidence: tests against the stub, on recorded lines: nothing happens before the delay; after it a `compact` boundary resumes the same session, once; a `split` one starts one joining session; a boundary crossed in time does neither.
   - Owner's ruling (2026-12-31, R-354): the stall delay is a setting of the project, the entry `stall-delay=<minutes>` of `policy`, from 1 to 9999. The grace period and the prose delay stay constants (R-138, R-283).
-- [ ] **F-047** Auto-compact window: a project setting passed to each session
+- [x] **F-047** Auto-compact window: a project setting passed to each session — [design](docs/design/auto-compact-window-setting.md)
   - covers: CUT-7
   - size: S
   - deps: PB10
