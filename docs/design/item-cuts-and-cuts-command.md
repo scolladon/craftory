@@ -249,6 +249,8 @@ The outcomes go through `printable`: a session can write in the record.
   estimate already does so (R-231). Never seen.
 - **The work time runs until craftory reads the end.** A run that ends while craftory is dead counts up to the next `start`. The time of a crashed
   session counts too. An ask counts from the event of the session, and ends at the look that saw it, about 5 s later.
+- **A retry counts from its order.** An attempt opens at the `retry` line, and the session comes back at the next `craftory start`: the time between
+  the two is work time. It is 1 s in `F-041/journal.jsonl`.
 - **A window set by the owner's own means is not seen**: the variable `CLAUDE_CODE_AUTO_COMPACT_WINDOW` wins over the setting. Nor is a window that a
   resumed session may have lost. No launch made before this feature has a window on its `start` line: it reads as none.
 - **A run can be compacted with no boundary compacted**: the window fires inside a phase (`PB10.md`). `not compacted` speaks of the boundaries.
