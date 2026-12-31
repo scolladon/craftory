@@ -465,7 +465,7 @@ F-051 is not a cut either: the owner asked for it on 2026-12-30, so that craftor
   - To settle in the design: what the journal holds for a join, so that a craftory killed at any step neither loses it nor starts a second live session.
   - No live run: the files of `docs/probes/PB8/` are the evidence. A paid run needs the owner's yes first.
   - Not here: a yield whose status write failed (F-046); the auto-compact window (F-047).
-- [ ] **F-046** A boundary that stalls is continued or joined
+- [x] **F-046** A boundary that stalls is continued or joined — [design](docs/design/stalled-boundary-continue-or-join.md)
   - covers: H8, H14, CUT-5
   - size: S
   - deps: PB10, F-045
