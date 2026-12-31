@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { lstatSync, readFileSync } from 'node:fs';
+import { existsSync, linkSync, lstatSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { runIdIfAny } from './craft.ts';
 import type { Run } from './hand-off.ts';
@@ -10,9 +10,15 @@ const COMMON_DIRECTORY = [
   '--git-common-dir',
 ];
 const RECORDS_DIRECTORY = 'craft-runs';
+const KEPT_FILE = 'run-record.md';
 // Each line opens with the run id and the phase that wrote it. A phase can end after another one began.
 const PHASE_START = /^\S+ ([a-z][a-z0-9-]*) PHASE-START\(\1\): \S+$/;
+const CROSSED = /^\S+ ([a-z][a-z0-9-]*) BOUNDARY-CROSSED\(\1\): (.+)$/;
+const COMPACTED = 'compacted';
 const LINE_END = '\n';
+
+// What came of the boundary before this phase, as craft wrote it.
+export type Outcome = { readonly phase: string; readonly outcome: string };
 
 const recordFile = (checkout: string, runId: string): string => {
   const directory = execFileSync('git', COMMON_DIRECTORY, {
@@ -42,6 +48,35 @@ export const runRecord = (
   const runId = runIdIfAny(home, run);
   return runId === undefined ? undefined : recordOf(run.path, runId);
 };
+
+// A second name in the state directory of the run: craft writes in the same file, and removes only its own name.
+export const keepRecord = (
+  home: string,
+  run: Pick<Run, 'path' | 'fullId' | 'at' | 'joins' | 'stateDir' | 'cleans'>,
+): void => {
+  const kept = join(run.stateDir, KEPT_FILE);
+  if (run.cleans !== undefined || existsSync(kept)) return;
+  const runId = runIdIfAny(home, run);
+  if (runId === undefined) return;
+  const record = recordFile(run.path, runId);
+  try {
+    linkSync(record, kept);
+  } catch {
+    // No record yet, or one on another file system: the run goes on, and its boundaries are told as not recorded.
+  }
+};
+
+export const readKeptRecord = (stateDir: string): string | undefined =>
+  textOf(join(stateDir, KEPT_FILE));
+
+export const outcomesIn = (record: string): readonly Outcome[] =>
+  record.split(LINE_END).flatMap((line) => {
+    const [, phase = '', outcome] = CROSSED.exec(line) ?? [];
+    return outcome === undefined ? [] : [{ phase, outcome }];
+  });
+
+export const isCompacted = ({ outcome }: Outcome): boolean =>
+  outcome.startsWith(COMPACTED);
 
 export const phaseIn = (record: string): string | undefined =>
   record

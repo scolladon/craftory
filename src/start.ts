@@ -72,6 +72,7 @@ import {
 } from './project-state.ts';
 import type { Project } from './registry.ts';
 import { isRetryPending, resumeRetried } from './retry.ts';
+import { keepRecord } from './run-record.ts';
 import { nextItem, recordElection, type Scope } from './scheduler.ts';
 import { type AwaitingMerge, awaitedMerge, standingEvent } from './scope.ts';
 import {
@@ -523,6 +524,7 @@ const handedOff = async (run: Ordered, stateDir: string): Promise<void> => {
   let deadLooks = 0;
   let open = await silentRunAtNextLook(run, stateDir);
   while (open !== undefined) {
+    keepRecord(run.home, open);
     const listed = listedSession(run.claude, open.fullId);
     told = tellLook(run, open, listed, told);
     deadLooks = livenessOf(listed) === 'dead' ? deadLooks + 1 : 0;
