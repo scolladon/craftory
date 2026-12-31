@@ -21,6 +21,12 @@ import {
   isAutoAcceptEntry,
   widenedAutoAccept,
 } from './auto-accept.ts';
+import {
+  autoCompactWindowEntriesOf,
+  autoCompactWindowFrom,
+  autoCompactWindowOf,
+  isAutoCompactWindowEntry,
+} from './auto-compact-window.ts';
 import { findFaults, ITEM_ID } from './backlog.ts';
 import {
   type Caps,
@@ -98,7 +104,8 @@ const USAGE = [
   '                     [--policy <action>=<verdict>|item-cap=<tokens>|system-cap=<tokens>|',
   '                               estimate-<size>=<tokens>|estimate-approval=always|never|<tokens>|',
   '                               on-blocked=ask|next|accept=ask|always|cut-mode=continue|compact|split|',
-  '                               cut-mode-<item>=continue|compact|split|stall-delay=<minutes>]...',
+  '                               cut-mode-<item>=continue|compact|split|stall-delay=<minutes>|',
+  '                               auto-compact-window=<tokens>]...',
   '       craftory start [<item>]',
   '       craftory accept <item>',
   '       craftory park <item>',
@@ -108,7 +115,8 @@ const USAGE = [
   '       craftory policy [<action>=<verdict>|item-cap=<tokens>|system-cap=<tokens>|',
   '                        estimate-<size>=<tokens>|estimate-approval=always|never|<tokens>|',
   '                        on-blocked=ask|next|accept=ask|always|cut-mode=continue|compact|split|',
-  '                        cut-mode-<item>=continue|compact|split|stall-delay=<minutes>]...',
+  '                        cut-mode-<item>=continue|compact|split|stall-delay=<minutes>|',
+  '                        auto-compact-window=<tokens>]...',
   '       craftory backlog lint',
   '       craftory preflight',
   '       craftory status',
@@ -145,6 +153,7 @@ type Settings = Pick<
   | 'autoAccept'
   | 'cutModes'
   | 'stallDelay'
+  | 'autoCompactWindow'
 >;
 type SettledProject = Project & {
   readonly caps: Partial<Caps>;
@@ -161,7 +170,8 @@ const isApprovalEntry = (entry: string): boolean =>
   !isOnBlockedEntry(entry) &&
   !isAutoAcceptEntry(entry) &&
   !isCutModeEntry(entry) &&
-  !isStallDelayEntry(entry);
+  !isStallDelayEntry(entry) &&
+  !isAutoCompactWindowEntry(entry);
 
 const settingsFrom = (entries: readonly string[]): Settings => ({
   policy: approvalsFrom(entries.filter(isApprovalEntry)),
@@ -171,6 +181,7 @@ const settingsFrom = (entries: readonly string[]): Settings => ({
   ...autoAcceptFrom(entries.filter(isAutoAcceptEntry)),
   cutModes: cutModesFrom(entries.filter(isCutModeEntry)),
   ...stallDelayFrom(entries.filter(isStallDelayEntry)),
+  ...autoCompactWindowFrom(entries.filter(isAutoCompactWindowEntry)),
 });
 
 const projectFrom = (args: readonly string[], directory: string): Project => {
@@ -432,6 +443,7 @@ const writePolicy = (home: string, project: SettledProject): void => {
     autoAccept,
     cutModes,
     stallDelay,
+    ...autoCompactWindowOf(project),
     origin: 'cli',
   });
 };
@@ -445,6 +457,7 @@ const settledBy = (project: Project, given: Settings): SettledProject => ({
   autoAccept: given.autoAccept ?? autoAcceptOf(project),
   cutModes: { ...project.cutModes, ...given.cutModes },
   stallDelay: given.stallDelay ?? stallDelayOf(project),
+  ...autoCompactWindowOf(given),
 });
 
 const setPolicy = async (
@@ -471,6 +484,7 @@ const shownEntriesOf = (project: Project): readonly string[] => {
     autoAcceptEntryOf(project),
     ...cutModeEntriesOf(project),
     stallDelayEntryOf(project),
+    ...autoCompactWindowEntriesOf(project),
   ];
 };
 

@@ -15,7 +15,7 @@ import {
   type Scene,
   toEnd,
 } from './scene.ts';
-import { guardCommandIn, writeStatus } from './session.ts';
+import { guardCommandIn, settingsIn, writeStatus } from './session.ts';
 
 vi.mock('../src/journal.ts', async (original) => {
   const { withCuts } = await import('./scene.ts');
@@ -136,6 +136,36 @@ describe('the cleanup after a merge by the owner', () => {
     expect(scene.printed()).not.toContainEqual(
       expect.stringContaining('left something'),
     );
+  });
+
+  it('Given a project with an auto-compact window, When its cleanup is launched, Then the settings hold it and the cleanup line does not', async () => {
+    // Arrange
+    const sut = start;
+    scene = openScene('unmerged');
+    const project = { ...scene.run.project, autoCompactWindow: 200_000 };
+
+    // Act
+    await toEnd(sut({ ...scene.run, project }));
+
+    // Assert
+    const settings = settingsIn(scene.cleanups()[0] ?? []);
+    const cleanup = scene.journal().find((line) => line.kind === 'cleanup');
+    expect(settings.autoCompactWindow).toBe(200_000);
+    expect(cleanup?.kind).toBe('cleanup');
+    expect(cleanup).not.toHaveProperty('autoCompactWindow');
+  });
+
+  it('Given a project with no auto-compact window, When its cleanup is launched, Then the settings hold no such key', async () => {
+    // Arrange
+    const sut = start;
+    scene = openScene('unmerged');
+
+    // Act
+    await toEnd(sut(scene.run));
+
+    // Assert
+    const settings = settingsIn(scene.cleanups()[0] ?? []);
+    expect(settings).not.toHaveProperty('autoCompactWindow');
   });
 
   it('Given a cleanup that ends blocked, When start goes on, Then it is told, the next items are built and no cleanup is tried again', async () => {
