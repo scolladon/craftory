@@ -33,9 +33,13 @@ export type SessionSpend = {
   readonly name: string;
   // Undefined when there is no transcript to read: that is not zero.
   readonly tokens: number | undefined;
+  // The part of these tokens that the sub-agents spent. Undefined when `tokens` is.
+  readonly subAgents: number | undefined;
 };
 
 type Session = Pick<SessionSpend, 'kind' | 'item' | 'name'>;
+type Spend = Pick<SessionSpend, 'tokens' | 'subAgents'>;
+type Turn = { readonly tokens: number; readonly isSubAgent: boolean };
 type Recorded = Session & { readonly fullId: string };
 
 const TRANSCRIPT_END = '.jsonl';
@@ -48,6 +52,15 @@ const isCount = (value: unknown): value is number =>
 
 const sumOf = (counts: readonly number[]): number =>
   counts.reduce((sum, count) => sum + count, 0);
+
+// Undefined when one of the counts is not known, or when there is none: a part of a spend is not a spend.
+export const knownSum = (
+  counts: readonly (number | undefined)[],
+): number | undefined => {
+  const known = counts.filter((count) => count !== undefined);
+  if (known.length === 0 || known.length < counts.length) return undefined;
+  return sumOf(known);
+};
 
 // A sum with a bad count compares with no cap. The error holds no text of the transcript.
 const tokensIn = (file: string, usage: Usage): number => {
@@ -66,26 +79,42 @@ const filesOf = (transcript: string): readonly string[] => {
   return [transcript, ...subAgents.map((file) => join(directory, file))];
 };
 
-const turnsOf = (
+// The call that compacts a context is in a file beside the sub-agents, but it reads the main thread.
+const isOfSubAgent = (
+  transcript: string,
   file: string,
-): readonly (readonly [string | undefined, number])[] =>
-  endedLinesOf<Entry>(file)
-    .map(callOf)
-    .flatMap(({ requestId, usage }) =>
-      usage === undefined ? [] : [[requestId, tokensIn(file, usage)] as const],
-    );
+  { attachment }: Entry,
+): boolean => file !== transcript && attachment?.came === undefined;
+
+const turnsIn =
+  (transcript: string) =>
+  (file: string): readonly (readonly [string | undefined, Turn])[] =>
+    endedLinesOf<Entry>(file).flatMap((entry) => {
+      const { requestId, usage } = callOf(entry);
+      if (usage === undefined) return [];
+      const tokens = tokensIn(file, usage);
+      const isSubAgent = isOfSubAgent(transcript, file, entry);
+      return [[requestId, { tokens, isSubAgent }] as const];
+    });
+
+const tokensOf = (turns: readonly Turn[]): number =>
+  sumOf(turns.map(({ tokens }) => tokens));
 
 // One billed turn spans several lines, each with the usage of the whole turn.
-const tokensOf = (transcript: string): number => {
-  const turns = new Map(filesOf(transcript).flatMap(turnsOf));
-  return sumOf([...turns.values()]);
+const spendIn = (transcript: string): Spend => {
+  const byRequest = new Map(filesOf(transcript).flatMap(turnsIn(transcript)));
+  const turns = [...byRequest.values()];
+  return {
+    tokens: tokensOf(turns),
+    subAgents: tokensOf(turns.filter(({ isSubAgent }) => isSubAgent)),
+  };
 };
 
 // Claude Code writes a transcript after the first event, and removes an old one.
-const tokensIfAny = (transcript: string | undefined): number | undefined =>
+const spendIfAny = (transcript: string | undefined): Spend =>
   transcript === undefined || !existsSync(transcript)
-    ? undefined
-    : tokensOf(transcript);
+    ? { tokens: undefined, subAgents: undefined }
+    : spendIn(transcript);
 
 const sessionsIn = (home: string, path: string): readonly Recorded[] => {
   const lines = linesOf(home, path);
@@ -109,8 +138,8 @@ export const spendOf = (
   const wanted = sessionsIn(home, path).filter(isWanted);
   if (wanted.length === 0) return [];
   const transcripts = transcriptsIn(home);
-  return wanted.map(({ fullId, ...session }) => {
-    const tokens = tokensIfAny(transcripts.get(fullId));
-    return { ...session, tokens };
-  });
+  return wanted.map(({ fullId, ...session }) => ({
+    ...session,
+    ...spendIfAny(transcripts.get(fullId)),
+  }));
 };

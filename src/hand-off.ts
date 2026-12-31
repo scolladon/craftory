@@ -38,7 +38,13 @@ export type Run = HandOff & {
 export const isOpening = (event: JournalEvent): event is Opening =>
   event.kind === 'launch' || event.kind === 'cleanup';
 
-const CLOSINGS: readonly string[] = ['status', 'blocked', 'capped', 'halted'];
+// The lines that end the session of a run.
+export const CLOSINGS: readonly string[] = [
+  'status',
+  'blocked',
+  'capped',
+  'halted',
+];
 const LOOKS = 10;
 const LOOK_INTERVAL_MS = 1000;
 
