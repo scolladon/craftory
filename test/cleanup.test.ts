@@ -38,6 +38,20 @@ const PROMPT = [
 const NOT_REMOVED =
   'what toy-T-001-1 left is not removed: no run id in its transcript';
 
+const runToClean = ({ path, root }: Scene) => ({
+  path,
+  item: 'T-001',
+  name: 'toy-T-001-1',
+  prompt: '',
+  stateDir: join(root, 'run-a1'),
+  fullId: '',
+  shortId: '',
+  at: '',
+  session: undefined,
+  retry: undefined,
+  since: [],
+});
+
 describe('the cleanup after a merge by the owner', () => {
   let scene: Scene;
 
@@ -155,13 +169,20 @@ describe('the cleanup after a merge by the owner', () => {
     expect(cleanup).not.toHaveProperty('autoCompactWindow');
   });
 
-  it('Given a project with no auto-compact window, When its cleanup is launched, Then the settings hold no such key', async () => {
+  it('Given a project with no auto-compact window, When its cleanup is launched, Then the settings hold no such key', () => {
     // Arrange
-    const sut = start;
-    scene = openScene('unmerged');
+    const sut = launchCleanup;
+    scene = openScene('lost');
+    const { claude, home, project } = scene.run;
+    const stateDir = join(scene.root, 'run-b2');
+    mkdirSync(stateDir);
+    const run = runToClean(scene);
 
     // Act
-    await toEnd(sut(scene.run));
+    sut(
+      { claude, home, project, stateDir },
+      { run, runId: RUN_ID, cause: 'merge' },
+    );
 
     // Assert
     const settings = settingsIn(scene.cleanups()[0] ?? []);
@@ -498,19 +519,7 @@ describe('the approvals of a cleanup', () => {
       const stateDir = join(scene.root, 'run-b2');
       mkdirSync(stateDir);
       const policy = { propose: 'always', integrate: 'always', push };
-      const run = {
-        path: scene.path,
-        item: 'T-001',
-        name: 'toy-T-001-1',
-        prompt: '',
-        stateDir: join(scene.root, 'run-a1'),
-        fullId: '',
-        shortId: '',
-        at: '',
-        session: undefined,
-        retry: undefined,
-        since: [],
-      };
+      const run = runToClean(scene);
 
       // Act
       sut(
