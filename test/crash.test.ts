@@ -71,6 +71,20 @@ describe('crash', () => {
     expect(result).toBe(1);
   });
 
+  it('Given a crash between two stalls, When the resumes are counted, Then only the one after the crash counts', () => {
+    // Arrange
+    const sut = resumesOf;
+    resumed(PATH, FULL_ID, 'stall');
+    resumed(PATH, FULL_ID, 'crash');
+    resumed(PATH, FULL_ID, 'stall');
+
+    // Act
+    const result = sut(home, { path: PATH, fullId: FULL_ID });
+
+    // Assert
+    expect(result).toBe(1);
+  });
+
   it('Given resumes written without a cause, When they are counted, Then they count as crashes', () => {
     // Arrange
     const sut = resumesOf;

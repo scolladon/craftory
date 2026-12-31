@@ -22,7 +22,12 @@ export type Launch = {
 export type Liveness = 'alive' | 'dead' | 'unknown';
 
 type StoppedSession = { readonly path: string; readonly shortId: string };
-type Resume = { readonly cause: ResumeCause; readonly message: string };
+type Resume = {
+  readonly cause: ResumeCause;
+  readonly message: string;
+  // The phase after the boundary where the session stalled.
+  readonly boundary?: string;
+};
 type DeadSession = StoppedSession & { readonly fullId: string };
 
 export type ListedSession = {
@@ -164,9 +169,9 @@ export const resumeSession = (
   claude: string,
   home: string,
   { path, shortId, fullId }: DeadSession,
-  { cause, message }: Resume,
+  { message, ...why }: Resume,
 ): void => {
-  appendEvent(journalPath(home), { kind: 'resume', path, fullId, cause });
+  appendEvent(journalPath(home), { kind: 'resume', path, fullId, ...why });
   const answered = background(claude, path, ['--resume', fullId, message]);
   if (answered === shortId) return;
   // Another id is a copy of the session, which runs beside it with no guard.
