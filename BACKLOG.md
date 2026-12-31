@@ -483,7 +483,7 @@ F-052 is not a cut either: the owner asked for it on 2026-12-31, after F-050 was
   - Evidence: tests against the stub: the window set is in the settings of an item session and of a cleanup session; with none set the settings hold no such key.
   - Owner's ruling (2026-12-31, R-363): each session craftory launches, a join included, gets the window of the project record that its `start` read. No launch line holds it.
   - Known: the entry is `auto-compact-window=<tokens>`, at least 100000. A window under about 153,000 fires before craft's floor of 120,000, so a `compact` boundary never compacts (`docs/probes/PB10.md`). A window that changes before a join gives one run two windows. No entry removes a window (R-367). A resumed session gets no settings from craftory: whether the window of its launch outlives a resume was not recorded.
-- [ ] **F-048** The cuts of each item, and `craftory cuts`
+- [x] **F-048** The cuts of each item, and `craftory cuts` — [design](docs/design/item-cuts-and-cuts-command.md)
   - covers: CUT-6
   - size: M
   - deps: PB8, F-045
