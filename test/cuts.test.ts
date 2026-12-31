@@ -32,7 +32,7 @@ import {
   toEnd,
 } from './scene.ts';
 import { stateDirIn, writeStatus, writeTranscript } from './session.ts';
-import { recordFinished, recordSpend } from './spend.ts';
+import { recordFinished, recordSpend, recordSubAgentSpend } from './spend.ts';
 
 vi.mock('../src/journal.ts', async (original) => {
   const { withCuts } = await import('./scene.ts');
@@ -245,6 +245,43 @@ describe('recordCuts', () => {
     expect(line).toMatchObject({ sessions: 2 });
     expect(line).not.toHaveProperty('tokens');
     expect(line).not.toHaveProperty('subAgents');
+  });
+
+  it('Given an item of two launches, each with a sub-agent, and an ask pending in the first one, When its cuts are recorded, Then they hold the tokens of the sub-agents and the wait of the owner', () => {
+    // Arrange
+    const sut = record;
+    const session = 'toy-A-1';
+    launch(session, '/runs/run-1');
+    recordSubAgentSpend(home, session, 30);
+    const ask = {
+      path: TOY,
+      fullId: session,
+      since: new Date().toISOString(),
+    };
+    append({ kind: 'ask', ...ask, ask: 'question' });
+    append({ kind: 'ask-ended', ...ask });
+    append({ kind: 'blocked', path: TOY, item: 'A', reason: 'red' });
+    launch('toy-A-2', '/runs/run-2');
+    recordSubAgentSpend(home, 'toy-A-2', 5);
+    append(STATUS);
+    append({ kind: 'done', path: TOY, item: 'A' });
+
+    // Act
+    sut(itemOf('A', 'S'));
+
+    // Assert
+    expect(spendOf(home, TOY)).toMatchObject([
+      { tokens: 130, subAgents: 30 },
+      { tokens: 105, subAgents: 5 },
+    ]);
+    expect(cuts()).toMatchObject([
+      {
+        tokens: 235,
+        subAgents: 35,
+        workMs: 6 * MINUTE_MS,
+        waitMs: 2 * MINUTE_MS,
+      },
+    ]);
   });
 
   it.each([

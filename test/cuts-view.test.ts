@@ -142,7 +142,7 @@ describe('cutsView', () => {
     );
   });
 
-  it('Given an item recorded twice, with another size since, When the cuts are viewed, Then only its last line counts', () => {
+  it('Given an item recorded twice, with another size since, When the cuts are viewed, Then only its last line counts, in the median of its new size alone', () => {
     // Arrange
     const sut = cutsView;
     record(
@@ -156,13 +156,16 @@ describe('cutsView', () => {
     const result = sut(home, TOY);
 
     // Assert
-    expect(result.filter((line) => line.startsWith('size'))).toEqual([
+    expect(result).toEqual([
       'size M',
+      '  continue: median 100 tokens, items with known tokens: 1',
+      '    T-002: 100 tokens, main thread 70, sub-agents 30',
+      '      sessions: 1, work time: 6 min, waiting for the owner in it: less than 1 min',
       'size L',
-    ]);
-    expect(result).toContain(
+      '  continue: median 700 tokens, items with known tokens: 1',
       '    T-001: 700 tokens, main thread 670, sub-agents 30',
-    );
+      '      sessions: 1, work time: 6 min, waiting for the owner in it: less than 1 min',
+    ]);
   });
 
   it.each([

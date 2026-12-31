@@ -1,4 +1,4 @@
-import { writeFileSync } from 'node:fs';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import type { Transition } from '../src/journal.ts';
 import { recordEvent } from '../src/recorder.ts';
@@ -18,20 +18,33 @@ export const recordTranscript = (
   return transcript;
 };
 
-// The transcript of a session that made one billed turn.
-export const recordSpend = (
-  home: string,
-  fullId: string,
-  tokens: number,
-): string => {
+const billedTurn = (requestId: string, tokens: number): string => {
   const usage = {
     input_tokens: tokens,
     output_tokens: 0,
     cache_read_input_tokens: 0,
     cache_creation_input_tokens: 0,
   };
-  const turn = { requestId: 'request-1', message: { usage } };
-  return recordTranscript(home, fullId, `${JSON.stringify(turn)}\n`);
+  return `${JSON.stringify({ requestId, message: { usage } })}\n`;
+};
+
+// The transcript of a session that made one billed turn.
+export const recordSpend = (
+  home: string,
+  fullId: string,
+  tokens: number,
+): string => recordTranscript(home, fullId, billedTurn('request-1', tokens));
+
+// One billed turn of a sub-agent of that session.
+export const recordSubAgentSpend = (
+  home: string,
+  fullId: string,
+  tokens: number,
+): void => {
+  const directory = join(home, fullId, 'subagents');
+  mkdirSync(directory, { recursive: true });
+  const turn = billedTurn('request-2', tokens);
+  writeFileSync(join(directory, 'agent-1.jsonl'), turn);
 };
 
 type Place = {

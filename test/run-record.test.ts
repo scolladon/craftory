@@ -349,11 +349,12 @@ describe('keepRecord', () => {
 
     // Act
     sut(scene.home, joined());
-
-    // Assert
     appendFileSync(record, 'two\n');
     rmSync(record);
-    expect(readKeptRecord(stateDir)).toBe('one\ntwo\n');
+    const result = readKeptRecord(stateDir);
+
+    // Assert
+    expect(result).toBe('one\ntwo\n');
   });
 
   it('Given a run that only the transcript of its session names, When its record is kept, Then it is found', () => {
