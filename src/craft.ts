@@ -1,7 +1,7 @@
 import { statSync } from 'node:fs';
 import { type Approvals, approvalsOf, entriesOf } from './approvals.ts';
 import { autoCompactWindowOf } from './auto-compact-window.ts';
-import { cutModeOf } from './cut-mode.ts';
+import { cutModeOf, MODE_FLAG } from './cut-mode.ts';
 import type { Join, Run } from './hand-off.ts';
 import { journalPath } from './home.ts';
 import { copyHooks, hookHash } from './hook-copy.ts';
@@ -49,7 +49,7 @@ const policyFlags = (policy: Approvals): readonly string[] =>
 
 const flagsOf = ({ project, item }: LaunchedItem): readonly string[] => [
   ...policyFlags(project.policy),
-  '--boundaries',
+  MODE_FLAG,
   cutModeOf(project, item),
   ...(project.config === undefined ? [] : ['--config', project.config]),
 ];

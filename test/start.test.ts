@@ -234,6 +234,41 @@ describe('start', () => {
     expect(JSON.stringify(calls(root))).not.toContain(TOKEN);
   });
 
+  it.each([
+    {
+      given: 'a window',
+      setting: { autoCompactWindow: 200_000 },
+      expected: { autoCompactWindow: 200_000 },
+    },
+    { given: 'no window', setting: {}, expected: {} },
+    {
+      given: 'a window that no entry gives',
+      setting: { autoCompactWindow: 99_999 },
+      expected: {},
+    },
+  ])(
+    'Given a project that holds $given, When it is started, Then the start line holds the window its sessions get',
+    async ({ setting, expected }) => {
+      // Arrange
+      const sut = start;
+      stubClaude(root, 'finished', FULL_ID);
+
+      // Act
+      const ended = sut({ ...run, project: { ...run.project, ...setting } });
+      await nextPoll();
+      await ended;
+
+      // Assert
+      expect(journal()[0]).toStrictEqual({
+        kind: 'start',
+        path: run.project.path,
+        ...expected,
+        origin: 'cli',
+        at: expect.any(String),
+      });
+    },
+  );
+
   it.each(['toy', 'other'])(
     'Given an item of toy that is building, When a second start is asked on the same path under the name %s, Then the first one throws, the second one waits and nothing starts',
     async (name) => {

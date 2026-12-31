@@ -9,6 +9,8 @@ export type CutModes = Readonly<Record<string, string>>;
 
 type Setting = Pick<Project, 'cutModes'>;
 
+// The flag of craft that holds the mode of a run.
+export const MODE_FLAG = '--boundaries';
 const PROJECT_ENTRY = 'cut-mode';
 const DEFAULT: CutMode = 'continue';
 const ENTRY = new RegExp(`^(cut-mode(?:-${ITEM_ID.source})?)=(\\w+)$`);
@@ -37,6 +39,14 @@ const firstKnown = (...modes: readonly (string | undefined)[]): CutMode =>
 
 export const cutModeOf = ({ cutModes = {} }: Setting, item: string): CutMode =>
   firstKnown(cutModes[`${PROJECT_ENTRY}-${item}`], cutModes[PROJECT_ENTRY]);
+
+// The flags are those of a launch line. A join has none, and neither has a run launched before there were cut modes.
+export const launchedCutMode = (
+  flags: readonly string[],
+): CutMode | undefined => {
+  const mode = flags.find((_, index) => flags[index - 1] === MODE_FLAG);
+  return isCutMode(mode) ? mode : undefined;
+};
 
 export const cutModeEntriesOf = ({
   cutModes = {},

@@ -4,6 +4,7 @@ import {
   cutModeOf,
   cutModesFrom,
   isCutModeEntry,
+  launchedCutMode,
 } from '../src/cut-mode.ts';
 import { seeded } from './seeded.ts';
 
@@ -199,4 +200,35 @@ describe('cutModeOf', () => {
     expect(new Set(expected).size).toBe(3);
     expect(result).toEqual(expected);
   });
+});
+
+describe('launchedCutMode', () => {
+  it.each([
+    { flags: ['--boundaries', 'continue'], expected: 'continue' },
+    {
+      flags: ['--policy', 'push=always', '--boundaries', 'compact'],
+      expected: 'compact',
+    },
+    {
+      flags: ['--boundaries', 'split', '--config', 'toy'],
+      expected: 'split',
+    },
+    { flags: [], expected: undefined },
+    { flags: ['--policy', 'push=always'], expected: undefined },
+    { flags: ['compact', '--config', 'split'], expected: undefined },
+    { flags: ['--boundaries', 'auto'], expected: undefined },
+    { flags: ['--boundaries'], expected: undefined },
+  ])(
+    'Given the flags $flags of a launch, When its cut mode is read, Then it is $expected',
+    ({ flags, expected }) => {
+      // Arrange
+      const sut = launchedCutMode;
+
+      // Act
+      const result = sut(flags);
+
+      // Assert
+      expect(result).toBe(expected);
+    },
+  );
 });

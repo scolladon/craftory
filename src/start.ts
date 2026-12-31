@@ -1,5 +1,6 @@
 import { askLine, pendingAsks, recordAsks } from './asks.ts';
 import { autoAcceptOf } from './auto-accept.ts';
+import { autoCompactWindowOf } from './auto-compact-window.ts';
 import { readItems } from './backlog.ts';
 import { recordBacklog } from './backlog-record.ts';
 import type { Boundary } from './boundary.ts';
@@ -760,11 +761,19 @@ const buildNext = (run: Ordered, scope: Scope): Promise<void> => {
   );
 };
 
+const recordStart = ({ home, project }: Start): void =>
+  appendEvent(journalPath(home), {
+    kind: 'start',
+    path: project.path,
+    ...autoCompactWindowOf(project),
+    origin: 'cli',
+  });
+
 export const start = async (asked: Start): Promise<void> => {
   const { claude, home, project, item } = asked;
   const { path } = project;
   capsOf(project);
-  appendEvent(journalPath(home), { kind: 'start', path, origin: 'cli' });
+  recordStart(asked);
   const run = { ...asked, order: startsOf(asked) };
   await findLaunched(claude, home, path);
   const last = unsettledRun(home, path);

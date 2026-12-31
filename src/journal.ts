@@ -160,7 +160,14 @@ export type Transition =
       readonly url: string;
     }
   | {
-      readonly kind: 'start' | 'pause';
+      readonly kind: 'start';
+      readonly path: string;
+      // The window of each session that this start launches. Absent when the project has none.
+      readonly autoCompactWindow?: number;
+      readonly origin: Origin;
+    }
+  | {
+      readonly kind: 'pause';
       readonly path: string;
       readonly origin: Origin;
     }
