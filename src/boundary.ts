@@ -1,11 +1,74 @@
-import type { Run } from './hand-off.ts';
+import { linesOf, type Run } from './hand-off.ts';
+import type { JournalEvent } from './journal.ts';
 import { runRecord } from './run-record.ts';
 
+export type Boundary = {
+  readonly runId: string;
+  // The phase after the boundary.
+  readonly phase: string;
+  readonly mode: string;
+};
+
+type AtBoundary = Pick<Run, 'path' | 'fullId' | 'at' | 'joins'>;
+
 // The last line of the record. Each line opens with the run id and the phase that wrote it.
-const PENDING = /\n\S+ \S+ BOUNDARY\([a-z][a-z0-9-]*\): (?:compact|split)\n$/;
+const PENDING = /\n(\S+) \S+ BOUNDARY\(([a-z][a-z0-9-]*)\): (compact|split)\n$/;
 
 // With no record there is no sign of a boundary: the owner is then told of the wait.
-export const isAtBoundary = (
+const pendingBoundary = (
   home: string,
-  run: Pick<Run, 'path' | 'fullId' | 'at'>,
-): boolean => PENDING.test(runRecord(home, run) ?? '');
+  run: AtBoundary,
+): Boundary | undefined => {
+  const [, runId, phase, mode] = PENDING.exec(runRecord(home, run) ?? '') ?? [];
+  if (runId === undefined || phase === undefined || mode === undefined)
+    return undefined;
+  return { runId, phase, mode };
+};
+
+const yieldedPhase = (event: JournalEvent): string | undefined =>
+  event.kind === 'status' && event.status.kind === 'yielded'
+    ? event.status.phase
+    : undefined;
+
+const wasResumed = (
+  lines: readonly JournalEvent[],
+  { fullId }: AtBoundary,
+  { phase }: Boundary,
+): boolean =>
+  lines.some(
+    (line) =>
+      line.kind === 'resume' &&
+      line.fullId === fullId &&
+      line.boundary === phase,
+  );
+
+// Only the last yield counts: a run built again can have the id of the one before it.
+const wasJoined = (
+  lines: readonly JournalEvent[],
+  { joins }: AtBoundary,
+  { phase }: Boundary,
+): boolean =>
+  joins !== undefined &&
+  lines.map(yieldedPhase).findLast((yielded) => yielded !== undefined) ===
+    phase;
+
+// craftory goes on with the run once at each boundary.
+const isPassed = (
+  home: string,
+  run: AtBoundary,
+  boundary: Boundary,
+): boolean => {
+  const lines = linesOf(home, run.path);
+  return wasResumed(lines, run, boundary) || wasJoined(lines, run, boundary);
+};
+
+// The boundary where craftory still has to go on with the run, if nothing else does.
+export const awaitedBoundary = (
+  home: string,
+  run: AtBoundary,
+): Boundary | undefined => {
+  const boundary = pendingBoundary(home, run);
+  return boundary === undefined || isPassed(home, run, boundary)
+    ? undefined
+    : boundary;
+};

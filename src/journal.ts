@@ -11,9 +11,9 @@ import type { Status } from './status.ts';
 export type Origin = 'cli';
 
 export type StopCause =
-  'status' | 'pause' | 'cap' | 'copy' | 'retry' | 'discard' | 'halt';
+  'status' | 'pause' | 'cap' | 'copy' | 'retry' | 'discard' | 'halt' | 'stall';
 
-export type ResumeCause = 'crash' | 'retry';
+export type ResumeCause = 'crash' | 'retry' | 'stall';
 
 export type Transition =
   | {
@@ -60,6 +60,8 @@ export type Transition =
       readonly fullId: string;
       // The lines written before a run could be retried have none: they follow a crash.
       readonly cause?: ResumeCause;
+      // The phase after the boundary where the session stalled. None with another cause.
+      readonly boundary?: string;
     }
   | {
       readonly kind: 'retry';
