@@ -27,7 +27,7 @@ type Figure = { readonly tokens?: number; readonly source: string };
 
 const DECIDING: readonly string[] = ['estimate', 'accept', 'launch'];
 
-const medianOf = (values: readonly number[]): number | undefined => {
+export const medianOf = (values: readonly number[]): number | undefined => {
   const sorted = values.toSorted((one, other) => one - other);
   const upper = sorted[Math.floor(sorted.length / 2)];
   const lower = sorted[Math.ceil(sorted.length / 2) - 1];

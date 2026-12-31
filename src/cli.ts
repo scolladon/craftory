@@ -43,6 +43,7 @@ import {
   cutModesFrom,
   isCutModeEntry,
 } from './cut-mode.ts';
+import { cutsView } from './cuts-view.ts';
 import {
   fetchDefaultBranch,
   LOOK_BRANCH,
@@ -96,6 +97,7 @@ const HOME_DIRECTORY = '.craftory';
 const BACKLOG_LINT = 'backlog lint';
 const PREFLIGHT = 'preflight';
 const STATUS = 'status';
+const CUTS = 'cuts';
 const WORD_SEPARATOR = ' ';
 const LINE_END = '\n';
 const USAGE = [
@@ -120,6 +122,7 @@ const USAGE = [
   '       craftory backlog lint',
   '       craftory preflight',
   '       craftory status',
+  '       craftory cuts',
 ].join(LINE_END);
 const PROJECT_OPTIONS = {
   name: { type: 'string' },
@@ -337,6 +340,10 @@ const showStatus = (invocation: Invocation, project: Project): void => {
   for (const line of statusView({ claude, home, project })) console.log(line);
 };
 
+const showCuts = (home: string, { path }: Project): void => {
+  for (const line of cutsView(home, path)) console.log(line);
+};
+
 const homeOf = ({ userHome }: Invocation): string =>
   join(userHome, HOME_DIRECTORY);
 
@@ -518,5 +525,7 @@ export const craftory = async (invocation: Invocation): Promise<void> => {
     return runPreflight(invocation, home, projectAt(home, directory));
   if (words.join(WORD_SEPARATOR) === STATUS)
     return showStatus(invocation, projectAt(home, directory));
+  if (words.join(WORD_SEPARATOR) === CUTS)
+    return showCuts(home, projectAt(home, directory));
   throw new Error(USAGE);
 };
