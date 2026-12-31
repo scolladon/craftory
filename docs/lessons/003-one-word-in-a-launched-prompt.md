@@ -8,10 +8,10 @@ phases: [design, implementation, review]
 kind: trap
 trigger: a value typed by a person or read from a file becomes a part of a launched prompt
 evidence:
-  - src/cli.ts:144
-  - src/cli.ts:145
-  - src/cli.ts:191
-  - src/cli.ts:217
+  - src/cli.ts:147
+  - src/cli.ts:148
+  - src/cli.ts:194
+  - src/cli.ts:220
   - test/cli.test.ts:253
   - src/boundary.ts:23-29
   - test/boundary.test.ts:188
