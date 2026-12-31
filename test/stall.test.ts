@@ -51,7 +51,8 @@ const MESSAGE =
 const proseOf = (session: number): string =>
   `toy-T-001-${session} waits for the owner, its turn ended with no status: claude attach aaaaaaa${session} opens it`;
 const STALL_MS = 300_000;
-const PROSE_MS = 60_000;
+const MINUTE_MS = 60_000;
+const PROSE_MS = MINUTE_MS;
 const LOOK_MS = 5000;
 const NEXT_VERSION = '2.1.359';
 const TOOK_OVER = 'a newer craftory start took over toy';
@@ -133,8 +134,8 @@ describe('a run that stalls at a boundary', () => {
     writeFileSync(recordFile(), linesUpTo(lines));
   };
   // The test moves the clock: `toEnd` would move it too.
-  const launched = async (sut: typeof start) => {
-    const started = sut(scene.run);
+  const launched = async (sut: typeof start, run = scene.run) => {
+    const started = sut(run);
     started.catch(() => undefined);
     await nextPolls(0);
     return { end: () => toEnd(started) };
@@ -206,6 +207,24 @@ describe('a run that stalls at a boundary', () => {
       'toy-T-001-1 is resumed: it stalled at the boundary before implementation',
     );
     expect([countOf('done'), countOf('ask')]).toEqual([1, 0]);
+  });
+
+  it('Given a project whose stall delay is one minute, When a turn that ended at a recorded compact boundary holds, Then its session is resumed at one minute and not before', async () => {
+    // Arrange
+    const sut = start;
+    open(COMPACT);
+    const project = { ...scene.run.project, stallDelay: 1 };
+    const { end } = await launched(sut, { ...scene.run, project });
+    endTurn(1);
+
+    // Act
+    await lookAfter(MINUTE_MS - 1);
+    const before = resumes().length;
+    await nextPolls(LOOK_MS / POLL_MS);
+
+    // Assert
+    expect([before, resumes().length]).toEqual([0, 1]);
+    await end();
   });
 
   it('Given a turn that ended at a recorded split boundary, When the stall delay is over, Then the session is stopped and one session joins the run', async () => {
@@ -378,7 +397,7 @@ describe('a run that stalls at a boundary', () => {
       vi.setSystemTime(Date.now() + STALL_MS);
 
       // Act
-      const result = sut(scene.home, atWork(), listed);
+      const result = sut(scene.home, scene.run.project, atWork(), listed);
 
       // Assert
       expect(result !== undefined).toBe(isStalled);

@@ -479,7 +479,7 @@ const stalledNow = (
   listed: ListedSession | undefined,
 ): Boundary | undefined =>
   canAsk(run, open, listed)
-    ? stalledBoundary(run.home, open, listed)
+    ? stalledBoundary(run.home, run.project, open, listed)
     : undefined;
 
 // The line is the one of a yield whose status was read: the join follows it.
