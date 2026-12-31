@@ -66,6 +66,12 @@ import { type Failure, failuresOf } from './preflight.ts';
 import { printable } from './printable.ts';
 import { type Project, readProjects, registerProject } from './registry.ts';
 import { type Host, orderRetry, type RetryOrder } from './retry.ts';
+import {
+  isStallDelayEntry,
+  stallDelayEntryOf,
+  stallDelayFrom,
+  stallDelayOf,
+} from './stall-delay.ts';
 import { start } from './start.ts';
 import { statusView } from './status-view.ts';
 
@@ -92,7 +98,7 @@ const USAGE = [
   '                     [--policy <action>=<verdict>|item-cap=<tokens>|system-cap=<tokens>|',
   '                               estimate-<size>=<tokens>|estimate-approval=always|never|<tokens>|',
   '                               on-blocked=ask|next|accept=ask|always|cut-mode=continue|compact|split|',
-  '                               cut-mode-<item>=continue|compact|split]...',
+  '                               cut-mode-<item>=continue|compact|split|stall-delay=<minutes>]...',
   '       craftory start [<item>]',
   '       craftory accept <item>',
   '       craftory park <item>',
@@ -102,7 +108,7 @@ const USAGE = [
   '       craftory policy [<action>=<verdict>|item-cap=<tokens>|system-cap=<tokens>|',
   '                        estimate-<size>=<tokens>|estimate-approval=always|never|<tokens>|',
   '                        on-blocked=ask|next|accept=ask|always|cut-mode=continue|compact|split|',
-  '                        cut-mode-<item>=continue|compact|split]...',
+  '                        cut-mode-<item>=continue|compact|split|stall-delay=<minutes>]...',
   '       craftory backlog lint',
   '       craftory preflight',
   '       craftory status',
@@ -132,7 +138,13 @@ const CONFIG_NAME = /^\w[\w-]*$/;
 
 type Settings = Pick<
   Project,
-  'policy' | 'caps' | 'estimates' | 'onBlocked' | 'autoAccept' | 'cutModes'
+  | 'policy'
+  | 'caps'
+  | 'estimates'
+  | 'onBlocked'
+  | 'autoAccept'
+  | 'cutModes'
+  | 'stallDelay'
 >;
 type SettledProject = Project & {
   readonly caps: Partial<Caps>;
@@ -140,6 +152,7 @@ type SettledProject = Project & {
   readonly onBlocked: OnBlocked;
   readonly autoAccept: AutoAccept;
   readonly cutModes: CutModes;
+  readonly stallDelay: number;
 };
 
 const isApprovalEntry = (entry: string): boolean =>
@@ -147,7 +160,8 @@ const isApprovalEntry = (entry: string): boolean =>
   !isEstimateEntry(entry) &&
   !isOnBlockedEntry(entry) &&
   !isAutoAcceptEntry(entry) &&
-  !isCutModeEntry(entry);
+  !isCutModeEntry(entry) &&
+  !isStallDelayEntry(entry);
 
 const settingsFrom = (entries: readonly string[]): Settings => ({
   policy: approvalsFrom(entries.filter(isApprovalEntry)),
@@ -156,6 +170,7 @@ const settingsFrom = (entries: readonly string[]): Settings => ({
   ...onBlockedFrom(entries.filter(isOnBlockedEntry)),
   ...autoAcceptFrom(entries.filter(isAutoAcceptEntry)),
   cutModes: cutModesFrom(entries.filter(isCutModeEntry)),
+  ...stallDelayFrom(entries.filter(isStallDelayEntry)),
 });
 
 const projectFrom = (args: readonly string[], directory: string): Project => {
@@ -404,8 +419,8 @@ const orderPause = async (
 };
 
 const writePolicy = (home: string, project: SettledProject): void => {
-  const { path, policy, caps, estimates, onBlocked, autoAccept, cutModes } =
-    project;
+  const { path, policy, caps, estimates } = project;
+  const { onBlocked, autoAccept, cutModes, stallDelay } = project;
   registerProject(home, project);
   appendEvent(journalPath(home), {
     kind: 'policy',
@@ -416,6 +431,7 @@ const writePolicy = (home: string, project: SettledProject): void => {
     onBlocked,
     autoAccept,
     cutModes,
+    stallDelay,
     origin: 'cli',
   });
 };
@@ -428,6 +444,7 @@ const settledBy = (project: Project, given: Settings): SettledProject => ({
   onBlocked: given.onBlocked ?? onBlockedOf(project),
   autoAccept: given.autoAccept ?? autoAcceptOf(project),
   cutModes: { ...project.cutModes, ...given.cutModes },
+  stallDelay: given.stallDelay ?? stallDelayOf(project),
 });
 
 const setPolicy = async (
@@ -458,6 +475,7 @@ const runPolicy = async (
     onBlockedEntryOf(project),
     autoAcceptEntryOf(project),
     ...cutModeEntriesOf(project),
+    stallDelayEntryOf(project),
   ];
   for (const entry of shown) console.log(entry);
   console.log(LIMIT);

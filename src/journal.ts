@@ -173,6 +173,8 @@ export type Transition =
       readonly onBlocked: OnBlocked;
       readonly autoAccept: AutoAccept;
       readonly cutModes: CutModes;
+      // In minutes.
+      readonly stallDelay: number;
       readonly origin: Origin;
     }
   | ({ readonly kind: 'state'; readonly path: string } & ProjectState)
