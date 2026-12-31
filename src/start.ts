@@ -31,6 +31,7 @@ import {
   resumeCrashed,
   resumesOf,
 } from './crash.ts';
+import { recordCuts } from './cuts.ts';
 import { fetchDefaultBranch, readFromDefaultBranch } from './default-branch.ts';
 import { delay } from './delay.ts';
 import { type Offer, offerOf, recordOffer } from './estimate.ts';
@@ -600,6 +601,11 @@ const freshScope = ({ home, project }: Start): Scope => {
   return { events, path, items, autoAccept: autoAcceptOf(project) };
 };
 
+const recordScope = (home: string, scope: Scope): void => {
+  recordBacklog(home, scope);
+  recordCuts(home, scope);
+};
+
 const refuseStopped = ({ events, path }: Scope, item: string): void => {
   const last = standingEvent(events, path, item);
   if (last !== undefined && 'reason' in last)
@@ -742,7 +748,7 @@ const buildFrom = async (
     await build(run, item, stateDir);
     built = [...built, item];
     scope = freshScope(run);
-    recordBacklog(run.home, scope);
+    recordScope(run.home, scope);
     const election = readElection(stateDir);
     endTurn(run, scope, { item, stateDir, election });
     item = itemToBuild(run, scope, election?.prompt);
@@ -784,7 +790,7 @@ export const start = async (asked: Start): Promise<void> => {
   await mergeDecided(run);
   await cleanUp(run);
   const scope = freshScope(run);
-  recordBacklog(home, scope);
+  recordScope(home, scope);
   // The item that ended above is the one asked for: it is not built a second time.
   const wanted = ended?.item === item ? undefined : item;
   const named = namedItem(run, wanted ?? itemToRebuild(home, path));

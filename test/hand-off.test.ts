@@ -34,8 +34,8 @@ const POLL_MS = 1000;
 const MAX_POLLS = 60;
 const LATE_MS = 8 * POLL_MS;
 const PULL_REQUEST = 'https://example.test/toy/pull/1';
-const HAND_OFF_LINES = 13;
-const ELECTION_LINE = 10;
+const HAND_OFF_LINES = 14;
+const ELECTION_LINE = 11;
 const cutting = vi.hoisted(
   (): { cut: Cut | undefined; lines: number; last: string } => ({
     cut: undefined,
@@ -506,7 +506,7 @@ describe('a hand-off', () => {
       recordTurn();
     });
 
-    it('Given another start that ends the run and launches the next item meanwhile, When this one goes on, Then it stops nothing, launches nothing and journals nothing', async () => {
+    it('Given another start that ends the run and launches the next item meanwhile, When this one goes on, Then it stops nothing, launches nothing and journals only what is done', async () => {
       // Arrange
       const sut = start;
       const { path } = run.project;
@@ -531,6 +531,7 @@ describe('a hand-off', () => {
         'start',
         ...others.map(({ kind }) => kind),
         'backlog',
+        'cuts',
       ]);
       expect(() => spent()).toThrow('ENOENT');
     });

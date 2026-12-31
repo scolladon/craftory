@@ -204,6 +204,7 @@ describe('start', () => {
       expect.objectContaining({ kind: 'stop', cause: 'status' }),
       expect.objectContaining({ kind: 'settled' }),
       expect.objectContaining({ kind: 'run', runId: 'reverse-text' }),
+      expect.objectContaining({ kind: 'cuts', item: 'T-001' }),
       expect.objectContaining({ kind: 'state', state: 'done' }),
     ]);
   });
@@ -326,6 +327,7 @@ describe('start', () => {
       'stop',
       'settled',
       'run',
+      'cuts',
       'state',
     ]);
   });
@@ -427,6 +429,7 @@ describe('start', () => {
         content: `FINISHED ${URL}0\n`,
         status: { kind: 'finished', url: `${URL}0` },
         outcomes: [{ kind: 'done', item: 'T-001' }],
+        recorded: [{ kind: 'cuts', item: 'T-001' }],
       },
       {
         content: 'BLOCKED build: tests are red\n',
@@ -438,10 +441,11 @@ describe('start', () => {
             reason: 'BLOCKED build: tests are red',
           },
         ],
+        recorded: [],
       },
     ])(
       'Given its status is $content, When another item is started, Then that end is journaled and the item is launched',
-      async ({ content, status, outcomes }) => {
+      async ({ content, status, outcomes, recorded }) => {
         // Arrange
         const sut = start;
         writeStatus(missedArgs, content);
@@ -459,6 +463,7 @@ describe('start', () => {
           expect.objectContaining({ kind: 'stop' }),
           expect.objectContaining({ kind: 'settled' }),
           expect.objectContaining({ kind: 'run', runId: 'reverse-text' }),
+          ...recorded.map((line) => expect.objectContaining(line)),
           expect.objectContaining({ kind: 'launch' }),
           expect.objectContaining({ kind: 'session', name: 'toy-T-002-3' }),
           expect.objectContaining({ kind: 'status' }),
@@ -466,6 +471,7 @@ describe('start', () => {
           expect.objectContaining({ kind: 'stop' }),
           expect.objectContaining({ kind: 'settled' }),
           expect.objectContaining({ kind: 'run' }),
+          expect.objectContaining({ kind: 'cuts', item: 'T-002' }),
           expect.objectContaining({ kind: 'state' }),
         ]);
       },
@@ -567,6 +573,7 @@ describe('start', () => {
       'stop',
       'settled',
       'run',
+      'cuts',
       'state',
     ]);
   });
@@ -601,6 +608,7 @@ describe('start', () => {
       'stop',
       'settled',
       'run',
+      'cuts',
       'state',
     ]);
   });

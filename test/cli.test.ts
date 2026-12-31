@@ -3020,6 +3020,7 @@ describe('craftory', () => {
       'stop',
       'settled',
       'run',
+      'cuts',
       'state',
     ]);
   });
