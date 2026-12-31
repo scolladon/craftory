@@ -26,6 +26,7 @@ import { readJournal } from '../src/journal.ts';
 import { recordEvent } from '../src/recorder.ts';
 import { sessionSettings } from '../src/session-settings.ts';
 import { calls, stubClaude } from './claude.ts';
+import { settingsIn } from './session.ts';
 
 const INSTANT = '2026-12-21T09:30:00.000Z';
 const SHORT_ID = '92888960';
@@ -297,7 +298,7 @@ describe('craft', () => {
         const args = calls(root)[0]?.args ?? [];
         const settings = JSON.parse(args[args.indexOf('--settings') + 1] ?? '');
         expect(settings).toEqual(
-          sessionSettings(home, launch.stateDir, entries),
+          sessionSettings(home, launch.stateDir, entries, {}),
         );
         expect(settings.env).toEqual({
           CRAFT_DRIVER_STATE: launch.stateDir,
@@ -305,6 +306,47 @@ describe('craft', () => {
         });
       },
     );
+
+    it('Given a project with an auto-compact window, When craft is launched, Then the settings hold it and the launch line does not', () => {
+      // Arrange
+      const sut = launchCraft;
+      const project = { ...launch.project, autoCompactWindow: 200_000 };
+
+      // Act
+      sut({ ...launch, project });
+
+      // Assert
+      const settings = settingsIn(calls(root)[0]?.args ?? []);
+      const [line] = readJournal(join(home, 'journal'));
+      expect(settings.autoCompactWindow).toBe(200_000);
+      expect(line?.kind).toBe('launch');
+      expect(line).not.toHaveProperty('autoCompactWindow');
+    });
+
+    it('Given a project with no auto-compact window, When craft is launched, Then the settings hold no such key', () => {
+      // Arrange
+      const sut = launchCraft;
+
+      // Act
+      sut(launch);
+
+      // Assert
+      const settings = settingsIn(calls(root)[0]?.args ?? []);
+      expect(settings).not.toHaveProperty('autoCompactWindow');
+    });
+
+    it('Given a project record with an auto-compact window under 100000 tokens, When craft is launched, Then the settings hold no such key', () => {
+      // Arrange
+      const sut = launchCraft;
+      const project = { ...launch.project, autoCompactWindow: 99_999 };
+
+      // Act
+      sut({ ...launch, project });
+
+      // Assert
+      const settings = settingsIn(calls(root)[0]?.args ?? []);
+      expect(settings).not.toHaveProperty('autoCompactWindow');
+    });
 
     it.each(CUT_MODES)(
       'Given a project whose cut mode is $given, When craft is launched, Then the prompt and the flags of the launch hold $mode, before the config name',
@@ -448,7 +490,7 @@ describe('craft', () => {
       const settings = JSON.parse(args[args.indexOf('--settings') + 1] ?? '');
       expect(args.at(-1)).toBe(prompt);
       expect(settings).toEqual(
-        sessionSettings(home, due.stateDir, JOIN_ENTRIES),
+        sessionSettings(home, due.stateDir, JOIN_ENTRIES, {}),
       );
       expect(readJournal(join(home, 'journal'))).toEqual([
         {
@@ -467,6 +509,22 @@ describe('craft', () => {
         expect.objectContaining({ kind: 'session', name: 'toy-T-001-1' }),
       ]);
       expect(readdirSync(home)).toEqual(['journal']);
+    });
+
+    it('Given a project with an auto-compact window, When its run is joined, Then the settings hold it and the launch line does not', () => {
+      // Arrange
+      const sut = launchJoin;
+      const project = { ...host.project, autoCompactWindow: 200_000 };
+
+      // Act
+      sut({ ...host, project }, due);
+
+      // Assert
+      const settings = settingsIn(calls(root)[0]?.args ?? []);
+      const [line] = readJournal(join(home, 'journal'));
+      expect(settings.autoCompactWindow).toBe(200_000);
+      expect(line?.kind).toBe('launch');
+      expect(line).not.toHaveProperty('autoCompactWindow');
     });
 
     it('Given a state directory that holds a status, When its run is joined, Then it throws and nothing is journaled', () => {

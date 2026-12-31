@@ -175,6 +175,8 @@ export type Transition =
       readonly cutModes: CutModes;
       // In minutes.
       readonly stallDelay: number;
+      // In tokens. Absent when the project has none.
+      readonly autoCompactWindow?: number;
       readonly origin: Origin;
     }
   | ({ readonly kind: 'state'; readonly path: string } & ProjectState)

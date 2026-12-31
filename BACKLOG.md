@@ -16,7 +16,7 @@
 | M3 | Safety and budget, on a toy repository | ✅ done |
 | M4 | Asks over Remote Control, and the status view | ✅ done |
 | Gate | I1 to I8 shown on the toy repository; the first real project starts here: craftory itself (D6) | ✅ done |
-| M5 | Cuts | 🚧 PB8, PB10, F-044 to F-046, F-050 and F-051 done; F-047 to F-049 can start |
+| M5 | Cuts | 🚧 PB8, PB10, F-044 to F-047, F-050 and F-051 done; F-048 and F-049 can start |
 | M6 to M12 | Resilience, orders, plain engine, lifecycle, measured cuts, acceptance | ⬜ parked, one line each |
 
 > ✅ M0 is done. `npm test` passes locally and in CI on `main`, on Node 22.18.0, 22.x, 24.2.0 and 24.x:
@@ -474,13 +474,15 @@ F-052 is not a cut either: the owner asked for it on 2026-12-31, after F-050 was
   - Delivers: with no `status`, a turn that ended and a run record whose last line is a boundary, craftory waits for the stall delay (a setting, 5 min by default). Then a `compact` boundary is continued through HND-7, and a `split` one is joined as F-045 does, with the run id of the run record. Today such a wait raises no ask and prints nothing.
   - Evidence: tests against the stub, on recorded lines: nothing happens before the delay; after it a `compact` boundary resumes the same session, once; a `split` one starts one joining session; a boundary crossed in time does neither.
   - Owner's ruling (2026-12-31, R-354): the stall delay is a setting of the project, the entry `stall-delay=<minutes>` of `policy`, from 1 to 9999. The grace period and the prose delay stay constants (R-138, R-283).
-- [ ] **F-047** Auto-compact window: a project setting passed to each session
+- [x] **F-047** Auto-compact window: a project setting passed to each session — [design](docs/design/auto-compact-window-setting.md)
   - covers: CUT-7
   - size: S
   - deps: PB10
   - engine: craft
   - Delivers: a project setting gives the auto-compact window. craftory passes it in the inline settings of each session it starts. With none set, it passes nothing.
   - Evidence: tests against the stub: the window set is in the settings of an item session and of a cleanup session; with none set the settings hold no such key.
+  - Owner's ruling (2026-12-31, R-363): each session craftory launches, a join included, gets the window of the project record that its `start` read. No launch line holds it.
+  - Known: the entry is `auto-compact-window=<tokens>`, at least 100000. A window under about 153,000 fires before craft's floor of 120,000, so a `compact` boundary never compacts (`docs/probes/PB10.md`). A window that changes before a join gives one run two windows. No entry removes a window (R-367). A resumed session gets no settings from craftory: whether the window of its launch outlives a resume was not recorded.
 - [ ] **F-048** The cuts of each item, and `craftory cuts`
   - covers: CUT-6
   - size: M

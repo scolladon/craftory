@@ -2451,6 +2451,70 @@ describe('craftory', () => {
       expect(readdirSync(home)).not.toContain('journal');
     });
 
+    it('Given a project and no terminal, When its auto-compact window is set, another entry is set, then it is raised, Then no yes is asked, it is kept by the other order, and each one is journaled and printed', async () => {
+      // Arrange
+      const sut = invoke;
+      await sut(...INIT);
+      await sut('policy', 'auto-compact-window=200000');
+      await sut('policy', 'push=never');
+      const kept = recordOf('toy')?.autoCompactWindow;
+      print.mockClear();
+
+      // Act
+      await sut('policy', 'auto-compact-window=300000');
+
+      // Assert
+      expect(kept).toBe(200_000);
+      expect(recordOf('toy')?.autoCompactWindow).toBe(300_000);
+      expect(readJournal(journalFile())).toMatchObject([
+        { kind: 'policy', autoCompactWindow: 200_000 },
+        { kind: 'policy', autoCompactWindow: 200_000 },
+        { kind: 'policy', autoCompactWindow: 300_000 },
+      ]);
+      expect(print.mock.calls.flat().slice(SIX_LINES.length)).toEqual([
+        ...CAP_ENTRIES,
+        'on-blocked=ask',
+        'accept=ask',
+        'cut-mode=continue',
+        'stall-delay=5',
+        'auto-compact-window=300000',
+        LIMIT,
+        CAP_LIMIT,
+        'applies from the next craftory start',
+      ]);
+    });
+
+    it('Given an auto-compact window typed at init, When the project is registered, Then its record holds it', async () => {
+      // Arrange
+      const sut = invoke;
+
+      // Act
+      await sut(...INIT, '--policy', 'auto-compact-window=200000');
+
+      // Assert
+      expect(recordOf('toy')?.autoCompactWindow).toBe(200_000);
+    });
+
+    it('Given a terminal and a wider entry then an auto-compact window under 100000 tokens, When the policy is changed, Then it throws, asks nothing and nothing changes', async () => {
+      // Arrange
+      const sut = craftory;
+      await invoke(...INIT);
+      const before = readProjects(home);
+      const { input, output, questions } = terminal('y');
+      const entries = ['integrate=always', 'auto-compact-window=99999'];
+      const order = invocation('policy', ...entries);
+
+      // Act / Assert
+      await expect(sut({ ...order, input, output })).rejects.toThrow(
+        new Error(
+          'not a number of tokens of at least 100000: auto-compact-window=99999',
+        ),
+      );
+      expect(questions).toEqual([]);
+      expect(readProjects(home)).toEqual(before);
+      expect(readdirSync(home)).not.toContain('journal');
+    });
+
     it('Given a directory that is not registered, When its policy is changed, Then it throws and nothing is journaled', async () => {
       // Arrange
       const sut = invoke;
@@ -2929,7 +2993,7 @@ describe('craftory', () => {
 
       // Act / Assert
       await expect(sut(...args)).rejects.toThrow(
-        /^usage: craftory init [^\n]+\n {21}\[--engine <engine>\] \[--config <name>\] \[--channel <channel>\]\n {21}\[--policy <action>=<verdict>\|item-cap=<tokens>\|system-cap=<tokens>\|\n {31}estimate-<size>=<tokens>\|estimate-approval=always\|never\|<tokens>\|\n {31}on-blocked=ask\|next\|accept=ask\|always\|cut-mode=continue\|compact\|split\|\n {31}cut-mode-<item>=continue\|compact\|split\|stall-delay=<minutes>\]\.\.\.\n {7}craftory start \[<item>\]\n {7}craftory accept <item>\n {7}craftory park <item>\n {7}craftory skip <item>\n {7}craftory retry \[--fresh\] \[--cap <tokens>\] <item> \[<message>\]\n {7}craftory pause \[--now\]\n {7}craftory policy \[<action>=<verdict>\|item-cap=<tokens>\|system-cap=<tokens>\|\n {24}estimate-<size>=<tokens>\|estimate-approval=always\|never\|<tokens>\|\n {24}on-blocked=ask\|next\|accept=ask\|always\|cut-mode=continue\|compact\|split\|\n {24}cut-mode-<item>=continue\|compact\|split\|stall-delay=<minutes>\]\.\.\.\n {7}craftory backlog lint\n {7}craftory preflight\n {7}craftory status$/,
+        /^usage: craftory init [^\n]+\n {21}\[--engine <engine>\] \[--config <name>\] \[--channel <channel>\]\n {21}\[--policy <action>=<verdict>\|item-cap=<tokens>\|system-cap=<tokens>\|\n {31}estimate-<size>=<tokens>\|estimate-approval=always\|never\|<tokens>\|\n {31}on-blocked=ask\|next\|accept=ask\|always\|cut-mode=continue\|compact\|split\|\n {31}cut-mode-<item>=continue\|compact\|split\|stall-delay=<minutes>\|\n {31}auto-compact-window=<tokens>\]\.\.\.\n {7}craftory start \[<item>\]\n {7}craftory accept <item>\n {7}craftory park <item>\n {7}craftory skip <item>\n {7}craftory retry \[--fresh\] \[--cap <tokens>\] <item> \[<message>\]\n {7}craftory pause \[--now\]\n {7}craftory policy \[<action>=<verdict>\|item-cap=<tokens>\|system-cap=<tokens>\|\n {24}estimate-<size>=<tokens>\|estimate-approval=always\|never\|<tokens>\|\n {24}on-blocked=ask\|next\|accept=ask\|always\|cut-mode=continue\|compact\|split\|\n {24}cut-mode-<item>=continue\|compact\|split\|stall-delay=<minutes>\|\n {24}auto-compact-window=<tokens>\]\.\.\.\n {7}craftory backlog lint\n {7}craftory preflight\n {7}craftory status$/,
       );
     },
   );

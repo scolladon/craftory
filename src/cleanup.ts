@@ -1,5 +1,6 @@
 import { basename } from 'node:path';
 import { entriesOf } from './approvals.ts';
+import { autoCompactWindowOf } from './auto-compact-window.ts';
 import { findRunId } from './craft.ts';
 import {
   isOver,
@@ -272,6 +273,7 @@ export const launchCleanup = (
     hooks: hookHash(home, stateDir),
   });
   const approvals = approvalsFor(leftovers.cause, project);
-  const settings = sessionSettings(home, stateDir, approvals);
+  const window = autoCompactWindowOf(project);
+  const settings = sessionSettings(home, stateDir, approvals, window);
   launchSession({ claude, home, project, name, prompt, settings });
 };

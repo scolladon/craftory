@@ -16,7 +16,7 @@ const TRANSCRIPT = join(
 const KEY_TIME = /(reverse-text@)\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z/g;
 export const OPENED_AT = '9999-12-31T23:59:59Z';
 
-const settingsIn = (launch: readonly string[]): SessionSettings =>
+export const settingsIn = (launch: readonly string[]): SessionSettings =>
   JSON.parse(launch[launch.indexOf('--settings') + 1] ?? '');
 
 export const guardCommandIn = (launch: readonly string[]): string =>

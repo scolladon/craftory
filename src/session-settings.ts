@@ -1,4 +1,5 @@
 import { join } from 'node:path';
+import type { AutoCompactWindow } from './auto-compact-window.ts';
 import { GUARD_ENTRY, hookCopyPath, RECORDER_ENTRY } from './hook-copy.ts';
 
 const STATE_DIR_VARIABLE = 'CRAFT_DRIVER_STATE';
@@ -35,7 +36,7 @@ type HookGroup = {
   readonly matcher?: string;
   readonly hooks: readonly CommandHook[];
 };
-export type SessionSettings = {
+export type SessionSettings = AutoCompactWindow & {
   readonly env: Readonly<Record<string, string>>;
   readonly disableAllHooks: false;
   readonly hooks: Readonly<Record<string, readonly HookGroup[]>>;
@@ -83,6 +84,7 @@ export const sessionSettings = (
   home: string,
   stateDir: string,
   approvals: readonly string[],
+  window: AutoCompactWindow,
 ): SessionSettings => {
   const copy = hookCopyPath(home, stateDir);
   const recorder: HookGroup = {
@@ -93,6 +95,7 @@ export const sessionSettings = (
     RECORDED_EVENTS.map((event) => [event, [recorder]]),
   );
   return {
+    ...window,
     env: { [STATE_DIR_VARIABLE]: stateDir, ...NO_API_KEY },
     // A settings file of the owner or of the repository can turn every hook off: this ranks above it.
     disableAllHooks: false,

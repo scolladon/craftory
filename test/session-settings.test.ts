@@ -88,7 +88,7 @@ const copiedSettings = (
   approvals: readonly string[],
 ): SessionSettings => {
   copyHooks(home, stateDir);
-  return sessionSettings(home, stateDir, approvals);
+  return sessionSettings(home, stateDir, approvals, {});
 };
 
 // The env block of the repository's settings reaches the hooks too.
@@ -117,7 +117,7 @@ describe('sessionSettings', () => {
     const sut = sessionSettings;
 
     // Act
-    const result = sut(HOME, STATE_DIR, APPROVALS);
+    const result = sut(HOME, STATE_DIR, APPROVALS, {});
 
     // Assert
     const recorder = {
@@ -170,7 +170,7 @@ describe('sessionSettings', () => {
       const sut = sessionSettings;
 
       // Act
-      const result = sut(home, STATE_DIR, APPROVALS);
+      const result = sut(home, STATE_DIR, APPROVALS, {});
 
       // Assert
       expect(result.hooks.Stop?.[0]?.hooks[0]?.command).toBe(
@@ -187,7 +187,7 @@ describe('sessionSettings', () => {
     const sut = sessionSettings;
 
     // Act
-    const result = sut(HOME, STATE_DIR, APPROVALS);
+    const result = sut(HOME, STATE_DIR, APPROVALS, {});
 
     // Assert
     expect(Object.keys(result).sort()).toEqual([
@@ -207,12 +207,30 @@ describe('sessionSettings', () => {
     );
   });
 
+  it('Given an auto-compact window, When the settings are built, Then they hold it beside the additions of craftory', () => {
+    // Arrange
+    const sut = sessionSettings;
+    const window = { autoCompactWindow: 200_000 };
+
+    // Act
+    const result = sut(HOME, STATE_DIR, APPROVALS, window);
+
+    // Assert
+    expect(result.autoCompactWindow).toBe(200_000);
+    expect(Object.keys(result).sort()).toEqual([
+      'autoCompactWindow',
+      'disableAllHooks',
+      'env',
+      'hooks',
+    ]);
+  });
+
   it('Given the settings, When the worktree events are looked up, Then neither is registered', () => {
     // Arrange
     const sut = sessionSettings;
 
     // Act
-    const result = sut(HOME, STATE_DIR, APPROVALS);
+    const result = sut(HOME, STATE_DIR, APPROVALS, {});
 
     // Assert
     expect(Object.keys(result.hooks)).not.toContain('WorktreeCreate');

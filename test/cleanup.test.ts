@@ -15,7 +15,7 @@ import {
   type Scene,
   toEnd,
 } from './scene.ts';
-import { guardCommandIn, writeStatus } from './session.ts';
+import { guardCommandIn, settingsIn, writeStatus } from './session.ts';
 
 vi.mock('../src/journal.ts', async (original) => {
   const { withCuts } = await import('./scene.ts');
@@ -37,6 +37,20 @@ const PROMPT = [
 ].join('\n');
 const NOT_REMOVED =
   'what toy-T-001-1 left is not removed: no run id in its transcript';
+
+const runToClean = ({ path, root }: Scene) => ({
+  path,
+  item: 'T-001',
+  name: 'toy-T-001-1',
+  prompt: '',
+  stateDir: join(root, 'run-a1'),
+  fullId: '',
+  shortId: '',
+  at: '',
+  session: undefined,
+  retry: undefined,
+  since: [],
+});
 
 describe('the cleanup after a merge by the owner', () => {
   let scene: Scene;
@@ -136,6 +150,43 @@ describe('the cleanup after a merge by the owner', () => {
     expect(scene.printed()).not.toContainEqual(
       expect.stringContaining('left something'),
     );
+  });
+
+  it('Given a project with an auto-compact window, When its cleanup is launched, Then the settings hold it and the cleanup line does not', async () => {
+    // Arrange
+    const sut = start;
+    scene = openScene('unmerged');
+    const project = { ...scene.run.project, autoCompactWindow: 200_000 };
+
+    // Act
+    await toEnd(sut({ ...scene.run, project }));
+
+    // Assert
+    const settings = settingsIn(scene.cleanups()[0] ?? []);
+    const cleanup = scene.journal().find((line) => line.kind === 'cleanup');
+    expect(settings.autoCompactWindow).toBe(200_000);
+    expect(cleanup?.kind).toBe('cleanup');
+    expect(cleanup).not.toHaveProperty('autoCompactWindow');
+  });
+
+  it('Given a project with no auto-compact window, When its cleanup is launched, Then the settings hold no such key', () => {
+    // Arrange
+    const sut = launchCleanup;
+    scene = openScene('lost');
+    const { claude, home, project } = scene.run;
+    const stateDir = join(scene.root, 'run-b2');
+    mkdirSync(stateDir);
+    const run = runToClean(scene);
+
+    // Act
+    sut(
+      { claude, home, project, stateDir },
+      { run, runId: RUN_ID, cause: 'merge' },
+    );
+
+    // Assert
+    const settings = settingsIn(scene.cleanups()[0] ?? []);
+    expect(settings).not.toHaveProperty('autoCompactWindow');
   });
 
   it('Given a cleanup that ends blocked, When start goes on, Then it is told, the next items are built and no cleanup is tried again', async () => {
@@ -468,19 +519,7 @@ describe('the approvals of a cleanup', () => {
       const stateDir = join(scene.root, 'run-b2');
       mkdirSync(stateDir);
       const policy = { propose: 'always', integrate: 'always', push };
-      const run = {
-        path: scene.path,
-        item: 'T-001',
-        name: 'toy-T-001-1',
-        prompt: '',
-        stateDir: join(scene.root, 'run-a1'),
-        fullId: '',
-        shortId: '',
-        at: '',
-        session: undefined,
-        retry: undefined,
-        since: [],
-      };
+      const run = runToClean(scene);
 
       // Act
       sut(
