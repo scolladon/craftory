@@ -461,14 +461,9 @@ const setPolicy = async (
   writePolicy(home, settledBy(projectAt(home, invocation.directory), given));
 };
 
-const runPolicy = async (
-  invocation: Invocation,
-  entries: readonly string[],
-): Promise<void> => {
-  if (entries.length > 0) await setPolicy(invocation, entries);
-  const project = projectAt(homeOf(invocation), invocation.directory);
+const shownEntriesOf = (project: Project): readonly string[] => {
   const { policy, caps, estimates } = project;
-  const shown = [
+  return [
     ...entriesOf(policy),
     ...capEntriesOf(caps),
     ...estimateEntriesOf(estimates),
@@ -477,7 +472,15 @@ const runPolicy = async (
     ...cutModeEntriesOf(project),
     stallDelayEntryOf(project),
   ];
-  for (const entry of shown) console.log(entry);
+};
+
+const runPolicy = async (
+  invocation: Invocation,
+  entries: readonly string[],
+): Promise<void> => {
+  if (entries.length > 0) await setPolicy(invocation, entries);
+  const project = projectAt(homeOf(invocation), invocation.directory);
+  for (const entry of shownEntriesOf(project)) console.log(entry);
   console.log(LIMIT);
   console.log(CAP_LIMIT);
   if (entries.length > 0) console.log(NEXT_START);
