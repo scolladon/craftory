@@ -315,6 +315,7 @@ describe('isCompacted', () => {
 
 const BEFORE_BOUNDARIES = 30;
 const LOOK_POLLS = 5;
+const STDOUT_OBJECT = JSON.stringify({ toolUseResult: { stdout: {} } });
 
 describe('keepRecord', () => {
   let scene: Scene;
@@ -429,6 +430,50 @@ describe('keepRecord', () => {
     sut(scene.home, opening);
 
     // Assert
+    expect(readKeptRecord(stateDir)).toBeUndefined();
+  });
+
+  it.each([
+    { given: 'a stdout that is no string', line: STDOUT_OBJECT },
+    { given: 'no entry', line: 'null' },
+    { given: 'no JSON', line: '[broken' },
+  ])(
+    'Given a session whose transcript has a line with $given, When its record is kept, Then nothing is, and the look goes on',
+    ({ line }) => {
+      // Arrange
+      const sut = keepRecord;
+      writeFileSync(record, 'one\n');
+      const { joins: _, ...opening } = joined();
+      const transcript = writeTranscript(stateDir);
+      writeFileSync(transcript, `${line}\n`);
+      recordEvent(
+        scene.home,
+        JSON.stringify({
+          session_id: opening.fullId,
+          transcript_path: transcript,
+        }),
+      );
+
+      // Act
+      const result = () => sut(scene.home, opening);
+
+      // Assert
+      expect(result).not.toThrow();
+      expect(readKeptRecord(stateDir)).toBeUndefined();
+    },
+  );
+
+  it('Given a checkout whose git config is broken, When the record of its run is kept, Then nothing is, and the look goes on', () => {
+    // Arrange
+    const sut = keepRecord;
+    writeFileSync(record, 'one\n');
+    appendFileSync(join(scene.path, '.git', 'config'), '[broken\n');
+
+    // Act
+    const result = () => sut(scene.home, joined());
+
+    // Assert
+    expect(result).not.toThrow();
     expect(readKeptRecord(stateDir)).toBeUndefined();
   });
 

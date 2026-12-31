@@ -56,13 +56,12 @@ export const keepRecord = (
 ): void => {
   const kept = join(run.stateDir, KEPT_FILE);
   if (run.cleans !== undefined || existsSync(kept)) return;
-  const runId = runIdIfAny(home, run);
-  if (runId === undefined) return;
-  const record = recordFile(run.path, runId);
   try {
-    linkSync(record, kept);
+    const runId = runIdIfAny(home, run);
+    if (runId !== undefined) linkSync(recordFile(run.path, runId), kept);
   } catch {
-    // No record yet, or one on another file system: the run goes on, and its boundaries are told as not recorded.
+    // No record yet, one on another file system, a transcript that cannot be read, or a repository that git refuses.
+    // A session can cause each of them: its watch goes on, and the boundaries of the run are told as not recorded.
   }
 };
 
