@@ -5,18 +5,15 @@ import type { JournalEvent, Transition } from '../src/journal.ts';
 import { workTimeOf } from '../src/work-time.ts';
 import { seeded } from './seeded.ts';
 
-const JOURNAL = join(
-  import.meta.dirname,
-  '..',
-  'docs',
-  'probes',
-  'F-041',
-  'journal.jsonl',
-);
-const RECORDED: readonly JournalEvent[] = readFileSync(JOURNAL, 'utf8')
-  .trimEnd()
-  .split('\n')
-  .map((line) => JSON.parse(line));
+const PROBES = join(import.meta.dirname, '..', 'docs', 'probes');
+const journalOf = (probe: string): readonly JournalEvent[] =>
+  readFileSync(join(PROBES, probe, 'journal.jsonl'), 'utf8')
+    .trimEnd()
+    .split('\n')
+    .map((line) => JSON.parse(line));
+const RECORDED = journalOf('F-041');
+// The run of one item elects the next one there, in its own state directory.
+const ELECTED = journalOf('F-021');
 const MINUTE_MS = 60_000;
 const SEED = 20_261_231;
 const RUNS = 2000;
@@ -94,6 +91,19 @@ describe('workTimeOf', () => {
 
     // Assert
     expect(result).toEqual({ workMs: 3_385_028, waitMs: 2_981_889 });
+  });
+
+  it('Given the recorded journal of an item that the run before it elected, When its work time is read, Then the attempts of that run do not count', () => {
+    // Arrange
+    const sut = workTimeOf;
+    const ownLines = ELECTED.filter((line) => line.kind !== 'election');
+
+    // Act
+    const result = sut(ELECTED, 'T-006');
+
+    // Assert
+    expect(result.workMs).toBeGreaterThan(0);
+    expect(result).toEqual(sut(ownLines, 'T-006'));
   });
 
   it.each(ENDS)(
@@ -238,6 +248,11 @@ describe('workTimeOf', () => {
         at(10, STATUS),
       ],
       wait: 8,
+    },
+    {
+      given: 'the end of an ask that no line raised',
+      lines: [at(0, launch('A')), at(4, askEnded(2)), at(10, STATUS)],
+      wait: 0,
     },
     {
       given: 'asks before and after the attempt',

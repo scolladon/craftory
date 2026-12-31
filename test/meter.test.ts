@@ -200,7 +200,7 @@ describe('meter', () => {
     const result = sut(home, TOY);
 
     // Assert
-    expect(result).toEqual([
+    expect(result).toStrictEqual([
       { ...BUILD_ROW, ...UNKNOWN },
       { ...CLEANUP_ROW, ...UNKNOWN },
       ...UNREAD_ROWS,
