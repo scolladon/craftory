@@ -335,6 +335,19 @@ describe('craft', () => {
       expect(settings).not.toHaveProperty('autoCompactWindow');
     });
 
+    it('Given a project record with an auto-compact window under 100000 tokens, When craft is launched, Then the settings hold no such key', () => {
+      // Arrange
+      const sut = launchCraft;
+      const project = { ...launch.project, autoCompactWindow: 99_999 };
+
+      // Act
+      sut({ ...launch, project });
+
+      // Assert
+      const settings = settingsIn(calls(root)[0]?.args ?? []);
+      expect(settings).not.toHaveProperty('autoCompactWindow');
+    });
+
     it.each(CUT_MODES)(
       'Given a project whose cut mode is $given, When craft is launched, Then the prompt and the flags of the launch hold $mode, before the config name',
       ({ cutModes, mode }) => {
