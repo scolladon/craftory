@@ -429,6 +429,7 @@ Order (owner, 2026-12-29): the probes head the milestone, and F-044 and F-049 ca
 M6 is sliced just before PB5: M5 leaves no four items of one size to measure.
 F-050 is not a cut: the owner asked for it on 2026-12-30, and it can start at once.
 F-051 is not a cut either: the owner asked for it on 2026-12-30, so that craftory can read the backlog of tsgit. It can start at once.
+F-052 is not a cut either: the owner asked for it on 2026-12-31, after F-050 was stopped at its cap just after its merge. It can start at once.
 
 - [x] **PB8** Probe: craft's metrics for a run split over several sessions
   - covers: CUT-6, BUD-2, H3
@@ -517,6 +518,16 @@ F-051 is not a cut either: the owner asked for it on 2026-12-30, so that craftor
   - Owner's ruling (2026-12-30, R-345): a dot stands only between two other characters of an id. An id that starts or ends with a dot, or holds two in a row, is refused by the reader, the orders and the `cut-mode-<item>` entry. In an election a full stop after an id is not a part of it.
   - Known, on `docs/BACKLOG.md` of tsgit at its `origin/main` (2026-12-30): 0 of its 341 checkbox lines are read today. With a dot allowed, 305 are read, its 19 open ones included. The 36 others are old lines, ticked or abandoned (`**4.1**–**4.5**`, `- [-] ~~…~~`, indented boxes): the lint names them and `start` passes over them. `preflight` already passes there.
   - Not here: those 36 lines; a backlog with no `deps`, `size` or `Evidence` line, as tsgit's is: its items are built in file order, with no estimate; a live run on tsgit.
+- [ ] **F-052** A cap may be `infinite`
+  - covers: BUD-1, BUD-3, ORD-5
+  - size: M
+  - deps: F-026, F-028
+  - engine: craft
+  - Delivers: each cap category takes `infinite` in place of a number: `item-cap=infinite` and `system-cap=infinite`, by the `policy` command and by the policy flag of `init`. A session under an infinite cap is never stopped for its spend; its spend is still read and shown. The flag `--no-cap`, on `policy` and on `init`, sets every cap category to `infinite` at once, and is stored as they are. A number given again puts the cap back. Going to `infinite` widens what is spent: it waits for the owner's yes at a terminal, as a raised cap does.
+  - Evidence: tests against the stub: under `item-cap=infinite` a session whose spend passes the cap held before is not stopped, and its item is not `capped`; with `system-cap` left at its number a system session is still stopped there; `policy --no-cap` and `init --no-cap` each leave both categories infinite; `item-cap=infinite` given with no confirmation changes nothing and says why; the caps written by one command are read as infinite by the next one; a number set after it caps again; an item capped under a number is continued by a plain `retry` once its category is infinite; a project with no cap at all is still refused at `start`; `status` and the line printed at a launch say that the item has no cap.
+  - Owner's ruling (2026-12-31): a cap category may be left with no limit, against BUD-1, for that project only. The yes at a terminal is what is left of the guard.
+  - Known: `projects.json` and the journal are JSON, which holds no infinity: `JSON.stringify` writes it as `null`. The design settles what is written for an infinite cap. Seen on 2026-12-30: F-050 was stopped at 45,114,903 of 45,000,000 tokens, 83 s after its pull request was merged.
+  - Not here: `--cap infinite` on `retry`; `--no-cap` on `start`, for one run only (the owner chose the stored flag, 2026-12-31); a cap in time: there is none.
 - [ ] **PB5** M5 exit: four real items, one per mode and one with a 200k auto-compact window
   - covers: CUT-4, CUT-7, SC2
   - size: L
@@ -536,7 +547,7 @@ before: its slicing depends on probes that have not run.
 
 - [ ] **M6** Resilience: SUP-2 to SUP-6, ASK-7; probes PB4 and PB6 (unblocked when: F-046 to F-049 are done; slice it before PB5, which runs on four of its items)
 - [ ] **M7** Orders and digest: ORD-1 to ORD-3, OBS-3, OBS-4; probe PB13 (unblocked when: M6 is done; slice it first)
-- [ ] **M9** Plain engine: HND-3 (unblocked when: M7 is done; slice it first)
+- [ ] **M9** Plain engine: HND-3; probe PB15 (unblocked when: M7 is done; slice it first)
 - [ ] **M10** Lifecycle: LIF-1 to LIF-4 (unblocked when: M9 is done; slice it first)
 - [ ] **M11** Measured cuts: CUT-8 (unblocked when: M10 is done; slice it first)
 - [ ] **M12** Acceptance: SC1, SC8, SC10, SC11, NF-1 to NF-8, I1 to I8 (unblocked when: M11 is done; slice it first)
@@ -589,12 +600,12 @@ before: its slicing depends on probes that have not run.
 | SES-5 | M2 | PB3, F-016 |
 | SES-6 | M2 | F-016 |
 | SUP-1 | M2 | F-018 |
-| BUD-1 | M3 | F-028 |
+| BUD-1 | M3 | F-028, F-052 |
 | BUD-2 | M3 | F-027, PB8 |
-| BUD-3 | M3 | F-028, F-032 |
+| BUD-3 | M3 | F-028, F-032, F-052 |
 | BUD-4 | M3 | F-029 |
 | BUD-5 | M3 | F-028 |
-| ORD-5 | M3 | F-023, F-026, F-032, F-050 |
+| ORD-5 | M3 | F-023, F-026, F-032, F-050, F-052 |
 | PRJ-4 | M3 | F-030, F-034 |
 | PRJ-5 | M3 | F-030 |
 | SAF-1 | M3 | F-022 |
