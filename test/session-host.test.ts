@@ -85,7 +85,7 @@ describe('launchSession', () => {
     project,
     name: FIRST_NAME,
     prompt: PROMPT,
-    settings: sessionSettings(home, join(home, 'run-a1'), ['push=always']),
+    settings: sessionSettings(home, join(home, 'run-a1'), ['push=always'], {}),
   });
 
   beforeEach(() => {

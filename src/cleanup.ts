@@ -272,6 +272,6 @@ export const launchCleanup = (
     hooks: hookHash(home, stateDir),
   });
   const approvals = approvalsFor(leftovers.cause, project);
-  const settings = sessionSettings(home, stateDir, approvals);
+  const settings = sessionSettings(home, stateDir, approvals, {});
   launchSession({ claude, home, project, name, prompt, settings });
 };

@@ -1,5 +1,6 @@
 import { statSync } from 'node:fs';
 import { type Approvals, approvalsOf, entriesOf } from './approvals.ts';
+import { autoCompactWindowOf } from './auto-compact-window.ts';
 import { cutModeOf } from './cut-mode.ts';
 import type { Join, Run } from './hand-off.ts';
 import { journalPath } from './home.ts';
@@ -69,7 +70,12 @@ const launchRun = (
   const name = nextName(home, project, item);
   const line = { kind: 'launch', path, name, prompt, ...opening } as const;
   appendEvent(journalPath(home), line);
-  const settings = sessionSettings(home, stateDir, entriesOf(approvals));
+  const settings = sessionSettings(
+    home,
+    stateDir,
+    entriesOf(approvals),
+    autoCompactWindowOf(project),
+  );
   launchSession({ claude, home, project, name, prompt, settings });
 };
 
