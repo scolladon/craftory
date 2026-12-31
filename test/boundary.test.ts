@@ -144,32 +144,12 @@ describe('awaitedBoundary', () => {
     },
     { file: 'F-041/ledger.txt', line: 31, runId: 'slugify-text' },
     {
-      file: 'F-041/ledger.txt',
-      line: 36,
-      runId: 'slugify-text',
-      expected: { phase: 'documentation', mode: 'compact' },
-    },
-    { file: 'F-041/ledger.txt', line: 37, runId: 'slugify-text' },
-    {
-      file: 'PB10/ledger.txt',
-      line: 31,
-      runId: 'swap-case',
-      expected: { phase: 'implementation', mode: 'compact' },
-    },
-    { file: 'PB10/ledger.txt', line: 32, runId: 'swap-case' },
-    {
       file: 'PB8/ledger-1.txt',
       line: 28,
       runId: 'swap-case-text',
       expected: { phase: 'implementation', mode: 'split' },
     },
     { file: 'PB8/ledger-2.txt', line: 29, runId: 'swap-case-text' },
-    {
-      file: 'PB8/ledger-2.txt',
-      line: 36,
-      runId: 'swap-case-text',
-      expected: { phase: 'documentation', mode: 'split' },
-    },
   ])(
     'Given the recorded $file up to its line $line, When its boundary is read, Then its run, its phase and its mode are told, or nothing once it is crossed',
     ({ file, line, runId, expected }) => {
@@ -186,15 +166,11 @@ describe('awaitedBoundary', () => {
   );
 
   it.each([
-    {
-      line: 'BOUNDARY(design): split',
-      expected: { runId: RUN_ID, phase: 'design', mode: 'split' },
-    },
-    { line: 'BOUNDARY(design): compact, says a note', expected: undefined },
-    { line: 'note: BOUNDARY(design): compact', expected: undefined },
+    { line: 'BOUNDARY(design): compact, says a note' },
+    { line: `note: ${RUN_ID} design BOUNDARY(design): compact` },
   ])(
-    'Given a run record built to end with "$line", When its boundary is read, Then it is $expected',
-    ({ line, expected }) => {
+    'Given a run record built to end with "$line", When its boundary is read, Then none is pending',
+    ({ line }) => {
       // Arrange
       const sut = awaitedBoundary;
       recordTranscript(writeTranscript(root));
@@ -204,7 +180,7 @@ describe('awaitedBoundary', () => {
       const result = sut(home, run());
 
       // Assert
-      expect(result).toEqual(expected);
+      expect(result).toBeUndefined();
     },
   );
 

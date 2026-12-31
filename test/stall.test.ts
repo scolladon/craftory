@@ -64,6 +64,7 @@ const BUSY: ListedSession = { pid: 4343, status: 'busy' };
 const STOP = 'stop aaaaaaa1';
 // The check of the CLI waits for its own sessions.
 const CHECK_POLLS = 30;
+const EXIT_POLLS = 3;
 const MODES = [
   { mode: 'compact', lines: COMPACT },
   { mode: 'split', lines: SPLIT },
@@ -207,6 +208,27 @@ describe('a run that stalls at a boundary', () => {
       'toy-T-001-1 is resumed: it stalled at the boundary before implementation',
     );
     expect([countOf('done'), countOf('ask')]).toEqual([1, 0]);
+  });
+
+  it('Given a stall at a compact boundary and a process that lives on after its stop, When it exits, Then the session is resumed, never before', async () => {
+    // Arrange
+    const sut = start;
+    open(COMPACT);
+    const { end } = await launched(sut);
+    endTurn(1);
+    const endAttached = scene.attach(1);
+
+    // Act
+    await lookAfter(STALL_MS);
+    await nextPolls(EXIT_POLLS);
+    const whileAlive = [countOf('stop'), resumes().length];
+    await endAttached();
+    await nextPolls(EXIT_POLLS);
+
+    // Assert
+    expect(whileAlive).toEqual([1, 0]);
+    expect(resumes()).toHaveLength(1);
+    await end();
   });
 
   it('Given a project whose stall delay is one minute, When a turn that ended at a recorded compact boundary holds, Then its session is resumed at one minute and not before', async () => {
@@ -431,6 +453,34 @@ describe('a run that stalls at a boundary', () => {
       expect([countOf('stop'), countOf('status')]).toEqual([0, 0]);
       finish();
       await end();
+    },
+  );
+
+  it.each(MODES)(
+    'Given a stall at a $mode boundary, When the run is cut while the CLI is checked, Then its session is not stopped again, and no status is journaled',
+    async ({ lines }) => {
+      // Arrange
+      const sut = start;
+      open(lines);
+      const { end } = await launched(sut);
+      endTurn(1);
+      scene.answerAs('working', NEXT_VERSION);
+      const { path } = scene;
+      // The check launches a session of its own.
+      scene.meanwhile(
+        '--bg',
+        { kind: 'blocked', path, item: ITEM, reason: 'cut' },
+        { kind: 'settled', path, stateDir: stateDir() },
+      );
+
+      // Act
+      await lookAfter(STALL_MS);
+      await end();
+
+      // Assert
+      expect(bgCalls().length).toBeGreaterThan(1);
+      expect(asked()).not.toContain(STOP);
+      expect(countOf('status')).toBe(0);
     },
   );
 
