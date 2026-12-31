@@ -117,8 +117,9 @@ export const isCompacted = (outcome: Outcome): boolean;
 - `handedOff` (`src/start.ts`, 521) calls it first in its loop, at each look. An adopted run goes through that loop too. Once the link is there,
   a look costs one `existsSync`.
 - craftory never writes in the kept file. The record of craft is only read (R-278), and the repository does not change (I3).
-- A link that fails is not an error of the build: no record yet, or two file systems. The run goes on, and R7 says that the boundaries are not
-  recorded. The comment of the `catch` gives that reason, as `textOf` does.
+- A record that cannot be kept is not an error of the build: no record yet, two file systems, a transcript that cannot be read, or a repository
+  that git refuses. The watch of the session goes on, and R7 says that the boundaries are not recorded. The comment of the `catch` gives these
+  reasons, as `textOf` does.
 
 ### `src/meter.ts`: the sub-agents apart
 
