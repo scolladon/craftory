@@ -27,6 +27,8 @@ export type Project = {
   readonly cutModes?: CutModes;
   // In minutes. The records written before there was a stall delay have none.
   readonly stallDelay?: number;
+  // In tokens. A project with no window set has none.
+  readonly autoCompactWindow?: number;
 };
 
 type Registry = Readonly<Record<string, Project>>;
