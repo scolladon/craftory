@@ -7,6 +7,7 @@ import {
   capsOf,
   isCapEntry,
   limitOf,
+  shownCap,
   tokensFrom,
   widenedCaps,
 } from '../src/caps.ts';
@@ -192,6 +193,25 @@ describe('limitOf', () => {
     // Assert
     expect(result).toBe(0);
   });
+});
+
+describe('shownCap', () => {
+  it.each<{ cap: Cap; expected: string }>([
+    { cap: 10, expected: 'cap 10 tokens' },
+    { cap: 'infinite', expected: 'no cap' },
+  ])(
+    'Given the cap $cap, When it is shown, Then the words are "$expected"',
+    ({ cap, expected }) => {
+      // Arrange
+      const sut = shownCap;
+
+      // Act
+      const result = sut(cap);
+
+      // Assert
+      expect(result).toBe(expected);
+    },
+  );
 });
 
 describe('capEntriesOf', () => {

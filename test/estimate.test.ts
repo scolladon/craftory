@@ -1,6 +1,7 @@
 import { rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Cap } from '../src/caps.ts';
 import type { EstimateSettings } from '../src/estimate-settings.ts';
 import type * as Journal from '../src/journal.ts';
 import type { Transition } from '../src/journal.ts';
@@ -368,12 +369,37 @@ describe('the estimate of an item', () => {
     },
   );
 
-  it.each([
-    { changed: 'default', settings: { S: 6 }, cap: CAP, figures: [5, 6] },
-    { changed: 'cap', settings: { S: 5 }, cap: 21, figures: [5, 5] },
+  it.each<{
+    changed: string;
+    settings: EstimateSettings;
+    cap: Cap;
+    shown: string;
+    figures: readonly number[];
+  }>([
+    {
+      changed: 'default',
+      settings: { S: 6 },
+      cap: CAP,
+      shown: CAPPED,
+      figures: [5, 6],
+    },
+    {
+      changed: 'cap',
+      settings: { S: 5 },
+      cap: 21,
+      shown: 'cap 21 tokens',
+      figures: [5, 5],
+    },
+    {
+      changed: 'cap (now infinite)',
+      settings: { S: 5 },
+      cap: 'infinite',
+      shown: 'no cap',
+      figures: [5, 5],
+    },
   ])(
     'Given an estimate recorded and never launched, When the $changed changed and the item is started, Then a new line holds it and the cap is shown',
-    async ({ settings, cap, figures: expected }) => {
+    async ({ settings, cap, shown, figures: expected }) => {
       // Arrange
       const sut = start;
       cutAt({ when: 'after', line: 3, kind: 'estimate' });
@@ -394,7 +420,7 @@ describe('the estimate of an item', () => {
       expect(figures()).toEqual(expected);
       expect(estimates().at(-1)?.cap).toBe(cap);
       expect(scene.printed()).toContainEqual(
-        expect.stringContaining(`; cap ${cap} tokens; `),
+        expect.stringContaining(`; ${shown}; `),
       );
     },
   );

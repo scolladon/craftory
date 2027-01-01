@@ -1,5 +1,5 @@
 import { type Item, isSize, type Size } from './backlog.ts';
-import { capsOf } from './caps.ts';
+import { capsOf, shownCap } from './caps.ts';
 import { needsApproval } from './estimate-settings.ts';
 import { linesOf } from './hand-off.ts';
 import { journalPath } from './home.ts';
@@ -147,7 +147,7 @@ const newOffer = (
   const given = tokens === undefined ? {} : { tokens };
   return {
     line: { kind: 'estimate', path: project.path, item, ...given, cap },
-    shown: `${shownFigure(figure)}; cap ${cap} tokens; ${pastError(finished)}`,
+    shown: `${shownFigure(figure)}; ${shownCap(cap)}; ${pastError(finished)}`,
     needsApproval: needsApproval(project.estimates, tokens),
   };
 };

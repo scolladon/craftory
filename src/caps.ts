@@ -42,6 +42,9 @@ export const limitOf = (cap: Cap | undefined): number => {
   return isCap(cap) ? cap : NOT_HELD;
 };
 
+export const shownCap = (cap: Cap): string =>
+  cap === INFINITE ? 'no cap' : `cap ${cap} tokens`;
+
 // A project written before there were caps has none.
 export const capEntriesOf = ({
   item,
