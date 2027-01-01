@@ -11,15 +11,15 @@ phases: [design, implementation, review]
 kind: trap
 trigger: code reads a run in the journal, then calls claude or gh, reads transcripts, waits or asks the owner, then acts on that run
 evidence:
-  - src/start.ts:233
-  - src/start.ts:582
-  - src/start.ts:693
+  - src/start.ts:239
+  - src/start.ts:597
+  - src/start.ts:708
   - src/hand-off.ts:158
   - test/split.test.ts
   - test/hand-off.test.ts
   - test/restart.test.ts
   - test/retry.test.ts
-  - test/cli.test.ts:3164
+  - test/cli.test.ts:3240
   - test/raise.test.ts:144
   - test/estimate.test.ts:658
 source: { run: idempotent-hand-off, phase: review, date: 2026-12-23 }

@@ -8,11 +8,11 @@ phases: [design, implementation, review]
 kind: trap
 trigger: a value typed by a person or read from a file becomes a part of a launched prompt
 evidence:
-  - src/cli.ts:152
-  - src/cli.ts:153
-  - src/cli.ts:199
-  - src/cli.ts:234
-  - test/cli.test.ts:310
+  - src/cli.ts:160
+  - src/cli.ts:161
+  - src/cli.ts:211
+  - src/cli.ts:246
+  - test/cli.test.ts:312
   - src/boundary.ts:23-29
   - test/boundary.test.ts:188
 source: { run: approvals-as-data, phase: review, date: 2026-12-25 }
