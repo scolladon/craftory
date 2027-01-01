@@ -230,7 +230,14 @@ describe('recorder', () => {
         },
       );
 
-      it.each(['events-copy', 'events.bak', 'events.1.bak', 'events..5'])(
+      it.each([
+        'events-copy',
+        'events.bak',
+        'events.1.bak',
+        'events..5',
+        'old-events.1.5',
+        'events-1.5',
+      ])(
         'Given a file named %s, that no cut made, When the events are read, Then it is not read',
         (name) => {
           // Arrange
