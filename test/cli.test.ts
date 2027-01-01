@@ -14,6 +14,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { PassThrough } from 'node:stream';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Cap } from '../src/caps.ts';
 import { craftory, type Invocation } from '../src/cli.ts';
 import { launchCraft } from '../src/craft.ts';
 import {
@@ -58,6 +59,8 @@ const CAPS = { item: 20_000_000, system: 1_000_000 };
 const CAP_ENTRIES = ['item-cap=20000000', 'system-cap=1000000'];
 const CAP_FLAGS = CAP_ENTRIES.flatMap((entry) => ['--policy', entry]);
 const INIT = ['init', ...REQUIRED, ...CAP_FLAGS];
+const NO_CAP = { item: 'infinite', system: 'infinite' };
+const NO_CAP_ENTRIES = ['item-cap=infinite', 'system-cap=infinite'];
 // With REQUIRED, no question is left but the one of a wider approval.
 const UNCHANGED = [
   '--policy',
@@ -198,6 +201,60 @@ describe('craftory', () => {
         [LIMIT, CAP_LIMIT, ...DECLARATION].map((line) => [line]),
       );
     });
+
+    it.each([
+      { given: 'the flag', flags: ['--no-cap'] },
+      {
+        given: 'the two entries',
+        flags: NO_CAP_ENTRIES.flatMap((entry) => ['--policy', entry]),
+      },
+    ])(
+      'Given a path that is not registered and a terminal, When it is initialised with infinite caps by $given, Then nothing is asked about it and the record holds both as infinite, and nothing more',
+      async ({ flags }) => {
+        // Arrange
+        const sut = craftory;
+        const { input, output, questions } = terminal();
+        const order = invocation('init', ...REQUIRED, ...AS_BEFORE, ...flags);
+
+        // Act
+        await sut({ ...order, input, output });
+
+        // Assert
+        expect(questions).toEqual([]);
+        expect(readProjects(home)).toEqual([
+          {
+            name: 'toy',
+            path: checkout,
+            backlog: 'BACKLOG.md',
+            engine: 'craft',
+            channel: 'remote-control',
+            policy: APPROVALS,
+            caps: NO_CAP,
+            estimates: {},
+            cutModes: {},
+          },
+        ]);
+      },
+    );
+
+    it.each(NOT_YES)(
+      'Given a registered path and $given, When it is initialised again with infinite caps, Then it throws and the record is as before',
+      async ({ answer }) => {
+        // Arrange
+        const sut = answered;
+        await invoke(...INIT);
+        const before = readProjects(home);
+        const order = ['init', ...REQUIRED, ...AS_BEFORE, '--no-cap'];
+
+        // Act / Assert
+        await expect(sut(answer, ...order)).rejects.toThrow(
+          new Error(
+            'nothing changed: approve item-cap=infinite and system-cap=infinite in toy needs your yes at a terminal',
+          ),
+        );
+        expect(readProjects(home)).toEqual(before);
+      },
+    );
 
     it('Given every flag, When a project is initialised, Then the record holds them and its path is absolute', async () => {
       // Arrange
@@ -752,13 +809,17 @@ describe('craftory', () => {
       expect(questions).toEqual(['accept T-001 in toy? [y/N] ']);
     });
 
-    const estimateLine = (tokens: number | undefined, path = checkout): void =>
+    const estimateLine = (
+      tokens: number | undefined,
+      path = checkout,
+      cap: Cap = 30,
+    ): void =>
       appendEvent(join(home, 'journal'), {
         kind: 'estimate',
         path,
         item: 'T-001',
         ...(tokens === undefined ? {} : { tokens }),
-        cap: 30,
+        cap,
       });
 
     it.each([
@@ -826,6 +887,22 @@ describe('craftory', () => {
         expect(questions).toEqual(['accept T-001 in toy? [y/N] ']);
       },
     );
+
+    it('Given an estimate of an item with an infinite cap to approve, When the item is accepted, Then the question says that it has no cap', async () => {
+      // Arrange
+      const sut = craftory;
+      await invoke(...INIT);
+      estimateLine(7, checkout, 'infinite');
+      const { input, output, questions } = terminal('y');
+
+      // Act
+      await sut({ ...invocation('accept', 'T-001'), input, output });
+
+      // Assert
+      expect(questions).toEqual([
+        'accept T-001 in toy with an estimate of 7 tokens and no cap? [y/N] ',
+      ]);
+    });
 
     it('Given an estimate to approve and a park of its item, When the item is accepted, Then the question still names the estimate', async () => {
       // Arrange
@@ -1400,7 +1477,7 @@ describe('craftory', () => {
       },
     );
 
-    it.each(['20M', '0', '-1'])(
+    it.each(['20M', '0', '-1', 'infinite'])(
       'Given the cap %s, When a retry is ordered, Then it throws and names it',
       async (cap) => {
         // Arrange
@@ -1929,6 +2006,96 @@ describe('craftory', () => {
           at,
         },
       ]);
+    });
+
+    it.each(
+      NOT_YES.flatMap((refusal) => [
+        {
+          ...refusal,
+          order: 'item-cap=infinite',
+          change: 'item-cap=infinite',
+        },
+        {
+          ...refusal,
+          order: '--no-cap',
+          change: 'item-cap=infinite and system-cap=infinite',
+        },
+      ]),
+    )(
+      'Given a project with both caps and $given, When the policy is given $order, Then it throws, says why and nothing changes',
+      async ({ answer, order, change }) => {
+        // Arrange
+        const sut = answered;
+        await invoke(...INIT);
+        const before = readProjects(home);
+
+        // Act / Assert
+        await expect(sut(answer, 'policy', order)).rejects.toThrow(
+          new Error(
+            `nothing changed: approve ${change} in toy needs your yes at a terminal`,
+          ),
+        );
+        expect(readProjects(home)).toEqual(before);
+        expect(readdirSync(home)).not.toContain('journal');
+      },
+    );
+
+    it('Given a project with both caps, When the policy is given --no-cap and a narrower approval, Then one yes is asked, and both infinite caps are registered, journaled and printed', async () => {
+      // Arrange
+      const sut = craftory;
+      await invoke(...INIT);
+      const { input, output, questions } = terminal('y');
+      const order = invocation('policy', '--no-cap', 'push=never');
+      print.mockClear();
+
+      // Act
+      await sut({ ...order, input, output });
+
+      // Assert
+      const policy = { ...APPROVALS, push: 'never' };
+      expect(questions).toEqual([
+        'approve item-cap=infinite and system-cap=infinite in toy? [y/N] ',
+      ]);
+      expect(recordOf('toy')).toMatchObject({ policy, caps: NO_CAP });
+      expect(readJournal(journalFile())).toMatchObject([
+        { kind: 'policy', approvals: policy, caps: NO_CAP },
+      ]);
+      expect(print.mock.calls.flat().slice(SIX_LINES.length, -7)).toEqual(
+        NO_CAP_ENTRIES,
+      );
+    });
+
+    it('Given a project with infinite caps and no terminal, When the policy is shown, narrowed, and given --no-cap again, Then nothing is asked and both caps stay infinite', async () => {
+      // Arrange
+      const sut = invoke;
+      await sut('init', ...REQUIRED, '--no-cap');
+      print.mockClear();
+
+      // Act
+      await sut('policy');
+      const shown = print.mock.calls.flat();
+      await sut('policy', 'push=never');
+      await sut('policy', '--no-cap');
+
+      // Assert
+      expect(shown).toEqual(expect.arrayContaining(NO_CAP_ENTRIES));
+      expect(recordOf('toy')?.caps).toEqual(NO_CAP);
+      expect(readJournal(journalFile())).toMatchObject([
+        { kind: 'policy', caps: NO_CAP },
+        { kind: 'policy', caps: NO_CAP },
+      ]);
+    });
+
+    it('Given a project with infinite caps and no terminal, When a number is set, Then it is the cap and the other one stays infinite', async () => {
+      // Arrange
+      const sut = invoke;
+      await sut('init', ...REQUIRED, '--no-cap');
+
+      // Act
+      await sut('policy', 'item-cap=5000000');
+
+      // Assert
+      expect(recordOf('toy')?.caps).toEqual({ ...NO_CAP, item: 5_000_000 });
     });
 
     it('Given a project with no cap, When policy is given nothing, Then no cap is printed', async () => {
@@ -3022,6 +3189,46 @@ describe('craftory', () => {
   );
 
   it.each([
+    { entry: 'item-cap=5', args: ['policy', '--no-cap', 'item-cap=5'] },
+    { entry: 'system-cap=5', args: ['policy', 'system-cap=5', '--no-cap'] },
+    { entry: 'item-cap=20000000', args: [...INIT, '--no-cap'] },
+  ])(
+    'Given a registered path and a terminal, When craftory runs on $args, Then it throws, names $entry, asks nothing and nothing changes',
+    async ({ entry, args }) => {
+      // Arrange
+      const sut = craftory;
+      await invoke(...INIT);
+      const before = readProjects(home);
+      const { input, output, questions } = terminal('y');
+
+      // Act / Assert
+      await expect(
+        sut({ ...invocation(...args), input, output }),
+      ).rejects.toThrow(
+        new Error(
+          `--no-cap sets every cap to infinite: give the order without ${entry}`,
+        ),
+      );
+      expect(questions).toEqual([]);
+      expect(readProjects(home)).toEqual(before);
+      expect(readdirSync(home)).not.toContain('journal');
+    },
+  );
+
+  it.each([['start'], ['retry', 'T-001']])(
+    'Given the command %s with --no-cap, When craftory runs, Then the option is refused',
+    async (...args) => {
+      // Arrange
+      const sut = invoke;
+
+      // Act / Assert
+      await expect(sut(...args, '--no-cap')).rejects.toThrow(
+        "Unknown option '--no-cap'",
+      );
+    },
+  );
+
+  it.each([
     [[]],
     [['begin', 'T-001']],
     [['start', 'toy', 'T-001']],
@@ -3055,7 +3262,7 @@ describe('craftory', () => {
 
       // Act / Assert
       await expect(sut(...args)).rejects.toThrow(
-        /^usage: craftory init [^\n]+\n {21}\[--engine <engine>\] \[--config <name>\] \[--channel <channel>\]\n {21}\[--policy <action>=<verdict>\|item-cap=<tokens>\|system-cap=<tokens>\|\n {31}estimate-<size>=<tokens>\|estimate-approval=always\|never\|<tokens>\|\n {31}on-blocked=ask\|next\|accept=ask\|always\|cut-mode=continue\|compact\|split\|\n {31}cut-mode-<item>=continue\|compact\|split\|stall-delay=<minutes>\|\n {31}auto-compact-window=<tokens>\]\.\.\.\n {7}craftory start \[<item>\]\n {7}craftory accept <item>\n {7}craftory park <item>\n {7}craftory skip <item>\n {7}craftory retry \[--fresh\] \[--cap <tokens>\] <item> \[<message>\]\n {7}craftory pause \[--now\]\n {7}craftory policy \[<action>=<verdict>\|item-cap=<tokens>\|system-cap=<tokens>\|\n {24}estimate-<size>=<tokens>\|estimate-approval=always\|never\|<tokens>\|\n {24}on-blocked=ask\|next\|accept=ask\|always\|cut-mode=continue\|compact\|split\|\n {24}cut-mode-<item>=continue\|compact\|split\|stall-delay=<minutes>\|\n {24}auto-compact-window=<tokens>\]\.\.\.\n {7}craftory backlog lint\n {7}craftory preflight\n {7}craftory status\n {7}craftory cuts$/,
+        /^usage: craftory init [^\n]+\n {21}\[--engine <engine>\] \[--config <name>\] \[--channel <channel>\] \[--no-cap\]\n {21}\[--policy <action>=<verdict>\|item-cap=<tokens>\|infinite\|system-cap=<tokens>\|infinite\|\n {31}estimate-<size>=<tokens>\|estimate-approval=always\|never\|<tokens>\|\n {31}on-blocked=ask\|next\|accept=ask\|always\|cut-mode=continue\|compact\|split\|\n {31}cut-mode-<item>=continue\|compact\|split\|stall-delay=<minutes>\|\n {31}auto-compact-window=<tokens>\]\.\.\.\n {7}craftory start \[<item>\]\n {7}craftory accept <item>\n {7}craftory park <item>\n {7}craftory skip <item>\n {7}craftory retry \[--fresh\] \[--cap <tokens>\] <item> \[<message>\]\n {7}craftory pause \[--now\]\n {7}craftory policy \[--no-cap\] \[<action>=<verdict>\|item-cap=<tokens>\|infinite\|system-cap=<tokens>\|infinite\|\n {24}estimate-<size>=<tokens>\|estimate-approval=always\|never\|<tokens>\|\n {24}on-blocked=ask\|next\|accept=ask\|always\|cut-mode=continue\|compact\|split\|\n {24}cut-mode-<item>=continue\|compact\|split\|stall-delay=<minutes>\|\n {24}auto-compact-window=<tokens>\]\.\.\.\n {7}craftory backlog lint\n {7}craftory preflight\n {7}craftory status\n {7}craftory cuts$/,
       );
     },
   );

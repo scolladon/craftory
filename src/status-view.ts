@@ -8,6 +8,7 @@ import {
   spendLine,
   spentRefusal,
 } from './budget.ts';
+import { shownCap } from './caps.ts';
 import { itemOfDiscard, openRefusal, type Refusal } from './cleanup.ts';
 import { lastCheck } from './cli-check.ts';
 import {
@@ -114,7 +115,7 @@ const estimateState = (
   const { tokens, cap } = pending;
   if (!needsApproval(project.estimates, tokens)) return undefined;
   const figure = tokens === undefined ? 'no estimate' : `${tokens} tokens`;
-  return approvalState(item, `${figure}, cap ${cap} tokens`);
+  return approvalState(item, `${figure}, ${shownCap(cap)}`);
 };
 
 const readyItem = ({ home, scope }: Read): string | undefined => {

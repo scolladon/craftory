@@ -16,7 +16,7 @@
 | M3 | Safety and budget, on a toy repository | ✅ done |
 | M4 | Asks over Remote Control, and the status view | ✅ done |
 | Gate | I1 to I8 shown on the toy repository; the first real project starts here: craftory itself (D6) | ✅ done |
-| M5 | Cuts | 🚧 PB8, PB10 and F-044 to F-051 done; F-052 can start; PB5 waits for the slicing of M6 |
+| M5 | Cuts | 🚧 PB8, PB10 and F-044 to F-052 done; PB5 waits for the slicing of M6 |
 | M6 to M12 | Resilience, orders, plain engine, lifecycle, measured cuts, acceptance | ⬜ parked, one line each |
 
 > ✅ M0 is done. `npm test` passes locally and in CI on `main`, on Node 22.18.0, 22.x, 24.2.0 and 24.x:
@@ -521,7 +521,7 @@ F-052 is not a cut either: the owner asked for it on 2026-12-31, after F-050 was
   - Owner's ruling (2026-12-30, R-345): a dot stands only between two other characters of an id. An id that starts or ends with a dot, or holds two in a row, is refused by the reader, the orders and the `cut-mode-<item>` entry. In an election a full stop after an id is not a part of it.
   - Known, on `docs/BACKLOG.md` of tsgit at its `origin/main` (2026-12-30): 0 of its 341 checkbox lines are read today. With a dot allowed, 305 are read, its 19 open ones included. The 36 others are old lines, ticked or abandoned (`**4.1**–**4.5**`, `- [-] ~~…~~`, indented boxes): the lint names them and `start` passes over them. `preflight` already passes there.
   - Not here: those 36 lines; a backlog with no `deps`, `size` or `Evidence` line, as tsgit's is: its items are built in file order, with no estimate; a live run on tsgit.
-- [ ] **F-052** A cap may be `infinite`
+- [x] **F-052** A cap may be `infinite` — [design](docs/design/cap-may-be-infinite.md)
   - covers: BUD-1, BUD-3, ORD-5
   - size: M
   - deps: F-026, F-028
@@ -529,7 +529,8 @@ F-052 is not a cut either: the owner asked for it on 2026-12-31, after F-050 was
   - Delivers: each cap category takes `infinite` in place of a number: `item-cap=infinite` and `system-cap=infinite`, by the `policy` command and by the policy flag of `init`. A session under an infinite cap is never stopped for its spend; its spend is still read and shown. The flag `--no-cap`, on `policy` and on `init`, sets every cap category to `infinite` at once, and is stored as they are. A number given again puts the cap back. Going to `infinite` widens what is spent: it waits for the owner's yes at a terminal, as a raised cap does.
   - Evidence: tests against the stub: under `item-cap=infinite` a session whose spend passes the cap held before is not stopped, and its item is not `capped`; with `system-cap` left at its number a system session is still stopped there; `policy --no-cap` and `init --no-cap` each leave both categories infinite; `item-cap=infinite` given with no confirmation changes nothing and says why; the caps written by one command are read as infinite by the next one; a number set after it caps again; an item capped under a number is continued by a plain `retry` once its category is infinite; a project with no cap at all is still refused at `start`; `status` and the line printed at a launch say that the item has no cap.
   - Owner's ruling (2026-12-31): a cap category may be left with no limit, against BUD-1, for that project only. The yes at a terminal is what is left of the guard.
-  - Known: `projects.json` and the journal are JSON, which holds no infinity: `JSON.stringify` writes it as `null`. The design settles what is written for an infinite cap. Seen on 2026-12-30: F-050 was stopped at 45,114,903 of 45,000,000 tokens, 83 s after its pull request was merged.
+  - Owner's ruling (2027-01-01, R-395): the flag `--no-cap` typed with an `item-cap` or a `system-cap` entry is refused when it is typed, and nothing changes.
+  - Known: `projects.json` and the journal are JSON, which holds no infinity: `JSON.stringify` writes it as `null`. So the record, the `policy` line and the `estimate` line hold the word `infinite` in the place of the number (R-392). A cap of the record that is neither a number of tokens nor that word is a cap that is not set, and `start` refuses the project (R-396). The first `init` of a path takes an infinite cap from its flags and asks for no yes (R-394). `retry --cap` on an item with no cap is refused, and a plain `retry` continues it (R-397). With `item-cap=infinite`, `accept=always` and `on-blocked=next` together, nothing bounds the spend of the project: `craftory pause --now` stops it. An older craftory that reads `infinite` stops nothing: after a downgrade, set a number. Seen on 2026-12-30: F-050 was stopped at 45,114,903 of 45,000,000 tokens, 83 s after its pull request was merged.
   - Not here: `--cap infinite` on `retry`; `--no-cap` on `start`, for one run only (the owner chose the stored flag, 2026-12-31); a cap in time: there is none.
 - [ ] **PB5** M5 exit: four real items, one per mode and one with a 200k auto-compact window
   - covers: CUT-4, CUT-7, SC2

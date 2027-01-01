@@ -38,6 +38,19 @@ describe('a project with no cap', () => {
     expect(() => calls(scene.root)).toThrow('ENOENT');
   });
 
+  it('Given a record whose item-cap is null, When start is asked, Then it is refused with no line in the journal', async () => {
+    // Arrange
+    const sut = start;
+    const caps = JSON.parse('{"item":null,"system":"infinite"}');
+    const journaled = scene.journal();
+
+    // Act / Assert
+    await expect(
+      sut({ ...run, project: { ...run.project, caps } }),
+    ).rejects.toThrow('toy has no item-cap: ');
+    expect(scene.journal()).toEqual(journaled);
+  });
+
   it('Given a run launched before the caps, When start is asked, Then it is refused until they are set, then the run goes on', async () => {
     // Arrange
     const sut = start;

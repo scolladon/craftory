@@ -2,6 +2,7 @@ import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { AskKind } from '../src/asks.ts';
+import type { Cap, Caps } from '../src/caps.ts';
 import { fetchDefaultBranch } from '../src/default-branch.ts';
 import type { Transition } from '../src/journal.ts';
 import { printable } from '../src/printable.ts';
@@ -26,6 +27,7 @@ const MERGE_END = '  ends with: the pull request merged or closed';
 const ACCEPT_ALL = '  ends with: craftory accept or park <item>';
 const ALWAYS = { approval: 'always' } as const;
 const SMALL_CAPS = { item: 2, system: 2 };
+const NO_CAP: Caps = { item: 'infinite', system: 'infinite' };
 const THREE_OPEN = 'done 0, open 3, skipped 0, proposed 0';
 // T-003 depends on T-001. A `+` in front of an id ticks it.
 const backlogOf = (words: string): string =>
@@ -119,11 +121,15 @@ describe('statusView', () => {
     item,
     url: PULL_REQUEST,
   });
-  const estimate = (item: string, tokens?: number): Transition => ({
+  const estimate = (
+    item: string,
+    tokens?: number,
+    cap: Cap = 20,
+  ): Transition => ({
     kind: 'estimate',
     path: scene.path,
     item,
-    cap: 20,
+    cap,
     ...(tokens === undefined ? {} : { tokens }),
   });
   const halted = (item: string): Transition => ({
@@ -252,6 +258,12 @@ describe('statusView', () => {
     {
       given: 'a capped item, and a cap of the project that was raised since',
       events: () => run('T-001', capped('T-001')),
+      lines: stopped(`capped: ${SPENT}`, 'craftory retry T-001'),
+    },
+    {
+      given: 'a capped item, and an infinite cap of the project since',
+      events: () => run('T-001', capped('T-001')),
+      settings: { caps: NO_CAP },
       lines: stopped(`capped: ${SPENT}`, 'craftory retry T-001'),
     },
     {
@@ -813,8 +825,11 @@ describe('statusView', () => {
     expect(result[0]).toBe('toy is halted: claude 9.9.9: no hook  ran');
   });
 
-  const toApprove = (item: string, figure: string): string =>
-    `${item} has an estimate to approve: ${figure}, cap 20 tokens`;
+  const toApprove = (
+    item: string,
+    figure: string,
+    cap = 'cap 20 tokens',
+  ): string => `${item} has an estimate to approve: ${figure}, ${cap}`;
   const approval = (item: string): string =>
     `  ends with: craftory accept ${item} then craftory start ${item}, or craftory skip or park ${item}`;
 
@@ -970,6 +985,12 @@ describe('statusView', () => {
       events: () => [estimate('T-002', 5)],
       settings: ALWAYS,
       lines: [toApprove('T-002', '5 tokens'), approval('T-002')],
+    },
+    {
+      given: 'an estimate to approve on an item with an infinite cap',
+      events: () => [estimate('T-002', 5, 'infinite')],
+      settings: ALWAYS,
+      lines: [toApprove('T-002', '5 tokens', 'no cap'), approval('T-002')],
     },
     {
       given: 'an item with no figure to approve',
@@ -1292,6 +1313,19 @@ describe('statusView', () => {
         `  session: ${NAME}, not seen yet`,
         UNSPENT,
       ]);
+    });
+
+    it('Given a run of a project with infinite caps, When the view is read, Then its spend is shown and the view says that it has no cap', () => {
+      // Arrange
+      const sut = view;
+      openRun();
+      recordSpend(scene.home, FULL_ID, 45_114_903);
+
+      // Act
+      const result = sut({ caps: NO_CAP });
+
+      // Assert
+      expect(result).toContain('  spend: 45114903 tokens, no cap');
     });
 
     it('Given a cleanup, When the view is read, Then it counts against the system cap and shows no phase', () => {

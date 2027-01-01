@@ -19,9 +19,9 @@ evidence:
   - test/hand-off.test.ts
   - test/restart.test.ts
   - test/retry.test.ts
-  - test/cli.test.ts:2997
-  - test/raise.test.ts:143
-  - test/estimate.test.ts:632
+  - test/cli.test.ts:3164
+  - test/raise.test.ts:144
+  - test/estimate.test.ts:658
 source: { run: idempotent-hand-off, phase: review, date: 2026-12-23 }
 status: active
 supersedes: []
