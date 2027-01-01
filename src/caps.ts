@@ -34,9 +34,10 @@ export const capsFrom = (entries: readonly string[]): Partial<Caps> =>
     ),
   );
 
-// A record can hold a null or a word that craftory did not write: no cap is set there.
+// A record can hold a null, a word or a number too large that craftory did not write:
+// no cap is set there.
 const isCap = (cap: Cap | undefined): cap is Cap =>
-  cap === INFINITE || typeof cap === 'number';
+  cap === INFINITE || Number.isFinite(cap);
 
 // For a comparison only. What is not a cap limits to nothing: it never reads as an infinite one.
 export const limitOf = (cap: Cap | undefined): number => {

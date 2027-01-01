@@ -28,6 +28,35 @@ const SET_THEM =
 const SEED = 52;
 const RUNS = 200;
 const MOST_TOKENS = 1_000_000_000;
+const NO_CAPS = [
+  'null',
+  'true',
+  '[]',
+  '["infinite"]',
+  '[5]',
+  '{}',
+  '""',
+  '"5"',
+  '"INFINITE"',
+  '"Infinity"',
+  '"infinite "',
+];
+// The first power of ten that a JSON number cannot hold.
+const TOO_LARGE = 309;
+
+const storedCaps = (below: ReturnType<typeof seeded>) => {
+  const sign = below(2) === 0 ? '' : '-';
+  const finite = `${sign}${below(MOST_TOKENS) + 1}e${below(590) - 300}`;
+  const tooLarge = [
+    `${sign}1e${TOO_LARGE + below(1000)}`,
+    `${sign}${'9'.repeat(TOO_LARGE + 1 + below(100))}`,
+  ];
+  return [
+    { stored: '"infinite"', expected: Number.POSITIVE_INFINITY },
+    { stored: finite, expected: Number(finite) },
+    ...[...tooLarge, ...NO_CAPS].map((stored) => ({ stored, expected: 0 })),
+  ];
+};
 
 describe('isCapEntry', () => {
   it.each([
@@ -170,6 +199,8 @@ describe('limitOf', () => {
     { stored: '"infinite"', expected: Number.POSITIVE_INFINITY },
     { stored: 'null', expected: 0 },
     { stored: '"none"', expected: 0 },
+    { stored: '1e999', expected: 0 },
+    { stored: '-1e999', expected: 0 },
   ])(
     'Given the cap $stored of a record, When its limit is asked, Then it is $expected',
     ({ stored, expected }) => {
@@ -183,6 +214,21 @@ describe('limitOf', () => {
       expect(result).toBe(expected);
     },
   );
+
+  it('Given any JSON value as the cap of a record, When its limit is asked, Then only the word is infinite, a finite number is itself and the rest is 0', () => {
+    // Arrange
+    const sut = limitOf;
+    const below = seeded(SEED);
+    const given = Array.from({ length: RUNS }, () => storedCaps(below)).flat();
+
+    // Act
+    const result = given.map(({ stored }) =>
+      sut(JSON.parse(`{"item":${stored}}`).item),
+    );
+
+    // Assert
+    expect(result).toEqual(given.map(({ expected }) => expected));
+  });
 
   it('Given a cap that is not set, When its limit is asked, Then it is 0', () => {
     // Arrange
@@ -302,6 +348,12 @@ describe('widenedCaps', () => {
       after: NO_CAP,
       expected: NO_CAP_ENTRIES,
     },
+    {
+      given: 'infinite in place of a number too large',
+      before: JSON.parse('{"item":1e999,"system":1e999}'),
+      after: NO_CAP,
+      expected: NO_CAP_ENTRIES,
+    },
     { given: 'still infinite', before: NO_CAP, after: NO_CAP, expected: [] },
     {
       given: 'no longer infinite',
@@ -386,6 +438,10 @@ describe('capsOf', () => {
     {
       record: JSON.parse('{"caps":{"item":"INFINITE","system":"none"}}'),
       missing: 'no item-cap and no system-cap',
+    },
+    {
+      record: JSON.parse('{"caps":{"item":1e999,"system":5}}'),
+      missing: 'no item-cap',
     },
   ])(
     'Given a project with $missing, When its caps are asked, Then it throws and names the order that sets them',
