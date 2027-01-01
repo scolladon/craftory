@@ -24,6 +24,10 @@ const PROJECT: Project = {
   policy: {},
   caps: { item: 100, system: 5 },
 };
+const UNCAPPED: Project = {
+  ...PROJECT,
+  caps: { item: 'infinite', system: 'infinite' },
+};
 
 const session = (name: string): Transition => ({
   kind: 'session',
@@ -154,6 +158,28 @@ describe('the budget of an item', () => {
     },
   );
 
+  it.each([
+    { given: 'no raise', raises: [] },
+    { given: 'a raise', raises: [retry('first', 300)] },
+  ])(
+    'Given a project with infinite caps and $given, When the budget of the item is read, Then its spend is there and its cap is infinite',
+    ({ raises }) => {
+      // Arrange
+      const sut = itemBudget;
+      openJournal([...launch('T-001', 'first'), ...raises]);
+      recordSpend(home, 'first', 45_114_903);
+
+      // Act
+      const result = sut(home, UNCAPPED, 'T-001');
+
+      // Assert
+      expect(result).toEqual({
+        spent: 45_114_903,
+        cap: Number.POSITIVE_INFINITY,
+      });
+    },
+  );
+
   it.each([{ tokens: 5 }, { tokens: 50_000_000 }])(
     'Given an item estimated at $tokens tokens, When its budget is read, Then its cap is the one of the project',
     ({ tokens }) => {
@@ -219,6 +245,43 @@ describe('the budget of an item', () => {
 
     // Assert
     expect(result).toBeUndefined();
+  });
+
+  it.each([
+    { given: 'an item', lines: launch('T-001', 'first') },
+    {
+      given: 'a cleanup',
+      lines: [...launch('T-001', 'other'), ...cleanup('T-001', 'first')],
+    },
+  ])(
+    'Given a project with infinite caps and $given that spent 45114903 tokens, When its excess is read, Then there is none',
+    ({ lines }) => {
+      // Arrange
+      const sut = excessOf;
+      openJournal(lines);
+      recordSpend(home, 'first', 45_114_903);
+
+      // Act
+      const result = sut(home, UNCAPPED, lastRun());
+
+      // Assert
+      expect(result).toBeUndefined();
+    },
+  );
+
+  it('Given a project with infinite caps and a broken transcript, When the excess is read, Then its reason is given', () => {
+    // Arrange
+    const sut = excessOf;
+    openJournal(launch('T-001', 'first'));
+    const transcript = recordTranscript(home, 'first', 'broken\n');
+
+    // Act
+    const result = sut(home, UNCAPPED, lastRun());
+
+    // Assert
+    expect(result).toEqual({
+      reason: `the spend of first cannot be read: a line of ${transcript} is not JSON`,
+    });
   });
 
   it('Given a broken transcript whose path holds an escape character, When the excess is read, Then the reason holds none', () => {

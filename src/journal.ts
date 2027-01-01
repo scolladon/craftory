@@ -1,7 +1,7 @@
 import { appendFileSync, lstatSync, readFileSync } from 'node:fs';
 import type { AskKind } from './asks.ts';
 import type { AutoAccept } from './auto-accept.ts';
-import type { Caps } from './caps.ts';
+import type { Cap, Caps } from './caps.ts';
 import type { CutModes } from './cut-mode.ts';
 import type { ItemCuts } from './cuts.ts';
 import type { EstimateSettings } from './estimate-settings.ts';
@@ -102,7 +102,7 @@ export type Transition =
       readonly item: string;
       // None when there is no estimate: that is not zero.
       readonly tokens?: number;
-      readonly cap: number;
+      readonly cap: Cap;
     }
   | {
       // The session waits for the owner. `since` is when the ask was raised: with the session, it names one ask.

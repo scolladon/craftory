@@ -1,4 +1,4 @@
-import { capsOf } from './caps.ts';
+import { capsOf, limitOf } from './caps.ts';
 import { pendingDiscard, type Refusal, refuse } from './cleanup.ts';
 import { type HandOff, linesOf, type Run } from './hand-off.ts';
 import type { JournalEvent, Transition } from './journal.ts';
@@ -78,7 +78,7 @@ const budgetOf = (
   const lines = linesOf(home, project.path);
   return {
     spent: Math.max(sumOf(rows), ...cappedTokensOf(lines, item)),
-    cap: Math.max(capsOf(project).item, ...raisesOf(lines, item)),
+    cap: Math.max(limitOf(capsOf(project).item), ...raisesOf(lines, item)),
   };
 };
 
@@ -126,7 +126,7 @@ const runBudget = (
 ): Budget =>
   cleans === undefined
     ? budgetOf(home, project, item, rows)
-    : { spent: sumOf(rows), cap: capsOf(project).system };
+    : { spent: sumOf(rows), cap: limitOf(capsOf(project).system) };
 
 export const spendLine = (
   home: string,

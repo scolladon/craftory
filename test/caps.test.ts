@@ -1,14 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import {
+  type Cap,
   type Caps,
   capEntriesOf,
   capsFrom,
   capsOf,
   isCapEntry,
+  limitOf,
   tokensFrom,
   widenedCaps,
 } from '../src/caps.ts';
 import type { Project } from '../src/registry.ts';
+import { seeded } from './seeded.ts';
 
 const PROJECT: Project = {
   name: 'toy',
@@ -20,6 +23,9 @@ const PROJECT: Project = {
 };
 const SET_THEM =
   'craftory policy item-cap=<tokens> system-cap=<tokens> sets them';
+const SEED = 52;
+const RUNS = 200;
+const MOST_TOKENS = 1_000_000_000;
 
 describe('isCapEntry', () => {
   it.each([
@@ -62,7 +68,18 @@ describe('tokensFrom', () => {
     },
   );
 
-  it.each(['', '0', '-1', '20M', '1.5', '1e6', ' 1', '01', '1000000000000000'])(
+  it.each([
+    '',
+    '0',
+    '-1',
+    '20M',
+    '1.5',
+    '1e6',
+    ' 1',
+    '01',
+    '1000000000000000',
+    'infinite',
+  ])(
     'Given the text "%s", When it is read, Then it throws and names it',
     (text) => {
       // Arrange
@@ -84,6 +101,15 @@ describe('capsFrom', () => {
       entries: ['item-cap=1', 'system-cap=5', 'item-cap=2'],
       expected: { item: 2, system: 5 },
     },
+    { entries: ['item-cap=infinite'], expected: { item: 'infinite' } },
+    {
+      entries: ['system-cap=5', 'system-cap=infinite'],
+      expected: { system: 'infinite' },
+    },
+    {
+      entries: ['item-cap=infinite', 'item-cap=2'],
+      expected: { item: 2 },
+    },
   ])(
     'Given the entries $entries, When they are read, Then the last one of each cap holds',
     ({ entries, expected }) => {
@@ -97,6 +123,75 @@ describe('capsFrom', () => {
       expect(result).toEqual(expected);
     },
   );
+
+  it.each(['Infinity', 'INFINITE', 'infinite ', ''])(
+    'Given a cap of "%s", When it is read, Then it throws and names it',
+    (text) => {
+      // Arrange
+      const sut = capsFrom;
+
+      // Act / Assert
+      expect(() => sut([`item-cap=${text}`])).toThrow(
+        new Error(`not a number of tokens: ${text}`),
+      );
+    },
+  );
+
+  it('Given any caps, When their entries are read, also once they went through JSON, Then the same caps are given', () => {
+    // Arrange
+    const sut = capsFrom;
+    const below = seeded(SEED);
+    const cap = (): Cap =>
+      below(2) === 0 ? 'infinite' : below(MOST_TOKENS) + 1;
+    const given = Array.from({ length: RUNS }, (): Partial<Caps> => {
+      const both = { item: cap(), system: cap() };
+      const { item, system } = both;
+      return [{}, { item }, { system }, both][below(4)] ?? {};
+    });
+
+    // Act
+    const result = given.map((caps) => sut(capEntriesOf(caps)));
+    const stored = given.map((caps) =>
+      sut(capEntriesOf(JSON.parse(JSON.stringify(caps)))),
+    );
+
+    // Assert
+    expect(new Set(given.map(({ item }) => typeof item)).size).toBe(3);
+    expect(result).toEqual(given);
+    expect(stored).toEqual(given);
+  });
+});
+
+describe('limitOf', () => {
+  it.each([
+    { stored: '10', expected: 10 },
+    { stored: '"infinite"', expected: Number.POSITIVE_INFINITY },
+    { stored: 'null', expected: 0 },
+    { stored: '"none"', expected: 0 },
+  ])(
+    'Given the cap $stored of a record, When its limit is asked, Then it is $expected',
+    ({ stored, expected }) => {
+      // Arrange
+      const sut = limitOf;
+
+      // Act
+      const result = sut(JSON.parse(stored));
+
+      // Assert
+      expect(result).toBe(expected);
+    },
+  );
+
+  it('Given a cap that is not set, When its limit is asked, Then it is 0', () => {
+    // Arrange
+    const sut = limitOf;
+
+    // Act
+    const result = sut(undefined);
+
+    // Assert
+    expect(result).toBe(0);
+  });
 });
 
 describe('capEntriesOf', () => {
@@ -105,6 +200,10 @@ describe('capEntriesOf', () => {
     { caps: {}, expected: [] },
     { caps: { system: 5 }, expected: ['system-cap=5'] },
     { caps: { system: 5, item: 2 }, expected: ['item-cap=2', 'system-cap=5'] },
+    {
+      caps: { system: 'infinite', item: 'infinite' },
+      expected: ['item-cap=infinite', 'system-cap=infinite'],
+    },
   ])(
     'Given the caps $caps, When their entries are asked, Then each one set is there, the item first',
     ({ caps, expected }) => {
@@ -122,6 +221,8 @@ describe('capEntriesOf', () => {
 
 describe('widenedCaps', () => {
   const HELD = { item: 10, system: 5 };
+  const NO_CAP: Caps = { item: 'infinite', system: 'infinite' };
+  const NO_CAP_ENTRIES = ['item-cap=infinite', 'system-cap=infinite'];
 
   it.each<{
     given: string;
@@ -162,6 +263,31 @@ describe('widenedCaps', () => {
       after: HELD,
       expected: ['item-cap=10', 'system-cap=5'],
     },
+    {
+      given: 'now infinite',
+      before: HELD,
+      after: NO_CAP,
+      expected: NO_CAP_ENTRIES,
+    },
+    {
+      given: 'infinite on a record of before',
+      before: undefined,
+      after: NO_CAP,
+      expected: NO_CAP_ENTRIES,
+    },
+    {
+      given: 'infinite in place of an unknown word',
+      before: JSON.parse('{"item":"none","system":null}'),
+      after: NO_CAP,
+      expected: NO_CAP_ENTRIES,
+    },
+    { given: 'still infinite', before: NO_CAP, after: NO_CAP, expected: [] },
+    {
+      given: 'no longer infinite',
+      before: NO_CAP,
+      after: HELD,
+      expected: [],
+    },
   ])(
     'Given caps that are $given, When what widens is asked, Then it is $expected',
     ({ before, after, expected }) => {
@@ -178,22 +304,36 @@ describe('widenedCaps', () => {
 });
 
 describe('capsOf', () => {
-  it('Given a project with both caps, When they are asked, Then they are given', () => {
-    // Arrange
-    const sut = capsOf;
-    const caps = { item: 10, system: 5 };
+  it.each<Caps>([
+    { item: 10, system: 5 },
+    { item: 'infinite', system: 5 },
+    { item: 10, system: 'infinite' },
+  ])(
+    'Given a project with the caps $item and $system, When they are asked, Then they are given',
+    (caps) => {
+      // Arrange
+      const sut = capsOf;
 
-    // Act
-    const result = sut({ ...PROJECT, caps });
+      // Act
+      const result = sut({ ...PROJECT, caps });
 
-    // Assert
-    expect(result).toEqual(caps);
-  });
+      // Assert
+      expect(result).toEqual(caps);
+    },
+  );
 
   it.each<{ record: Pick<Project, 'caps'>; missing: string }>([
     { record: {}, missing: 'no item-cap and no system-cap' },
     { record: { caps: { item: 10 } }, missing: 'no system-cap' },
     { record: { caps: { system: 5 } }, missing: 'no item-cap' },
+    {
+      record: JSON.parse('{"caps":{"item":null,"system":"infinite"}}'),
+      missing: 'no item-cap',
+    },
+    {
+      record: JSON.parse('{"caps":{"item":"INFINITE","system":"none"}}'),
+      missing: 'no item-cap and no system-cap',
+    },
   ])(
     'Given a project with $missing, When its caps are asked, Then it throws and names the order that sets them',
     ({ record, missing }) => {

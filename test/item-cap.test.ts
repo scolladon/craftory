@@ -6,6 +6,7 @@ import {
 } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { capsFrom } from '../src/caps.ts';
 import type * as Journal from '../src/journal.ts';
 import type { Transition } from '../src/journal.ts';
 import { cutRun } from '../src/pause.ts';
@@ -88,6 +89,48 @@ describe('an item at its cap', () => {
       await end;
     },
   );
+
+  // As typed: the word itself compares as no number, which stops nothing either.
+  const uncapped = (): Start => {
+    const caps = { ...CAPS, ...capsFrom(['item-cap=infinite']) };
+    return { ...run, project: { ...run.project, caps } };
+  };
+
+  it('Given an item with an infinite cap, When its session spends more than the cap held before, Then it is not stopped and the item is not capped', async () => {
+    // Arrange
+    const sut = start;
+    const end = toEnd(sut(uncapped()));
+    await nextPolls(0);
+    recordSpend(scene.home, FIRST_ID, 20);
+
+    // Act
+    await nextPolls(3);
+
+    // Assert
+    expect(stops()).toEqual([]);
+    writeStatus(firstLaunch(), 'BLOCKED build: tests are red\n');
+    expect(await end).toBe('T-001 is blocked: BLOCKED build: tests are red');
+    expect(countOf('capped')).toBe(0);
+  });
+
+  it('Given a session launched with an infinite cap, When a cap under its spend is set and start comes again, Then the same session is stopped and the item is capped', async () => {
+    // Arrange
+    const sut = start;
+    cutAt({ when: 'after', line: 4, kind: 'session' });
+    const killed = await toEnd(sut(uncapped()));
+    cutAt(undefined);
+    recordSpend(scene.home, FIRST_ID, 20);
+
+    // Act
+    const end = await toEnd(sut(run));
+
+    // Assert
+    expect(killed).toBe('killed after session');
+    expect(end).toBe('ended');
+    expect(scene.printed()).toContain(`${NAME} stops: ${REASON}`);
+    expect(countOf('capped')).toBe(1);
+    expect(countOf('launch')).toBe(1);
+  });
 
   it('Given a session over its cap, When start waits for it, Then the item is capped and settled, start says why, and no other item is launched', async () => {
     // Arrange

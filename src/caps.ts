@@ -1,7 +1,11 @@
 import type { Project } from './registry.ts';
 
+// A word, not a number: JSON writes an infinite number as null.
+const INFINITE = 'infinite';
+
 // In tokens.
-export type Caps = { readonly item: number; readonly system: number };
+export type Cap = number | typeof INFINITE;
+export type Caps = { readonly item: Cap; readonly system: Cap };
 
 const ITEM_ENTRY = 'item-cap=';
 const SYSTEM_ENTRY = 'system-cap=';
@@ -16,14 +20,27 @@ export const tokensFrom = (text: string): number => {
   return Number(text);
 };
 
+const capFrom = (text: string): Cap =>
+  text === INFINITE ? text : tokensFrom(text);
+
 export const capsFrom = (entries: readonly string[]): Partial<Caps> =>
   Object.fromEntries(
     entries.map((entry) =>
       entry.startsWith(ITEM_ENTRY)
-        ? ['item', tokensFrom(entry.slice(ITEM_ENTRY.length))]
-        : ['system', tokensFrom(entry.slice(SYSTEM_ENTRY.length))],
+        ? ['item', capFrom(entry.slice(ITEM_ENTRY.length))]
+        : ['system', capFrom(entry.slice(SYSTEM_ENTRY.length))],
     ),
   );
+
+// A record can hold a null or a word that craftory did not write: no cap is set there.
+const isCap = (cap: Cap | undefined): cap is Cap =>
+  cap === INFINITE || typeof cap === 'number';
+
+// For a comparison only. What is not a cap limits to nothing: it never reads as an infinite one.
+export const limitOf = (cap: Cap | undefined): number => {
+  if (cap === INFINITE) return Number.POSITIVE_INFINITY;
+  return isCap(cap) ? cap : NOT_HELD;
+};
 
 // A project written before there were caps has none.
 export const capEntriesOf = ({
@@ -35,23 +52,21 @@ export const capEntriesOf = ({
 ];
 
 export const widenedCaps = (
-  {
-    item: heldItem = NOT_HELD,
-    system: heldSystem = NOT_HELD,
-  }: Partial<Caps> = {},
-  { item = NOT_HELD, system = NOT_HELD }: Partial<Caps> = {},
-): readonly string[] =>
-  capEntriesOf({
-    ...(item > heldItem ? { item } : {}),
-    ...(system > heldSystem ? { system } : {}),
-  });
+  held: Partial<Caps> = {},
+  { item, system }: Partial<Caps> = {},
+): readonly string[] => [
+  ...(limitOf(item) > limitOf(held.item) ? [`${ITEM_ENTRY}${item}`] : []),
+  ...(limitOf(system) > limitOf(held.system)
+    ? [`${SYSTEM_ENTRY}${system}`]
+    : []),
+];
 
 export const capsOf = ({ name, caps = {} }: Project): Caps => {
   const { item, system } = caps;
-  if (item !== undefined && system !== undefined) return { item, system };
+  if (isCap(item) && isCap(system)) return { item, system };
   const missing = [
-    ...(item === undefined ? ['no item-cap'] : []),
-    ...(system === undefined ? ['no system-cap'] : []),
+    ...(isCap(item) ? [] : ['no item-cap']),
+    ...(isCap(system) ? [] : ['no system-cap']),
   ].join(' and ');
   throw new Error(
     `${name} has ${missing}: craftory policy ${ITEM_ENTRY}<tokens> ${SYSTEM_ENTRY}<tokens> sets them`,
