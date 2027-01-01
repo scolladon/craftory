@@ -14,6 +14,7 @@ import type * as Journal from '../src/journal.ts';
 import { appendEvent, readJournal, type Transition } from '../src/journal.ts';
 import { cutRun } from '../src/pause.ts';
 import { type Start, start } from '../src/start.ts';
+import { NO_HOLD } from './caffeinate.ts';
 import { answerBefore, calls, keepCheck, stubClaude } from './claude.ts';
 import { stubGh } from './gh.ts';
 import { createAuthor, git, publish, remoteIn } from './git.ts';
@@ -178,6 +179,7 @@ describe('a retry', () => {
     vi.useFakeTimers({ toFake: ['Date', 'setTimeout'] });
     vi.spyOn(console, 'log').mockReturnValue();
     run = {
+      ...NO_HOLD,
       claude: stubClaude(root, 'blocked', FULL_ID),
       gh: stubGh(root, {
         state: 'MERGED',

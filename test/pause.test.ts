@@ -18,6 +18,7 @@ import { cutRun } from '../src/pause.ts';
 import type { Project } from '../src/registry.ts';
 import { start } from '../src/start.ts';
 import { createStateDir } from '../src/state-dir.ts';
+import { NO_HOLD } from './caffeinate.ts';
 import { calls, keepCheck, stubClaude } from './claude.ts';
 import { stubGh } from './gh.ts';
 import { createAuthor, git, publish, remoteIn } from './git.ts';
@@ -246,6 +247,7 @@ describe('cutRun', () => {
     vi.useFakeTimers({ toFake: ['Date', 'setTimeout'] });
     const ended = expect(
       start({
+        ...NO_HOLD,
         claude,
         gh: stubGh(root),
         home,
