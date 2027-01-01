@@ -19,9 +19,12 @@ const TURN_ENDS: readonly unknown[] = ['Stop', 'SessionEnd'];
 const endsTurn = ({ payload }: RecordedEvent): boolean =>
   TURN_ENDS.includes(payload.hook_event_name);
 
-const busySince = (events: readonly RecordedEvent[]): string | undefined => {
+// None when the turn has ended.
+export const turnStart = (
+  events: readonly RecordedEvent[],
+): RecordedEvent | undefined => {
   const main = mainThreadOf(events);
-  return main[main.findLastIndex(endsTurn) + 1]?.at;
+  return main[main.findLastIndex(endsTurn) + 1];
 };
 
 const idleSince = (events: readonly RecordedEvent[]): string | undefined => {
@@ -40,7 +43,7 @@ const aliveState = (
   if (status === undefined) return { state: 'alive', since: undefined };
   if (status === 'waiting')
     return { state: waitingState(listed), since: asks[0]?.since };
-  if (status === 'busy') return { state: status, since: busySince(events) };
+  if (status === 'busy') return { state: status, since: turnStart(events)?.at };
   if (status === 'idle') return { state: status, since: idleSince(events) };
   return { state: printable(status), since: undefined };
 };

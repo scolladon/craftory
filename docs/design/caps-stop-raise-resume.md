@@ -150,7 +150,7 @@ Measured on the real home, Node 22.22.3, mean of 10 warm reads. The events file 
 | The transcripts of one item: 7 files, 3.8 MB | 11 ms |
 | **One item, with the filter** | **about 19 ms of each second** (the two rows above) |
 
-The cost grows with the events file: about 2.6 ms per MB, once per session of the item. No cache is kept. A session that enters a worktree moves its transcript, so a kept path would be wrong.
+The cost grows with the events file: about 2.6 ms per MB, once per session of the item. No cache is kept. A session that enters a worktree moves its transcript, so a kept path would be wrong. Since `events-file-size-cap.md` the file is cut past 4 MB, so this cost has a limit: about 18 ms for one read at the cap.
 
 ### The stop
 

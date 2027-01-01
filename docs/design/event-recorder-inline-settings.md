@@ -384,7 +384,7 @@ the state directory alone (R-035), which nothing reads in this item.
 | a space or a shell metacharacter in the Node path or the install path | in | both are quoted words like the home; exit 0, `events` in the home (pinned for a space in both at once) | R-041 |
 | a non-POSIX hook shell (PowerShell, Windows) | out | not quoted for it | hooks.md runs `sh -c` on macOS and Linux; not observed (D-1) |
 | craftory installed under `node_modules` | out | type stripping refuses the entry (F-003 pinned) | F-007 picks the install |
-| events file growth, rotation, a reader per session | out | grows forever; readers filter on `session_id` | SES-3's need, not observed |
+| events file growth, rotation, a reader per session | out | grew forever, until `events-file-size-cap.md` cut it past 4 MB; readers filter on `session_id` | SES-3's need, not observed then |
 | the 18 registered-never-fired events, and the 4 unpinned ones | out | not registered | no fixture, not observed (R-034) |
 | `async: true`, a `matcher`, exec form `args` | out | not set | PB2 pinned the sync shell form; `args` refused by R-032 |
 | file mode of `events` | out | umask default inside the `0700` home | R-023 |
@@ -619,7 +619,7 @@ the 48 real payloads cover the input space PB2 observed.
 - A live check that the inline settings reach the session and merge as documented:
   SES-7's preflight.
 - The 18 never-fired and 4 unpinned events: no payload observed (R-034).
-- Rotation or size limits on `events`: not observed.
+- Rotation or size limits on `events`: not observed then. `events-file-size-cap.md` cuts the file since.
 - A non-POSIX hook shell (PowerShell, Windows): the quoting is POSIX `sh` only; not
   observed (D-1).
 - A relative home: not observed (D-1).

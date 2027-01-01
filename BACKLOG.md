@@ -16,7 +16,7 @@
 | M3 | Safety and budget, on a toy repository | ✅ done |
 | M4 | Asks over Remote Control, and the status view | ✅ done |
 | Gate | I1 to I8 shown on the toy repository; the first real project starts here: craftory itself (D6) | ✅ done |
-| M5 | Cuts | 🚧 PB8, PB10, F-044 to F-048, F-050 and F-051 done; F-049 can start |
+| M5 | Cuts | 🚧 PB8, PB10 and F-044 to F-051 done; F-052 can start; PB5 waits for the slicing of M6 |
 | M6 to M12 | Resilience, orders, plain engine, lifecycle, measured cuts, acceptance | ⬜ parked, one line each |
 
 > ✅ M0 is done. `npm test` passes locally and in CI on `main`, on Node 22.18.0, 22.x, 24.2.0 and 24.x:
@@ -491,13 +491,14 @@ F-052 is not a cut either: the owner asked for it on 2026-12-31, after F-050 was
   - Delivers: craftory records per item: the mode, the window, the outcome of each boundary as craft reports it, the number of sessions, the tokens of the main thread and of the sub-agents, the work time and the owner's wait. craft removes its run record when it closes a run, so the outcomes are read before. `craftory cuts` compares the modes on finished items of the same size.
   - Evidence: tests: the record of an item holds the outcomes of its run record although craft removed it; `cuts` shows two items of one size in two modes, and never compares two sizes; a `compact` run with no compacted boundary is shown as not compacted; the tokens equal those of the meter.
   - Not here: the work timer that pauses during an ask (ASK-7, M6); the pick of a mode (M11).
-- [ ] **F-049** The events file is capped in size
+- [x] **F-049** The events file is capped in size — [design](docs/design/events-file-size-cap.md)
   - covers: NF-11
   - size: M
   - deps: none
   - engine: craft
   - Delivers: the events file stays under a fixed size. What craftory still reads from older events is kept: the state of a live session, its pending asks, and the transcript path of each session, which the meter needs.
   - Evidence: tests: past the cap the file is under it again; the spend of a finished item, the pending asks and the liveness of a live session are the same before and after; an event recorded during the cut is not lost; craftory polls no more often than once a second.
+  - Known: the cap is 4,000,000 bytes, a constant (R-383). `start` cuts at its looks at a session, in about 25 s: it renames the file to `events.<time>.<pid>`, waits 10 s for a late hook, appends the lines that are still read, then removes the older file. With no `start` at work the file grows until the next one looks. The events that no reader asks for are removed for good: a probe that needs the whole history copies `events` first. A copy left in the home is safe under any name but `events.<digits>.<digits>`. One read at the cap costs about 18 ms, against 12 before. Not run: Linux, a live session.
   - Not here: a cap on the journal: the state is rebuilt from it.
 - [x] **F-050** Auto-accept: a project accepts every item — [design](docs/design/auto-accept-every-item.md)
   - covers: BKL-4, ORD-5

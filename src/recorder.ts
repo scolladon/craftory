@@ -1,4 +1,4 @@
-import { appendFileSync, lstatSync, readFileSync } from 'node:fs';
+import { appendFileSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 export type BackgroundTask = { readonly description: string };
@@ -20,9 +20,20 @@ export type RecordedEvent = {
 
 const MISSING_HOME = 'the craftory home argument is missing';
 const EVENTS_FILE = 'events';
+// The name that a cut gives. A copy that its owner put in the home is not history to read or to remove.
+const OLDER_EVENTS_FILE = /^events\.\d+\.\d+$/;
+const NO_FILE = 'ENOENT';
 const LINE_END = '\n';
 const NOTIFICATION = 'Notification';
 const COMPACTION = 'compact';
+
+export const eventsPath = (home: string): string => join(home, EVENTS_FILE);
+
+export const appendLines = (home: string, lines: readonly string[]): void =>
+  appendFileSync(
+    eventsPath(home),
+    lines.map((line) => `${line}${LINE_END}`).join(''),
+  );
 
 export const recordEvent = (
   home: string | undefined,
@@ -33,10 +44,7 @@ export const recordEvent = (
     at: new Date().toISOString(),
     payload: JSON.parse(payload),
   };
-  appendFileSync(
-    join(home, EVENTS_FILE),
-    `${JSON.stringify(event)}${LINE_END}`,
-  );
+  appendLines(home, [JSON.stringify(event)]);
 };
 
 // The error of `JSON.parse` holds a piece of the line: a transcript can hold a secret.
@@ -57,25 +65,48 @@ export const endedLinesOf = <Entry>(file: string): readonly Entry[] =>
     .slice(0, -1)
     .map(parsedLine<Entry>(file));
 
-export const readEvents = (home: string): readonly RecordedEvent[] => {
-  const events = join(home, EVENTS_FILE);
-  return readFileSync(events, 'utf8')
-    .split(LINE_END)
-    .filter((line) => line !== '')
-    .map(parsedLine<RecordedEvent>(events));
+// The start of another project can remove or rename an events file at any time.
+export const unlessGone = <Answer>(act: () => Answer): Answer | undefined => {
+  try {
+    return act();
+  } catch (error) {
+    const { code } = error as NodeJS.ErrnoException;
+    if (code !== NO_FILE) throw error;
+    return undefined;
+  }
 };
 
-const readEventsSoFar = (home: string): readonly RecordedEvent[] => {
-  const events = join(home, EVENTS_FILE);
-  if (lstatSync(events, { throwIfNoEntry: false }) === undefined) return [];
-  return readEvents(home);
+export const recordedLinesOf = (file: string): readonly string[] =>
+  (unlessGone(() => readFileSync(file, 'utf8')) ?? '')
+    .split(LINE_END)
+    .filter((line) => line !== '');
+
+// The oldest first: their names hold the time of their cut.
+export const olderFilesIn = (home: string): readonly string[] =>
+  readdirSync(home)
+    .filter((name) => OLDER_EVENTS_FILE.test(name))
+    .toSorted()
+    .map((name) => join(home, name));
+
+const byTime = (one: RecordedEvent, other: RecordedEvent): number =>
+  Date.parse(one.at) - Date.parse(other.at);
+
+// A cut moves lines from `events` to an older file: read in the other order, they could be in neither.
+// It then writes the lines it keeps after newer ones, and they are in two files for a time.
+export const readEvents = (home: string): readonly RecordedEvent[] => {
+  const events = eventsPath(home);
+  const live = recordedLinesOf(events);
+  const older = olderFilesIn(home).flatMap(recordedLinesOf);
+  return [...new Set([...older, ...live])]
+    .map(parsedLine<RecordedEvent>(events))
+    .toSorted(byTime);
 };
 
 export const eventsOf = (
   home: string,
   fullId: string,
 ): readonly RecordedEvent[] =>
-  readEventsSoFar(home).filter(({ payload }) => payload.session_id === fullId);
+  readEvents(home).filter(({ payload }) => payload.session_id === fullId);
 
 // Claude Code fires a start of the session there too: its process goes on.
 export const isCompaction = ({
@@ -105,7 +136,7 @@ export const transcriptsIn = (
   home: string,
 ): ReadonlyMap<unknown, string | undefined> =>
   new Map(
-    readEventsSoFar(home).map(({ payload }) => [
+    readEvents(home).map(({ payload }) => [
       payload.session_id,
       payload.transcript_path,
     ]),

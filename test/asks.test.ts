@@ -49,6 +49,15 @@ const lineOf = (events: readonly RecordedEvent[], line: number) => {
   return event;
 };
 
+// Built: a recorded line that comes a second after these events, whatever its own time.
+const followedBy = (
+  events: readonly RecordedEvent[],
+  { payload }: RecordedEvent,
+): readonly RecordedEvent[] => {
+  const last = Date.parse(lineOf(events, events.length).at);
+  return [...events, { at: new Date(last + 1000).toISOString(), payload }];
+};
+
 const changed = (
   { at, payload }: RecordedEvent,
   fields: Readonly<Record<string, unknown>>,
@@ -423,7 +432,7 @@ describe('asks', () => {
         lookSince(sut, ENDED);
 
         // Act
-        lookSince(sut, [...ENDED, lineOf(MANUAL, line)], {
+        lookSince(sut, followedBy(ENDED, lineOf(MANUAL, line)), {
           after: 65_000,
           listed: BUSY,
         });
@@ -456,7 +465,7 @@ describe('asks', () => {
         lookAfter(sut, WRITE);
 
         // Act
-        lookAfter(sut, [...WRITE, lineOf(MANUAL, line)]);
+        lookAfter(sut, followedBy(WRITE, lineOf(MANUAL, line)));
 
         // Assert
         expect(pending()).toEqual([]);
@@ -586,7 +595,7 @@ describe('asks', () => {
         lookAfter(sut, OF_SUBAGENT);
 
         // Act
-        lookAfter(sut, [...OF_SUBAGENT, event]);
+        lookAfter(sut, followedBy(OF_SUBAGENT, event));
 
         // Assert
         expect(pending()).toEqual(expected);

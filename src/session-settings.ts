@@ -6,7 +6,7 @@ const STATE_DIR_VARIABLE = 'CRAFT_DRIVER_STATE';
 // The key can also come from the supervisor: only the settings of the session empty it.
 export const NO_API_KEY = { ANTHROPIC_API_KEY: '' };
 const GUARDED_TOOLS = 'Bash|Write|Edit|NotebookEdit';
-const HOOK_TIMEOUT_SECONDS = 10;
+export const HOOK_TIMEOUT_SECONDS = 10;
 const RECORDED_EVENTS: readonly string[] = [
   'InstructionsLoaded',
   'SessionStart',
