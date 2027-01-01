@@ -98,7 +98,7 @@ export type Caps = { readonly item: Cap; readonly system: Cap };
 const NO_CAP: Caps = { item: INFINITE, system: INFINITE };        // a new category does not compile until it is here
 
 const capFrom = (text: string): Cap => (text === INFINITE ? text : tokensFrom(text));   // called by capsFrom
-const isCap = (cap: Cap | undefined): cap is Cap => cap === INFINITE || typeof cap === 'number';
+const isCap = (cap: Cap | undefined): cap is Cap => cap === INFINITE || Number.isFinite(cap);
 export const limitOf = (cap: Cap | undefined): number => …        // INFINITE → Infinity, a number → itself, else NOT_HELD
 export const shownCap = (cap: Cap): string => …                   // `no cap` or `cap 10 tokens`
 export const withNoCap = (entries: readonly string[]): readonly string[] => …   // adds capEntriesOf(NO_CAP)
@@ -109,7 +109,8 @@ export const withNoCap = (entries: readonly string[]): readonly string[] => … 
 - Only the exact word is taken. `item-cap=Infinity` is refused: `not a number of tokens: Infinity`.
 - `widenedCaps` compares `limitOf(after) > limitOf(held)`. From a number or from nothing to `infinite` widens. From `infinite` to
   `infinite` or to a number does not.
-- `capsOf` uses `isCap` in place of `!== undefined`. A `null`, or a word typed by hand, is a cap that is not set (C5).
+- `capsOf` uses `isCap` in place of `!== undefined`. A `null`, or a word typed by hand, is a cap that is not set (C5). So is a number
+  too large for JSON, such as `1e999`: `JSON.parse` reads it as an infinite number, and only the word makes a cap infinite.
 - `capEntriesOf` does not change: it prints `item-cap=infinite`.
 
 ### The budget: `src/budget.ts`
@@ -157,7 +158,8 @@ entries before anything reads them, so the yes, the record and the `policy` line
 
 | Case | What happens |
 |---|---|
-| `--no-cap` with an `item-cap` or a `system-cap` entry | Refused, nothing changes (C4) |
+| `--no-cap` with an `item-cap` or a `system-cap` entry | Refused, nothing changes (C4): `--no-cap sets every cap to infinite: give the order without item-cap=5` |
+| A record whose cap is a number too large for JSON, such as `1e999` | A cap that is not set: `start` refuses, and going to `infinite` from it asks for the yes |
 | `--no-cap` on a record that holds both as infinite | No question. Journaled as any order |
 | `policy --no-cap push=never` | One order: both caps and the approval |
 | A second `init` with no cap entry | The record is written whole, with no cap, as today. `start` refuses |
@@ -225,7 +227,7 @@ The nine clauses of the evidence:
 
 | # | Clause | Test | Extends |
 |---|---|---|---|
-| E1 | Under `item-cap=infinite`, not stopped and not `capped` | `test/item-cap.test.ts` | `run` with `caps: { item: 'infinite', … }`, `openBuilding`, `recordSpend(scene.home, FIRST_ID, 20)` past the cap of 10 of `CAPS`, `nextPolls(3)`, `stops()`, `countOf('capped')`. Then `writeStatus`, and the text of `await end` |
+| E1 | Under `item-cap=infinite`, not stopped and not `capped` | `test/item-cap.test.ts` | `run` with the caps that `capsFrom(['item-cap=infinite'])` reads, `openBuilding`, `recordSpend(scene.home, FIRST_ID, 20)` past the cap of 10 of `CAPS`, `nextPolls(3)`, `stops()`, `countOf('capped')`. Then `writeStatus`, and the text of `await end` |
 | E2 | `system-cap` at its number still stops a system session | `test/cleanup-cap.test.ts` | `runWith({ item: 'infinite', system: 87_598 })`, whose parameter becomes `Caps`. The `stops:` line with `REASON`, and no `capped`. The contrary too: `system: 'infinite'` is not stopped |
 | E3 | `policy --no-cap` and `init --no-cap` leave both infinite | `test/cli.test.ts` | `confirmed('policy', '--no-cap')`, `recordOf('toy')`, the `policy` line, the printed entries. `invoke('init', ...REQUIRED, '--no-cap')`: the whole record by `toEqual`, so that no `no-cap` key is in it |
 | E4 | No confirmation: nothing changes, and it says why | `test/cli.test.ts` | `it.each(NOT_YES)` with `answered`, on `item-cap=infinite` and on `--no-cap`. The same for an `init` on a registered path, with `AS_BEFORE` |
@@ -252,6 +254,8 @@ Traps:
 - At a terminal, `init` asks for each missing approval first: `AS_BEFORE` answers them.
 - A `Caps` literal widened to `string` does not compile: write `'infinite' as const`, or type the fixture as `Caps`.
 - `null` and an unknown word do not fit `Cap`. Build such a record with `JSON.parse`, as the registry reads it: no type escape.
+- The word written by hand in a fixture proves nothing: on the code of before, `'infinite'` compares as no number and stops nothing
+  either. A test through `start` or `retry` reads the cap from its typed entry, with `capsFrom`.
 
 No new stub mode and no new helper file. Mutation runs on the changed lines.
 
