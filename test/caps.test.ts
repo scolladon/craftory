@@ -10,6 +10,7 @@ import {
   shownCap,
   tokensFrom,
   widenedCaps,
+  withNoCap,
 } from '../src/caps.ts';
 import type { Project } from '../src/registry.ts';
 import { seeded } from './seeded.ts';
@@ -319,6 +320,38 @@ describe('widenedCaps', () => {
 
       // Assert
       expect(result).toEqual(expected);
+    },
+  );
+});
+
+describe('withNoCap', () => {
+  it('Given the entry of an approval, When no cap is asked, Then the entry is kept and both caps are infinite', () => {
+    // Arrange
+    const sut = withNoCap;
+
+    // Act
+    const result = sut(['push=never']);
+
+    // Assert
+    expect(result).toEqual([
+      'push=never',
+      'item-cap=infinite',
+      'system-cap=infinite',
+    ]);
+  });
+
+  it.each(['item-cap=5', 'system-cap=5', 'item-cap=infinite'])(
+    'Given the entry %s after another one, When no cap is asked, Then it throws and names it',
+    (entry) => {
+      // Arrange
+      const sut = withNoCap;
+
+      // Act / Assert
+      expect(() => sut(['push=never', entry])).toThrow(
+        new Error(
+          `--no-cap sets every cap to infinite: give the order without ${entry}`,
+        ),
+      );
     },
   );
 });

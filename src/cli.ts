@@ -32,9 +32,12 @@ import {
   type Caps,
   capEntriesOf,
   capsFrom,
+  INFINITE,
   isCapEntry,
+  shownCap,
   tokensFrom,
   widenedCaps,
+  withNoCap,
 } from './caps.ts';
 import { checkCli, lastCheck, untestedWarning } from './cli-check.ts';
 import {
@@ -102,8 +105,8 @@ const WORD_SEPARATOR = ' ';
 const LINE_END = '\n';
 const USAGE = [
   'usage: craftory init [--name <name>] [--path <dir>] [--backlog <file>] [--prd <file>]',
-  '                     [--engine <engine>] [--config <name>] [--channel <channel>]',
-  '                     [--policy <action>=<verdict>|item-cap=<tokens>|system-cap=<tokens>|',
+  '                     [--engine <engine>] [--config <name>] [--channel <channel>] [--no-cap]',
+  '                     [--policy <action>=<verdict>|item-cap=<tokens>|infinite|system-cap=<tokens>|infinite|',
   '                               estimate-<size>=<tokens>|estimate-approval=always|never|<tokens>|',
   '                               on-blocked=ask|next|accept=ask|always|cut-mode=continue|compact|split|',
   '                               cut-mode-<item>=continue|compact|split|stall-delay=<minutes>|',
@@ -114,7 +117,7 @@ const USAGE = [
   '       craftory skip <item>',
   '       craftory retry [--fresh] [--cap <tokens>] <item> [<message>]',
   '       craftory pause [--now]',
-  '       craftory policy [<action>=<verdict>|item-cap=<tokens>|system-cap=<tokens>|',
+  '       craftory policy [--no-cap] [<action>=<verdict>|item-cap=<tokens>|infinite|system-cap=<tokens>|infinite|',
   '                        estimate-<size>=<tokens>|estimate-approval=always|never|<tokens>|',
   '                        on-blocked=ask|next|accept=ask|always|cut-mode=continue|compact|split|',
   '                        cut-mode-<item>=continue|compact|split|stall-delay=<minutes>|',
@@ -124,6 +127,7 @@ const USAGE = [
   '       craftory status',
   '       craftory cuts',
 ].join(LINE_END);
+const NO_CAP_OPTION = { 'no-cap': { type: 'boolean' } } as const;
 const PROJECT_OPTIONS = {
   name: { type: 'string' },
   path: { type: 'string', default: '.' },
@@ -133,6 +137,7 @@ const PROJECT_OPTIONS = {
   config: { type: 'string' },
   channel: { type: 'string', default: 'remote-control' },
   policy: { type: 'string', multiple: true },
+  ...NO_CAP_OPTION,
 } as const;
 const RETRY_OPTIONS = {
   fresh: { type: 'boolean' },
@@ -189,7 +194,7 @@ const settingsFrom = (entries: readonly string[]): Settings => ({
 
 const projectFrom = (args: readonly string[], directory: string): Project => {
   const { values } = parseArgs({ args: [...args], options: PROJECT_OPTIONS });
-  const { name, path, policy = [], ...settled } = values;
+  const { name, path, policy = [], 'no-cap': noCap, ...settled } = values;
   const { config } = settled;
   if (config !== undefined && !CONFIG_NAME.test(config))
     throw new Error(`not a config name: ${config}`);
@@ -198,7 +203,7 @@ const projectFrom = (args: readonly string[], directory: string): Project => {
     name: name ?? basename(checkout),
     path: checkout,
     ...settled,
-    ...settingsFrom(policy),
+    ...settingsFrom(noCap ? withNoCap(policy) : policy),
   };
 };
 
@@ -214,6 +219,15 @@ const projectAt = (home: string, directory: string): Project => {
 
 const positionalsOf = (args: readonly string[]): readonly string[] =>
   parseArgs({ args: [...args], allowPositionals: true }).positionals;
+
+const policyEntriesFrom = (args: readonly string[]): readonly string[] => {
+  const { values, positionals } = parseArgs({
+    args: [...args],
+    allowPositionals: true,
+    options: NO_CAP_OPTION,
+  });
+  return values['no-cap'] ? withNoCap(positionals) : positionals;
+};
 
 const itemFrom = (args: readonly string[]): string => {
   const [item = '', ...others] = positionalsOf(args);
@@ -399,7 +413,8 @@ const acceptanceOf = (
   const { tokens, cap } = pending;
   const figure =
     tokens === undefined ? 'no estimate' : `an estimate of ${tokens} tokens`;
-  return `${change} with ${figure} and a cap of ${cap}`;
+  const limit = cap === INFINITE ? shownCap(cap) : `a cap of ${cap}`;
+  return `${change} with ${figure} and ${limit}`;
 };
 
 const acceptItem = async (
@@ -512,7 +527,8 @@ export const craftory = async (invocation: Invocation): Promise<void> => {
   const home = homeOf(invocation);
   const [command, ...args] = words;
   if (command === 'init') return runInit(invocation, args);
-  if (command === 'policy') return runPolicy(invocation, positionalsOf(args));
+  if (command === 'policy')
+    return runPolicy(invocation, policyEntriesFrom(args));
   if (command === 'start') return runStart(invocation, args);
   if (command === 'accept') return acceptItem(invocation, itemFrom(args));
   if (command === 'park' || command === 'skip')

@@ -1,11 +1,13 @@
 import type { Project } from './registry.ts';
 
 // A word, not a number: JSON writes an infinite number as null.
-const INFINITE = 'infinite';
+export const INFINITE = 'infinite';
 
 // In tokens.
 export type Cap = number | typeof INFINITE;
 export type Caps = { readonly item: Cap; readonly system: Cap };
+
+const NO_CAP: Caps = { item: INFINITE, system: INFINITE };
 
 const ITEM_ENTRY = 'item-cap=';
 const SYSTEM_ENTRY = 'system-cap=';
@@ -53,6 +55,16 @@ export const capEntriesOf = ({
   ...(item === undefined ? [] : [`${ITEM_ENTRY}${item}`]),
   ...(system === undefined ? [] : [`${SYSTEM_ENTRY}${system}`]),
 ];
+
+// As if each cap had been typed: what reads the entries sees no flag.
+export const withNoCap = (entries: readonly string[]): readonly string[] => {
+  const limit = entries.find(isCapEntry);
+  if (limit !== undefined)
+    throw new Error(
+      `--no-cap sets every cap to infinite: give the order without ${limit}`,
+    );
+  return [...entries, ...capEntriesOf(NO_CAP)];
+};
 
 export const widenedCaps = (
   held: Partial<Caps> = {},
