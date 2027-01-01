@@ -77,12 +77,16 @@ Run with the real command, from Node 22.22:
 | Held, held again, released, held | 1, 1, 0, 1 assertion for this pid |
 | `-w` with the pid of no process | it ends at once, exit 0 |
 | An unknown flag | usage, exit 1 |
-| The program does not exist, or cannot be run | no throw: the child has no `pid`, and an `error` event comes later |
+| The program does not exist (`ENOENT`) | no throw: the child has no `pid`, and an `error` event comes later |
 | `child.kill()` on that child **before** its `error` event | `true`, and **`SIGTERM` reaches the process group of the parent** |
 | `child.kill()` on it after the event | `false`, nothing is sent |
 
 The seventh row is a trap of Node: the handle of a failed child holds the pid 0. `release` can run in that window, as when `start` throws
 right after `hold`. So `release` signals only a child that has a pid. Seen: with the check the process lives, without it the process dies.
+
+The sixth row holds for an absent program only. Seen in review: `spawn` throws at once when the program is a link to itself (`ELOOP`), a
+file that is no program (`ENOEXEC`), a path through a file (`ENOTDIR`) or a run that is denied (`EPERM`). So `started` listens to the
+event and catches the throw. Both print the same line, and a throw leaves no child.
 
 Not measured: an idle sleep that `caffeinate` prevents, and how soon a Mac sleeps after a release. The design needs neither figure.
 
@@ -95,12 +99,20 @@ export type Awake = {
 };
 
 // The command ends by itself when craftory does, whatever ends it.
-const started = (caffeinate: string): ChildProcess =>
-  spawn(caffeinate, ['-i', '-w', String(process.pid)], {
-    stdio: 'ignore',
-  }).on('error', ({ message }) =>
-    console.log(printable(`the machine may sleep: ${message}`)),
-  );
+const tellNotHeld = ({ message }: Error): void =>
+  console.log(printable(`the machine may sleep: ${message}`));
+
+const started = (caffeinate: string): ChildProcess | undefined => {
+  try {
+    return spawn(caffeinate, ['-i', '-w', String(process.pid)], {
+      stdio: 'ignore',
+    }).on('error', tellNotHeld);
+  } catch (error) {
+    // Node emits an event for some causes, and throws for the others.
+    tellNotHeld(error as Error);
+    return undefined;
+  }
+};
 
 export const awakeBy = (caffeinate: string): Awake => {
   let child: ChildProcess | undefined;
@@ -231,6 +243,7 @@ First red test, in `test/awake.test.ts`: `Given a session at work, When start wa
 | A cleanup after a merge wait | a second call |
 | `start` throws | no stub runs after the rejection |
 | The program is absent | `ended`, each item built, the line printed |
+| The program is a link to itself | `hold` does not throw, the line printed |
 | `release` with nothing held | no throw |
 | `hold` then `release` at once on an absent program | in a child process with `detached: true`, which must end with the code 0. **Never in the process of the tests**: with the check removed, the signal would end the whole run |
 | The setting | `test/keep-awake.test.ts`, the shape of `test/on-blocked.test.ts`, its seeded property included |
