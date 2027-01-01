@@ -14,7 +14,7 @@ evidence:
 source: { run: asks-detected-in-time, phase: planning, date: 2026-12-28 }
 status: active
 supersedes: []
-last-verified: 2026-12-31
+last-verified: 2027-01-01
 ---
 # 007 — Match a line that was recorded, not the line of a spec
 
