@@ -234,7 +234,7 @@ A prototype in a throwaway copy, on 2026-12-31 and 2027-01-01. The type check an
 | Two processes that cut without a pause, four that start 600 real recorders of before this change, one that reads. Cap 200 KB, 100 ms in place of 10 s | three runs: the 600 sessions are there, 0 of them missing in any of 2,508 readings, no process died |
 | `start` against the stub `claude`, 4.8 MB, a pending permission, a hook that opened the file before the cut and wrote after it | `events` 4,801,874 → set aside at the first look → 300,678 bytes and no other file. The late event is there. One `ask` line, no `ask-ended`. The spend of a finished item is the same |
 | The steps on 4.7 MB of recorded events, six sessions | 0.3 ms, then 0.1 ms, 24 ms for the first fold, 27 ms for the second. 2,286 bytes left |
-| One read of 4.7 MB | 23 to 30 ms, against 28 to 41 ms with the code of today: the merge and the sort do not show |
+| One read of 4.7 MB | Measured again on the built code, on recorded lines, medians of two runs of 30 reads: about 20 ms, against about 14 ms with the code before. Taking each line once costs about 5 ms, the sort under 1 ms. At 4 MB: about 18 ms against 12 |
 | `POLL_INTERVAL_MS` at 500 | the test of R6 fails |
 | The existing tests | 6 of 2,926 need a change (see the test strategy) |
 | Mutation, Linux, a live session | not run |
