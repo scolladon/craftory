@@ -35,6 +35,7 @@ import { recordCuts } from './cuts.ts';
 import { fetchDefaultBranch, readFromDefaultBranch } from './default-branch.ts';
 import { delay } from './delay.ts';
 import { type Offer, offerOf, recordOffer } from './estimate.ts';
+import { cutEvents } from './events-cut.ts';
 import {
   findLaunched,
   isCutCleanup,
@@ -527,6 +528,7 @@ const handedOff = async (run: Ordered, stateDir: string): Promise<void> => {
   let open = await silentRunAtNextLook(run, stateDir);
   while (open !== undefined) {
     keepRecord(run.home, open);
+    cutEvents(run.home);
     const listed = listedSession(run.claude, open.fullId);
     told = tellLook(run, open, listed, told);
     deadLooks = livenessOf(listed) === 'dead' ? deadLooks + 1 : 0;

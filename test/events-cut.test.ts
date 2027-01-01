@@ -1,27 +1,44 @@
 import type * as Fs from 'node:fs';
 import {
+  closeSync,
   existsSync,
   mkdtempSync,
+  openSync,
   readdirSync,
   readFileSync,
   renameSync,
   rmSync,
+  statSync,
   writeFileSync,
+  writeSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { endedTurn, openRequests } from '../src/asks.ts';
 import { cutEvents, neededOf } from '../src/events-cut.ts';
+import { spendOf } from '../src/meter.ts';
 import {
+  eventsOf,
   type HookPayload,
   lastOfMainThread,
   type RecordedEvent,
   readEvents,
+  recordEvent,
 } from '../src/recorder.ts';
 import type { ListedSession } from '../src/session-host.ts';
 import { sessionStateOf } from '../src/session-state.ts';
+import { start } from '../src/start.ts';
+import {
+  nextPolls,
+  openScene,
+  type Scene,
+  sessionIdOf,
+  toEnd,
+} from './scene.ts';
 import { seeded } from './seeded.ts';
+import { writeStatus } from './session.ts';
+import { recordFinished, recordSpend } from './spend.ts';
 
 // What another craftory does while this one lists its home or removes a file. By default, nothing.
 const meanwhile = vi.hoisted(() => ({
@@ -415,4 +432,183 @@ describe('cutEvents', () => {
     // Assert
     expect(result).toEqual([PROMPT, STOP]);
   });
+});
+
+describe('start with events over the cap', () => {
+  // The new name, two looks at a file that a hook can still write in, the kept lines, the removal.
+  const LOOKS = 5;
+  const OPEN_SESSION = sessionIdOf(1);
+  let scene: Scene;
+  let events: string;
+
+  beforeEach(() => {
+    scene = openScene('working');
+    events = join(scene.home, 'events');
+  });
+
+  afterEach(() => {
+    scene.close();
+  });
+
+  const record = (payload: HookPayload): void =>
+    recordEvent(scene.home, JSON.stringify(payload));
+  // Each hook of a session gives the path of its transcript.
+  const recordOpen = (payload: HookPayload): void =>
+    record({
+      session_id: OPEN_SESSION,
+      transcript_path: join(scene.home, `${OPEN_SESSION}.jsonl`),
+      ...payload,
+    });
+  const passTheCap = (): void => {
+    for (let count = 0; count < 16; count += 1)
+      record({ session_id: 's-0', said: 'x'.repeat(300_000) });
+  };
+  const sizes = (): readonly number[] =>
+    readdirSync(scene.home)
+      .filter((name) => name.startsWith('events'))
+      .map((name) => statSync(join(scene.home, name)).size);
+  const nextLook = () => nextPolls(5);
+
+  // A promise returned as it is would be awaited with the set-up.
+  type Building = { readonly started: Promise<void> };
+
+  const openBuilding = async (sut: typeof start): Promise<Building> => {
+    const started = sut(scene.run);
+    await nextPolls(0);
+    recordSpend(scene.home, OPEN_SESSION, 20);
+    return { started };
+  };
+  // `toEnd` moves the clock too: it comes last.
+  const finish = async ({ started }: Building): Promise<void> => {
+    writeStatus(scene.launchesOf('T-001')[0] ?? [], 'BLOCKED build: red\n');
+    expect(await toEnd(started)).toBe('T-001 is blocked: BLOCKED build: red');
+  };
+
+  // What the query answers now, then after each look of a whole cut.
+  const throughTheCut = async <Answer>(
+    query: () => Answer,
+  ): Promise<readonly Answer[]> => {
+    passTheCap();
+    const answers = [query()];
+    for (let look = 0; look < LOOKS; look += 1) {
+      await nextLook();
+      answers.push(query());
+    }
+    expect(sizes()).toHaveLength(1);
+    expect(sizes()[0]).toBeLessThan(CAP);
+    return answers;
+  };
+
+  it('Given events over the cap, When start has looked at its session for 25 seconds, Then the events file is under the cap and no other events file is left', async () => {
+    // Arrange
+    const sut = start;
+    const building = await openBuilding(sut);
+
+    // Act
+    const [before = [], ...after] = await throughTheCut(sizes);
+
+    // Assert
+    expect(before[0]).toBeGreaterThan(CAP);
+    expect(after.map(({ length }) => length)).toEqual([1, 1, 1, 2, 1]);
+    await finish(building);
+  });
+
+  it('Given an item that is done, When the events are cut, Then its spend is the same after each look', async () => {
+    // Arrange
+    const sut = start;
+    recordFinished(scene, 'T-009', 40);
+    const building = await openBuilding(sut);
+
+    // Act
+    const spends = await throughTheCut(() =>
+      spendOf(scene.home, scene.path, ({ item }) => item === 'T-009').map(
+        ({ tokens }) => tokens,
+      ),
+    );
+
+    // Assert
+    expect(spends).toEqual(Array(LOOKS + 1).fill([40]));
+    await finish(building);
+  });
+
+  it('Given a permission prompt with no answer, When the events are cut, Then it is journaled once and stays pending', async () => {
+    // Arrange
+    const sut = start;
+    const building = await openBuilding(sut);
+    recordOpen({ ...WRITE, hook_event_name: 'PreToolUse' });
+    recordOpen({ ...WRITE, hook_event_name: 'PermissionRequest' });
+
+    // Act
+    const asks = await throughTheCut(() =>
+      scene.kinds().filter((kind) => kind.startsWith('ask')),
+    );
+
+    // Assert
+    expect(asks).toEqual([[], ...Array(LOOKS).fill(['ask'])]);
+    await finish(building);
+  });
+
+  it.each([
+    {
+      given: 'works in its second turn',
+      names: ['UserPromptSubmit', 'Stop', 'UserPromptSubmit', 'PreToolUse'],
+      since: [20, undefined, 30],
+    },
+    {
+      given: 'has ended its turn',
+      names: ['UserPromptSubmit', 'PreToolUse', 'Stop', 'Notification'],
+      since: [undefined, 20, 30],
+    },
+  ])(
+    'Given a session that $given, When the events are cut, Then its state is the same after each look, listed as busy, idle or dead',
+    async ({ names, since }) => {
+      // Arrange
+      const sut = start;
+      const building = await openBuilding(sut);
+      const opened = Date.now();
+      for (const [index, hook_event_name] of names.entries()) {
+        vi.setSystemTime(opened + index * 10);
+        recordOpen({ hook_event_name });
+      }
+
+      // Act
+      const states = await throughTheCut(() => {
+        const read = { events: eventsOf(scene.home, OPEN_SESSION), asks: [] };
+        return LISTED.map((listed) => sessionStateOf(listed, read).since);
+      });
+
+      // Assert
+      const expected = since.map(
+        (ms) => ms && new Date(opened + ms).toISOString(),
+      );
+      expect(states).toEqual(Array(LOOKS + 1).fill(expected));
+      await finish(building);
+    },
+  );
+
+  it.each([
+    { when: 'right after the file has its new name', look: 1 },
+    { when: 'at the end of the time it has', look: 3 },
+  ])(
+    'Given a hook that opened the events before a cut, When it writes $when, Then its event is there once the cut is over',
+    async ({ look }) => {
+      // Arrange
+      const sut = start;
+      const building = await openBuilding(sut);
+      const late = eventAt(0, { session_id: 's-2', hook_event_name: 'Stop' });
+      const hook = openSync(events, 'a');
+
+      // Act
+      let looks = 0;
+      await throughTheCut(() => {
+        if (looks === look) writeSync(hook, textOf([late]));
+        looks += 1;
+      });
+      closeSync(hook);
+
+      // Assert
+      expect(eventsOf(scene.home, 's-2')).toEqual([late]);
+      await finish(building);
+    },
+  );
 });
