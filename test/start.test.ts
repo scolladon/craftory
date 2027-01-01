@@ -32,7 +32,12 @@ import { ghCalls, stubGh } from './gh.ts';
 import { createAuthor, git, publish, remoteIn } from './git.ts';
 import { endProcess, startProcess } from './process.ts';
 import { CAPS } from './scene.ts';
-import { endTurn, writeStatus } from './session.ts';
+import {
+  endTurn,
+  stateDirIn,
+  writeStatus,
+  writeTranscript,
+} from './session.ts';
 
 const TOKEN = 'a-token-of-the-owner';
 const FULL_ID = '92888960-5d0c-4b7e-9f43-0c7a3f1f5b11';
@@ -703,6 +708,7 @@ describe('start', () => {
         home,
         JSON.stringify({
           session_id: FULL_ID,
+          transcript_path: writeTranscript(stateDirIn(launchArgs())),
           hook_event_name: 'Stop',
           background_tasks: [{ description }],
         }),
@@ -1261,7 +1267,6 @@ describe('start', () => {
       const sut = start;
       const ended = sut(run);
       await launched();
-      endTurn(launchArgs(), FULL_ID);
 
       // Act
       for (const description of ['Design', 'Design', 'Plan']) {

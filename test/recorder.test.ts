@@ -1,6 +1,7 @@
 import {
   chmodSync,
   lstatSync,
+  mkdirSync,
   mkdtempSync,
   readFileSync,
   rmSync,
@@ -156,14 +157,102 @@ describe('recorder', () => {
       },
     );
 
-    it('Given no recorded event, When the events are read, Then it throws ENOENT', () => {
+    it('Given no recorded event, When the events are read, Then there is none', () => {
       // Arrange
       const sut = readEvents;
 
+      // Act
+      const result = sut(home);
+
+      // Assert
+      expect(result).toEqual([]);
+    });
+
+    it('Given events that are a directory, When they are read, Then the error goes on', () => {
+      // Arrange
+      const sut = readEvents;
+      mkdirSync(events);
+
       // Act / Assert
       expect(() => sut(home)).toThrow(
-        expect.objectContaining({ code: 'ENOENT' }),
+        expect.objectContaining({ code: 'EISDIR' }),
       );
+    });
+
+    describe('in two files', () => {
+      const LATER = '2026-12-21T09:30:01.000Z';
+      const LATEST = '2026-12-21T09:30:02.000Z';
+      const eventAt = (at: string) => ({ at, payload: { session_id: 's-1' } });
+      const write = (name: string, ...ats: readonly string[]): void =>
+        writeFileSync(
+          join(home, name),
+          ats.map((at) => `${JSON.stringify(eventAt(at))}\n`).join(''),
+        );
+
+      it.each([
+        {
+          given: 'older events and newer ones',
+          older: [INSTANT],
+          live: [LATER],
+          expected: [INSTANT, LATER],
+        },
+        {
+          given: 'older events and no newer one',
+          older: [INSTANT, LATER],
+          live: [],
+          expected: [INSTANT, LATER],
+        },
+        {
+          given: 'a line that is in both files',
+          older: [INSTANT, LATER],
+          live: [LATER, LATEST],
+          expected: [INSTANT, LATER, LATEST],
+        },
+        {
+          given: 'an old line written after a newer one',
+          older: [],
+          live: [LATER, LATEST, INSTANT],
+          expected: [INSTANT, LATER, LATEST],
+        },
+      ])(
+        'Given $given, When the events are read, Then each one is there once, in the order of their time',
+        ({ older, live, expected }) => {
+          // Arrange
+          const sut = readEvents;
+          write('events.1798795800000.4343', ...older);
+          write('events', ...live);
+
+          // Act
+          const result = sut(home);
+
+          // Assert
+          expect(result).toEqual(expected.map(eventAt));
+        },
+      );
+
+      it('Given a file whose name only looks like the one of the events, When the events are read, Then it is not read', () => {
+        // Arrange
+        const sut = readEvents;
+        write('events', INSTANT);
+        write('events-copy', LATER);
+
+        // Act
+        const result = sut(home);
+
+        // Assert
+        expect(result).toEqual([eventAt(INSTANT)]);
+      });
+
+      it('Given a line that is not JSON in the older file, When the events are read, Then it throws and names the events file, not the line', () => {
+        // Arrange
+        const sut = readEvents;
+        writeFileSync(`${events}.1798795800000.4343`, '{"said": SECRET}\n');
+
+        // Act / Assert
+        expect(() => sut(home)).toThrow(
+          new Error(`a line of ${events} is not JSON`),
+        );
+      });
     });
   });
 
