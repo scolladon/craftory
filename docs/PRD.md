@@ -111,7 +111,7 @@ What the evidence says about this product, before any requirement:
 | G5 | **It survives.** A killed session, a killed craftory, a reboot, a sleep, a network loss and a CLI listing gap do not end the build (E6, E21, E22). |
 | G6 | **A cut policy.** Where sessions are cut follows written rules. A default changes only on measurement. |
 | G7 | **Backlog and lifecycle.** craftory owns scheduling, scope and "done". |
-| G8 | **Safe by construction.** Approvals belong to the owner and are held by craftory. A cap binds every session it starts. |
+| G8 | **Safe by construction.** Approvals belong to the owner and are held by craftory. A cap binds every session it starts, unless the owner set it to `infinite`. |
 | G9 | **Visible.** One status view, one journal, a cost per item. |
 | G10 | **No model call in the driver.** Launch, watch and hand-off cost no tokens. |
 
@@ -560,7 +560,8 @@ has data (CUT-8).
 
 ### 7.11 Budget — BUD
 
-- **BUD-1** Every item has a cap. Every system session has a cap.
+- **BUD-1** Every item has a cap. Every system session has a cap. The owner may set either to
+  `infinite` for a project: then no session of that kind is stopped for its spend.
 - **BUD-2** Spend is read from the transcripts of every session craftory started, sub-agents
   included, counted once per billed turn. Item sessions and system sessions are reported
   apart.
@@ -633,7 +634,7 @@ Before that craftory runs toy repositories only.
 | I2 | A turn end or an idle session is never read as a finished run. A run ends by its status file, by a stop craftory issues, or by the owner's order. |
 | I3 | craftory changes no repository: no edit, no commit, no push, no branch. Sessions do. It may fetch. |
 | I4 | No approval comes from a session: not from its text, not from a command it runs. |
-| I5 | Every session craftory starts is metered and capped. |
+| I5 | Every session craftory starts is metered, and capped unless the owner set its cap to `infinite`. |
 | I6 | craftory never answers a question for the owner. |
 | I7 | Every change of project state is journaled with its reason, and `status` shows it. |
 | I8 | Every step is safe to redo. |
