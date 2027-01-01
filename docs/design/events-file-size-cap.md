@@ -89,7 +89,7 @@ Claude Code gives a hook 10 seconds: `HOOK_TIMEOUT_SECONDS` in the settings of a
 
 ```ts
 export const eventsPath = (home: string): string;                    // <home>/events
-export const lineOf = (event: RecordedEvent): string;                // what recordEvent appends
+export const appendLines = (home: string, lines: readonly string[]): void;   // one append: recordEvent and the cut call it
 export const olderFilesIn = (home: string): readonly string[];       // the files named events.<digits>.<digits>, the oldest first
 export const recordedLinesOf = (file: string): readonly string[];    // none when the file is gone
 export const unlessGone = <Answer>(act: () => Answer): Answer | undefined;   // undefined on ENOENT, any other error goes on
@@ -146,7 +146,7 @@ export const cutEvents = (home: string): void => {
 | Kept | Read by |
 |---|---|
 | Each `PermissionRequest` that no later event closes | `openAsks` |
-| The last `Stop` or `SessionEnd` of the main thread, and the event of the main thread right after it | `busySince` |
+| The event of the main thread right after its last `Stop` or `SessionEnd`, or its first event when no turn ended | `turnStart`, since when a session is busy. The end of the turn is not kept for itself: no reading needs it |
 | The last event of the main thread | `endedTurn`, `taskInFlight`, `idleSince` |
 | The last event | the time of a dead session, `transcriptsIn` |
 
@@ -159,7 +159,7 @@ The cut asks the readers which events they read. It does not hold a second copy 
 | Symbol, line today | Change |
 |---|---|
 | `openRequests` (`src/asks.ts`, after `closes`) | exported, answers the events. The map to an `Ask` becomes a function of its own, called by `openAsks` |
-| `busySince` (`src/session-state.ts`) | its search goes in `lastTurnOf(events)`, exported: the end of the last turn, and the event after it |
+| `busySince` (`src/session-state.ts`) | it becomes `turnStart(events)`, exported: the event of the main thread that starts the turn at work |
 | `HOOK_TIMEOUT_SECONDS` (`src/session-settings.ts`, 9) | exported |
 
 ### `src/start.ts`
@@ -196,6 +196,7 @@ under the cap, this costs one list of the home and one `stat`. No interval chang
 | `craftory status` during a cut | It reads all the files, and cuts nothing (R-295) |
 | A line that is not JSON | The poll before the look has read it, stopped the session and blocked the item (R-243). A cut removes no such line |
 | No event was ever recorded | Nothing to cut |
+| A file of the home named `events.bak`, or any `events.<something>` that no cut made | It is not read, not waited for and not removed: an older file is named `events.<digits>.<digits>` and nothing else |
 
 ### Known costs
 
