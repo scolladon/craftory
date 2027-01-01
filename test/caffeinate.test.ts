@@ -1,6 +1,13 @@
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { mkdtempSync, realpathSync, rmSync, symlinkSync } from 'node:fs';
+import {
+  existsSync,
+  mkdtempSync,
+  realpathSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -10,12 +17,27 @@ import { caffeinated, running, stubCaffeinate, until } from './caffeinate.ts';
 const ADAPTER = new URL('../src/caffeinate.ts', import.meta.url).href;
 const ABSENT = '/absent/caffeinate';
 const ARGUMENTS = `-i -w ${process.pid}`;
+const MORE_THAN_A_PIPE_HOLDS = 1_048_576;
 
 // Node throws for this one, where it emits an event for an absent one.
 const linkToItself = (root: string): string => {
   const link = join(root, 'link');
   symlinkSync(link, link);
   return link;
+};
+
+// It makes the file only once both of its outputs have taken all that it writes.
+const chatterbox = (root: string, written: string): string => {
+  const command = join(root, 'chatterbox');
+  const write = `head -c ${MORE_THAN_A_PIPE_HOLDS} /dev/zero`;
+  writeFileSync(
+    command,
+    `#!/bin/sh\n${write}\n${write} >&2\n: > '${written}'\n`,
+    {
+      mode: 0o755,
+    },
+  );
+  return command;
 };
 
 describe('awakeBy', () => {
@@ -73,6 +95,19 @@ describe('awakeBy', () => {
     // Act / Assert
     expect(() => sut.release()).not.toThrow();
     expect(caffeinated(root)).toEqual([]);
+  });
+
+  it('Given a command that writes more than a pipe holds, When the machine is held, Then it is never left waiting for a reader', async () => {
+    // Arrange
+    const written = join(root, 'written');
+    const sut = awakeBy(chatterbox(root, written));
+
+    // Act
+    sut.hold();
+
+    // Assert
+    await until(() => existsSync(written));
+    sut.release();
   });
 
   it('Given a command that does not exist, When the machine is held, Then one line says why it may sleep, with no control character', async () => {
