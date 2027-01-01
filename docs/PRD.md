@@ -432,15 +432,16 @@ has data (CUT-8).
   wait. It also records the auto-compact window of each session. The record is one line of the
   journal, written when the item is done. An item done with no such line gets it at the next
   `craftory start`. craft removes its run record when it closes the run: craftory keeps it
-  under a second name in the state directory of the run, and reads the outcomes there. The
-  owner's wait is a part of the work time, until the timer of ASK-7 pauses it. `craftory cuts`
-  compares the modes on finished items of the same size. It takes no argument and shows the
-  project registered at the current directory. Inside a size, items are grouped by mode and
-  window, each group with the median of its tokens. No figure mixes two sizes. An item with no
-  size S, M or L is listed and not compared. A `compact` run with no compacted boundary is
-  reported as not compacted. A run other than `continue` whose record was not kept is reported
-  as not recorded, never as not compacted. Tokens that are missing are said to be not known,
-  and their item is left out of the median.
+  under a second name in the state directory of the run, and reads the outcomes there. The work
+  time leaves out the owner's wait (ASK-7): the line holds the time of the attempts and the
+  wait, and the command takes the wait out. `craftory cuts` compares the modes on finished
+  items of the same size. It takes no argument and shows the project registered at the current
+  directory. Inside a size, items are grouped by mode and window, each group with the median of
+  its tokens. No figure mixes two sizes. An item with no size S, M or L is listed and not
+  compared. A `compact` run with no compacted boundary is reported as not compacted. A run
+  other than `continue` whose record was not kept is reported as not recorded, never as not
+  compacted. Tokens that are missing are said to be not known, and their item is left out of
+  the median.
 - **CUT-7** A project setting gives the auto-compact window craftory passes to each session
   (E11). It is the entry `auto-compact-window=<tokens>` of `craftory policy` and of `--policy`
   at `init`, at least 100000. There is none by default, and then nothing is passed. Each

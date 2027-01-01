@@ -7,7 +7,7 @@ phases: [planning, validation]
 kind: trap
 trigger: a plan or a triage calls a surviving mutant equivalent
 evidence:
-  - src/work-time.ts:28
+  - src/work-time.ts:29
   - test/work-time.test.ts:96
   - docs/plan/item-cuts-and-cuts-command.md:44-50
 source: { run: item-cuts-and-cuts-command, phase: validation, date: 2026-12-31 }

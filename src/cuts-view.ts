@@ -60,7 +60,7 @@ const itemLines = (cuts: ItemCuts): Lines => {
   const { item, sessions, workMs, waitMs, runs } = cuts;
   return [
     `    ${item}: ${spendText(cuts)}`,
-    `      sessions: ${sessions}, work time: ${lengthText(workMs)}, waiting for the owner in it: ${lengthText(waitMs)}`,
+    `      sessions: ${sessions}, work time: ${lengthText(workMs - waitMs)}, waiting for the owner: ${lengthText(waitMs)}`,
     ...runs.flatMap(boundaryLines),
   ];
 };

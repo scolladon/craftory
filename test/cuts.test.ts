@@ -9,6 +9,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { recordCuts } from '../src/cuts.ts';
+import { cutsView } from '../src/cuts-view.ts';
 import { journalPath } from '../src/home.ts';
 import type * as Journal from '../src/journal.ts';
 import {
@@ -42,6 +43,8 @@ vi.mock('../src/journal.ts', async (original) => {
 const TOY = '/work/toy';
 const OTHER = '/work/other';
 const MINUTE_MS = 60_000;
+const LAUNCHED_AT = Date.parse('2026-01-01T10:00:00.000Z');
+const atMinute = (minute: number): number => LAUNCHED_AT + minute * MINUTE_MS;
 const STATUS: Transition = {
   kind: 'status',
   path: TOY,
@@ -283,6 +286,46 @@ describe('recordCuts', () => {
       },
     ]);
   });
+
+  it.each([
+    {
+      given: 'an ask pending for 10 min of it',
+      asked: [
+        { minute: 10, kind: 'ask' as const, ask: 'question' as const },
+        { minute: 20, kind: 'ask-ended' as const },
+      ],
+      work: '20 min',
+      wait: '10 min',
+    },
+    { given: 'no ask', asked: [], work: '30 min', wait: 'less than 1 min' },
+  ])(
+    'Given an attempt of 30 min with $given, When its cuts are recorded and viewed, Then it has $work of work and $wait of wait',
+    ({ asked, work, wait }) => {
+      // Arrange
+      const sut = cutsView;
+      const fullId = 'toy-A-1';
+      const since = new Date(atMinute(10)).toISOString();
+      const appendAt = (minute: number, line: Transition): void => {
+        vi.setSystemTime(atMinute(minute - 1));
+        append(line);
+      };
+      vi.setSystemTime(atMinute(-1));
+      launch(fullId, '/runs/run-1');
+      for (const { minute, ...line } of asked)
+        appendAt(minute, { ...line, path: TOY, fullId, since });
+      appendAt(30, STATUS);
+      append({ kind: 'done', path: TOY, item: 'A' });
+      record(itemOf('A', 'S'));
+
+      // Act
+      const result = sut(home, TOY);
+
+      // Assert
+      expect(result).toContain(
+        `      sessions: 1, work time: ${work}, waiting for the owner: ${wait}`,
+      );
+    },
+  );
 
   it.each([
     { given: 'no size', items: [itemOf('A')] },

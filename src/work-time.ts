@@ -2,8 +2,9 @@ import { CLOSINGS } from './hand-off.ts';
 import type { JournalEvent } from './journal.ts';
 
 export type WorkTime = {
+  // With the wait in it: the cuts lines already written hold it so. The view takes it out.
   readonly workMs: number;
-  // The part of the work time with an ask pending.
+  // The part of it with an ask pending.
   readonly waitMs: number;
 };
 
