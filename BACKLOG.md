@@ -521,7 +521,7 @@ F-052 is not a cut either: the owner asked for it on 2026-12-31, after F-050 was
   - Owner's ruling (2026-12-30, R-345): a dot stands only between two other characters of an id. An id that starts or ends with a dot, or holds two in a row, is refused by the reader, the orders and the `cut-mode-<item>` entry. In an election a full stop after an id is not a part of it.
   - Known, on `docs/BACKLOG.md` of tsgit at its `origin/main` (2026-12-30): 0 of its 341 checkbox lines are read today. With a dot allowed, 305 are read, its 19 open ones included. The 36 others are old lines, ticked or abandoned (`**4.1**–**4.5**`, `- [-] ~~…~~`, indented boxes): the lint names them and `start` passes over them. `preflight` already passes there.
   - Not here: those 36 lines; a backlog with no `deps`, `size` or `Evidence` line, as tsgit's is: its items are built in file order, with no estimate; a live run on tsgit.
-- [ ] **F-052** A cap may be `infinite`
+- [x] **F-052** A cap may be `infinite` — [design](docs/design/cap-may-be-infinite.md)
   - covers: BUD-1, BUD-3, ORD-5
   - size: M
   - deps: F-026, F-028
