@@ -1,8 +1,8 @@
-import { spawn } from 'node:child_process';
+import { ChildProcess, spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { registerProject } from '../src/registry.ts';
 import { type Start, start } from '../src/start.ts';
 import { caffeinated, running, stubCaffeinate, until } from './caffeinate.ts';
@@ -104,6 +104,8 @@ describe('the machine while craftory start runs', () => {
     scene = openScene('working');
     const started = sut(watched());
     await until(isHeld);
+    // A command released too soon ends before it can write its record: count the signals too.
+    const kill = vi.spyOn(ChildProcess.prototype, 'kill');
 
     // Act
     endFirstSession(FINISHED);
@@ -112,6 +114,7 @@ describe('the machine while craftory start runs', () => {
     // Assert
     expect(end).toBe('ended');
     expect(scene.launchesOf('T-003')).toHaveLength(1);
+    expect(kill).toHaveBeenCalledTimes(1);
     expect(caffeinated(scene.root)).toHaveLength(1);
     await until(isFree);
   });
