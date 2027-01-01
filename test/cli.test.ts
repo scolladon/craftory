@@ -2811,7 +2811,7 @@ describe('craftory', () => {
         ['  continue: median 100 tokens, items with known tokens: 1'],
         ['    T-001: 100 tokens, main thread 70, sub-agents 30'],
         [
-          '      sessions: 1, work time: 6 min, waiting for the owner in it: less than 1 min',
+          '      sessions: 1, work time: 6 min, waiting for the owner: less than 1 min',
         ],
       ]);
       expect(readFileSync(journal, 'utf8')).toBe(before);
