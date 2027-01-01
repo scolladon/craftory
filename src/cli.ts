@@ -64,6 +64,13 @@ import { journalPath } from './home.ts';
 import { init, linesToCommit } from './init.ts';
 import { appendEvent, readJournalSoFar } from './journal.ts';
 import {
+  isKeepAwakeEntry,
+  type KeepAwake,
+  keepAwakeEntryOf,
+  keepAwakeFrom,
+  keepAwakeOf,
+} from './keep-awake.ts';
+import {
   isOnBlockedEntry,
   type OnBlocked,
   onBlockedEntryOf,
@@ -110,7 +117,7 @@ const USAGE = [
   '                               estimate-<size>=<tokens>|estimate-approval=always|never|<tokens>|',
   '                               on-blocked=ask|next|accept=ask|always|cut-mode=continue|compact|split|',
   '                               cut-mode-<item>=continue|compact|split|stall-delay=<minutes>|',
-  '                               auto-compact-window=<tokens>]...',
+  '                               auto-compact-window=<tokens>|keep-awake=always|never]...',
   '       craftory start [<item>]',
   '       craftory accept <item>',
   '       craftory park <item>',
@@ -121,7 +128,7 @@ const USAGE = [
   '                        estimate-<size>=<tokens>|estimate-approval=always|never|<tokens>|',
   '                        on-blocked=ask|next|accept=ask|always|cut-mode=continue|compact|split|',
   '                        cut-mode-<item>=continue|compact|split|stall-delay=<minutes>|',
-  '                        auto-compact-window=<tokens>]...',
+  '                        auto-compact-window=<tokens>|keep-awake=always|never]...',
   '       craftory backlog lint',
   '       craftory preflight',
   '       craftory status',
@@ -162,6 +169,7 @@ type Settings = Pick<
   | 'cutModes'
   | 'stallDelay'
   | 'autoCompactWindow'
+  | 'keepAwake'
 >;
 type SettledProject = Project & {
   readonly caps: Partial<Caps>;
@@ -170,6 +178,7 @@ type SettledProject = Project & {
   readonly autoAccept: AutoAccept;
   readonly cutModes: CutModes;
   readonly stallDelay: number;
+  readonly keepAwake: KeepAwake;
 };
 
 const isApprovalEntry = (entry: string): boolean =>
@@ -179,7 +188,8 @@ const isApprovalEntry = (entry: string): boolean =>
   !isAutoAcceptEntry(entry) &&
   !isCutModeEntry(entry) &&
   !isStallDelayEntry(entry) &&
-  !isAutoCompactWindowEntry(entry);
+  !isAutoCompactWindowEntry(entry) &&
+  !isKeepAwakeEntry(entry);
 
 const settingsFrom = (entries: readonly string[]): Settings => ({
   policy: approvalsFrom(entries.filter(isApprovalEntry)),
@@ -190,6 +200,7 @@ const settingsFrom = (entries: readonly string[]): Settings => ({
   cutModes: cutModesFrom(entries.filter(isCutModeEntry)),
   ...stallDelayFrom(entries.filter(isStallDelayEntry)),
   ...autoCompactWindowFrom(entries.filter(isAutoCompactWindowEntry)),
+  ...keepAwakeFrom(entries.filter(isKeepAwakeEntry)),
 });
 
 const projectFrom = (args: readonly string[], directory: string): Project => {
@@ -453,7 +464,7 @@ const orderPause = async (
 
 const writePolicy = (home: string, project: SettledProject): void => {
   const { path, policy, caps, estimates } = project;
-  const { onBlocked, autoAccept, cutModes, stallDelay } = project;
+  const { onBlocked, autoAccept, cutModes, stallDelay, keepAwake } = project;
   registerProject(home, project);
   appendEvent(journalPath(home), {
     kind: 'policy',
@@ -466,6 +477,7 @@ const writePolicy = (home: string, project: SettledProject): void => {
     cutModes,
     stallDelay,
     ...autoCompactWindowOf(project),
+    keepAwake,
     origin: 'cli',
   });
 };
@@ -480,6 +492,7 @@ const settledBy = (project: Project, given: Settings): SettledProject => ({
   cutModes: { ...project.cutModes, ...given.cutModes },
   stallDelay: given.stallDelay ?? stallDelayOf(project),
   ...autoCompactWindowOf(given),
+  keepAwake: given.keepAwake ?? keepAwakeOf(project),
 });
 
 const setPolicy = async (
@@ -506,6 +519,7 @@ const shownEntriesOf = (project: Project): readonly string[] => {
     autoAcceptEntryOf(project),
     ...cutModeEntriesOf(project),
     stallDelayEntryOf(project),
+    keepAwakeEntryOf(project),
     ...autoCompactWindowEntriesOf(project),
   ];
 };

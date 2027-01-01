@@ -517,7 +517,10 @@ has data (CUT-8).
   it. After a reboot craftory restarts, under their own ids, the sessions of the item in
   flight that it did not stop itself, and the console session. These restarts do not count against the resume limit.
 - **SUP-3** While a session works or an ask is pending, craftory keeps the machine awake
-  (E22). A setting turns this off.
+  (E22). It lets the machine sleep while it waits for a merge, and when it ends or is killed.
+  The entry `keep-awake=always|never` of `craftory policy` and of `--policy` at `init` sets
+  it, `always` with none set. A change holds from the next `craftory start` and asks for no
+  yes. A closed lid and a low battery still put the machine to sleep.
 - **SUP-4** A session that reads as working, with no recorded event and no transcript growth
   for the stall delay, is flagged and told to the owner once. craftory does not kill it.
 - **SUP-5** A session that dies more often than the resume limit makes its item `blocked`.
