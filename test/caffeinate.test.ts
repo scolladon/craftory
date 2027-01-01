@@ -1,6 +1,6 @@
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { mkdtempSync, realpathSync, rmSync } from 'node:fs';
+import { mkdtempSync, realpathSync, rmSync, symlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -10,6 +10,13 @@ import { caffeinated, running, stubCaffeinate, until } from './caffeinate.ts';
 const ADAPTER = new URL('../src/caffeinate.ts', import.meta.url).href;
 const ABSENT = '/absent/caffeinate';
 const ARGUMENTS = `-i -w ${process.pid}`;
+
+// Node throws for this one, where it emits an event for an absent one.
+const linkToItself = (root: string): string => {
+  const link = join(root, 'link');
+  symlinkSync(link, link);
+  return link;
+};
 
 describe('awakeBy', () => {
   let root: string;
@@ -82,23 +89,41 @@ describe('awakeBy', () => {
     ]);
   });
 
-  // In a process group of its own: a signal sent by mistake would end the whole run of the tests.
-  it('Given a command that does not exist, When the machine is held then released at once, Then craftory is not signalled', async () => {
+  it('Given a command that is a link to itself, When the machine is held, Then it does not throw and one line says why it may sleep', async () => {
     // Arrange
-    const sut = `import { awakeBy } from '${ADAPTER}';
-      const awake = awakeBy('${ABSENT}');
+    const sut = awakeBy(linkToItself(root));
+
+    // Act / Assert
+    expect(() => sut.hold()).not.toThrow();
+    await until(() => print.mock.calls.length > 0);
+    expect(print.mock.calls).toEqual([
+      [expect.stringMatching(/^the machine may sleep: spawn .*E[A-Z]+$/)],
+    ]);
+  });
+
+  // In a process group of its own: a signal sent by mistake would end the whole run of the tests.
+  it.each([
+    ['that does not exist', (): string => ABSENT],
+    ['that is a link to itself', linkToItself],
+  ])(
+    'Given a command %s, When the machine is held then released at once, Then craftory is not signalled',
+    async (_, commandIn) => {
+      // Arrange
+      const sut = `import { awakeBy } from '${ADAPTER}';
+      const awake = awakeBy('${commandIn(root)}');
       awake.hold();
       awake.release();`;
-    const options = ['--input-type=module', '--eval', sut];
+      const options = ['--input-type=module', '--eval', sut];
 
-    // Act
-    const child = spawn(process.execPath, options, {
-      detached: true,
-      stdio: 'ignore',
-    });
-    const end = await once(child, 'exit');
+      // Act
+      const child = spawn(process.execPath, options, {
+        detached: true,
+        stdio: 'ignore',
+      });
+      const end = await once(child, 'exit');
 
-    // Assert
-    expect(end).toEqual([0, null]);
-  });
+      // Assert
+      expect(end).toEqual([0, null]);
+    },
+  );
 });
