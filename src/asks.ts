@@ -62,17 +62,19 @@ const closes = (request: HookPayload, later: HookPayload): boolean => {
   );
 };
 
-const openRequests = (events: readonly RecordedEvent[]): readonly Ask[] =>
-  events
-    .filter(
-      ({ payload }, index) =>
-        payload.hook_event_name === 'PermissionRequest' &&
-        !events.slice(index).some((later) => closes(payload, later.payload)),
-    )
-    .map(({ at, payload }) => ({
-      ask: payload.tool_name === QUESTION_TOOL ? 'question' : 'permission',
-      since: at,
-    }));
+export const openRequests = (
+  events: readonly RecordedEvent[],
+): readonly RecordedEvent[] =>
+  events.filter(
+    ({ payload }, index) =>
+      payload.hook_event_name === 'PermissionRequest' &&
+      !events.slice(index).some((later) => closes(payload, later.payload)),
+  );
+
+const askOf = ({ at, payload }: RecordedEvent): Ask => ({
+  ask: payload.tool_name === QUESTION_TOOL ? 'question' : 'permission',
+  since: at,
+});
 
 // The listing gives no time: a prompt it still shows is the one that is pending.
 const listedAsks = (
@@ -132,7 +134,7 @@ const openAsks = (
   listed: ListedSession,
   pending: readonly Ask[],
 ): readonly Ask[] => [
-  ...openRequests(events),
+  ...openRequests(events).map(askOf),
   ...listedAsks(listed, pending),
   ...endedTurn(events),
 ];

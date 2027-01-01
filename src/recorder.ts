@@ -26,7 +26,13 @@ const LINE_END = '\n';
 const NOTIFICATION = 'Notification';
 const COMPACTION = 'compact';
 
-const eventsPath = (home: string): string => join(home, EVENTS_FILE);
+export const eventsPath = (home: string): string => join(home, EVENTS_FILE);
+
+export const appendLines = (home: string, lines: readonly string[]): void =>
+  appendFileSync(
+    eventsPath(home),
+    lines.map((line) => `${line}${LINE_END}`).join(''),
+  );
 
 export const recordEvent = (
   home: string | undefined,
@@ -37,7 +43,7 @@ export const recordEvent = (
     at: new Date().toISOString(),
     payload: JSON.parse(payload),
   };
-  appendFileSync(eventsPath(home), `${JSON.stringify(event)}${LINE_END}`);
+  appendLines(home, [JSON.stringify(event)]);
 };
 
 // The error of `JSON.parse` holds a piece of the line: a transcript can hold a secret.
@@ -59,7 +65,7 @@ export const endedLinesOf = <Entry>(file: string): readonly Entry[] =>
     .map(parsedLine<Entry>(file));
 
 // The start of another project can remove or rename an events file at any time.
-const unlessGone = <Answer>(act: () => Answer): Answer | undefined => {
+export const unlessGone = <Answer>(act: () => Answer): Answer | undefined => {
   try {
     return act();
   } catch (error) {
@@ -69,13 +75,13 @@ const unlessGone = <Answer>(act: () => Answer): Answer | undefined => {
   }
 };
 
-const recordedLinesOf = (file: string): readonly string[] =>
+export const recordedLinesOf = (file: string): readonly string[] =>
   (unlessGone(() => readFileSync(file, 'utf8')) ?? '')
     .split(LINE_END)
     .filter((line) => line !== '');
 
 // The oldest first: their names hold the time of their cut.
-const olderFilesIn = (home: string): readonly string[] =>
+export const olderFilesIn = (home: string): readonly string[] =>
   readdirSync(home)
     .filter((name) => name.startsWith(OLDER_EVENTS_START))
     .toSorted()
