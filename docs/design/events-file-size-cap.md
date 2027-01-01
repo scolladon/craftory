@@ -90,7 +90,7 @@ Claude Code gives a hook 10 seconds: `HOOK_TIMEOUT_SECONDS` in the settings of a
 ```ts
 export const eventsPath = (home: string): string;                    // <home>/events
 export const lineOf = (event: RecordedEvent): string;                // what recordEvent appends
-export const olderFilesIn = (home: string): readonly string[];       // the files named events.*, the oldest first
+export const olderFilesIn = (home: string): readonly string[];       // the files named events.<digits>.<digits>, the oldest first
 export const recordedLinesOf = (file: string): readonly string[];    // none when the file is gone
 export const unlessGone = <Answer>(act: () => Answer): Answer | undefined;   // undefined on ENOENT, any other error goes on
 

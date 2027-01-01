@@ -20,7 +20,8 @@ export type RecordedEvent = {
 
 const MISSING_HOME = 'the craftory home argument is missing';
 const EVENTS_FILE = 'events';
-const OLDER_EVENTS_START = `${EVENTS_FILE}.`;
+// The name that a cut gives. A copy that its owner put in the home is not history to read or to remove.
+const OLDER_EVENTS_FILE = /^events\.\d+\.\d+$/;
 const NO_FILE = 'ENOENT';
 const LINE_END = '\n';
 const NOTIFICATION = 'Notification';
@@ -83,7 +84,7 @@ export const recordedLinesOf = (file: string): readonly string[] =>
 // The oldest first: their names hold the time of their cut.
 export const olderFilesIn = (home: string): readonly string[] =>
   readdirSync(home)
-    .filter((name) => name.startsWith(OLDER_EVENTS_START))
+    .filter((name) => OLDER_EVENTS_FILE.test(name))
     .toSorted()
     .map((name) => join(home, name));
 

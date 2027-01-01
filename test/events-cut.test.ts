@@ -417,6 +417,77 @@ describe('cutEvents', () => {
     });
   });
 
+  describe('with a file that no cut made', () => {
+    it('Given events.bak and events over the cap, When the events are cut, Then they are set aside', () => {
+      // Arrange
+      const sut = cutEvents;
+      writeFileSync(`${events}.bak`, textOf([STOP]));
+      writeFileSync(events, lineOfSize(CAP + 1));
+
+      // Act
+      sut(home);
+
+      // Assert
+      expect(readdirSync(home).toSorted()).toEqual([
+        `events.${INSTANT}.${process.pid}`,
+        'events.bak',
+      ]);
+    });
+
+    it('Given events.1.bak, When the events are cut at two looks, Then it stays as it is and nothing of it is in the events', () => {
+      // Arrange
+      const sut = cutEvents;
+      writeFileSync(`${events}.1.bak`, textOf([STOP]));
+
+      // Act
+      sut(home);
+      sut(home);
+
+      // Assert
+      expect(readdirSync(home)).toEqual(['events.1.bak']);
+      expect(textIn(`${events}.1.bak`)).toBe(textOf([STOP]));
+    });
+
+    it('Given names drawn from a seed, When an older file is cut at two looks beside each, Then the cut ends and the file of that name stays', () => {
+      // Arrange
+      const sut = cutEvents;
+      const draw = seeded(51);
+      const pieces = ['.', '.', '1', '5', 'bak', '-', ' ', '\n', 'e3', '٣'];
+      const isOfACut = (ending: string): boolean => {
+        const parts = ending.split('.');
+        return (
+          parts.length === 2 &&
+          parts.every(
+            (part) =>
+              part !== '' &&
+              [...part].every((sign) => '0123456789'.includes(sign)),
+          )
+        );
+      };
+      const endings = Array.from({ length: 300 }, () =>
+        Array.from({ length: draw(6) }, () => pieces[draw(pieces.length)]).join(
+          '',
+        ),
+      ).filter((ending) => !isOfACut(ending));
+
+      for (const ending of endings) {
+        const foreign = `events.${ending}`;
+        writeFileSync(join(home, foreign), textOf([OTHER]));
+        writeFileSync(olderFile(TIMEOUT_MS + 1), textOf([STOP]));
+        rmSync(events, { force: true });
+
+        // Act
+        sut(home);
+        sut(home);
+
+        // Assert
+        expect(readdirSync(home).toSorted()).toEqual(['events', foreign]);
+        expect(textIn(events)).toBe(textOf([STOP]));
+        rmSync(join(home, foreign));
+      }
+    });
+  });
+
   it('Given events that another craftory renames right after the home is listed, When they are read, Then each one is there', () => {
     // Arrange
     const sut = readEvents;

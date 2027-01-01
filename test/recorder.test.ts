@@ -230,18 +230,21 @@ describe('recorder', () => {
         },
       );
 
-      it('Given a file whose name only looks like the one of the events, When the events are read, Then it is not read', () => {
-        // Arrange
-        const sut = readEvents;
-        write('events', INSTANT);
-        write('events-copy', LATER);
+      it.each(['events-copy', 'events.bak', 'events.1.bak', 'events..5'])(
+        'Given a file named %s, that no cut made, When the events are read, Then it is not read',
+        (name) => {
+          // Arrange
+          const sut = readEvents;
+          write('events', INSTANT);
+          write(name, LATER);
 
-        // Act
-        const result = sut(home);
+          // Act
+          const result = sut(home);
 
-        // Assert
-        expect(result).toEqual([eventAt(INSTANT)]);
-      });
+          // Assert
+          expect(result).toEqual([eventAt(INSTANT)]);
+        },
+      );
 
       it('Given a line that is not JSON in the older file, When the events are read, Then it throws and names the events file, not the line', () => {
         // Arrange
