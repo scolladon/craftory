@@ -11,6 +11,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { appendEvent, readJournal } from '../src/journal.ts';
 import { type Start, start } from '../src/start.ts';
+import { NO_HOLD } from './caffeinate.ts';
 import { calls, keepCheck, stubClaude } from './claude.ts';
 import { stubGh } from './gh.ts';
 import { createAuthor, git, publish, remoteIn } from './git.ts';
@@ -42,6 +43,7 @@ const createSite = (parent: string, name: string, fullId: string): Site => {
     fullId,
     pullRequest: `https://example.test/${name}/pull/1`,
     run: {
+      ...NO_HOLD,
       claude: stubClaude(root, 'ok', fullId),
       gh: stubGh(root),
       home: join(parent, 'home'),

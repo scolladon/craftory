@@ -15,6 +15,7 @@ import { appendEvent, readJournal, type Transition } from '../src/journal.ts';
 import { cutRun } from '../src/pause.ts';
 import { recordEvent } from '../src/recorder.ts';
 import { type Start, start } from '../src/start.ts';
+import { NO_HOLD } from './caffeinate.ts';
 import { calls, keepCheck, stubClaude } from './claude.ts';
 import { stubGh } from './gh.ts';
 import { createAuthor, git, publish, remoteIn } from './git.ts';
@@ -204,6 +205,7 @@ describe('a hand-off', () => {
     vi.useFakeTimers({ toFake: ['Date', 'setTimeout'] });
     vi.spyOn(console, 'log').mockReturnValue();
     run = {
+      ...NO_HOLD,
       claude: stubClaude(root, 'faithful', FULL_ID),
       gh: stubGh(root, {
         state: 'MERGED',
