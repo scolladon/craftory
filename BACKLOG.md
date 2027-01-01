@@ -17,7 +17,7 @@
 | M4 | Asks over Remote Control, and the status view | ✅ done |
 | Gate | I1 to I8 shown on the toy repository; the first real project starts here: craftory itself (D6) | ✅ done |
 | M5 | Cuts | 🚧 PB8, PB10 and F-044 to F-052 done; PB5 runs on F-053 to F-056 of M6 |
-| M6 | Resilience | 🚧 F-053 done; F-054 to F-057 can start; PB4 and PB6 need the owner |
+| M6 | Resilience | 🚧 F-053 and F-054 done; F-055 to F-057 can start; PB4 and PB6 need the owner |
 | M7 to M12 | Orders, plain engine, lifecycle, measured cuts, acceptance | ⬜ parked, one line each |
 
 > ✅ M0 is done. `npm test` passes locally and in CI on `main`, on Node 22.18.0, 22.x, 24.2.0 and 24.x:
@@ -572,7 +572,7 @@ PB5 runs on F-053 to F-056: four `craft` items of size S.
   - Evidence: tests: an attempt of 30 min with an ask pending for 10 min of it gives 20 min of work and 10 min of wait; an item with no ask keeps its work time; `cuts` shows the two times, and no longer says that one holds the other.
   - Owner's ruling (2027-01-01, R-400): the work time that `craftory cuts` shows leaves out the owner's wait, and R-374 is superseded on that point.
   - Known: a `cuts` line keeps its two figures as they were written, the time of the attempts with the wait in it and the wait (R-401). `craftory cuts` takes the wait out when it shows the work time, so a line written before reads right, with no mark. `workTimeOf` is not changed.
-- [ ] **F-054** The machine stays awake while a session works or an ask is pending
+- [x] **F-054** The machine stays awake while a session works or an ask is pending — [design](docs/design/machine-stays-awake.md)
   - covers: SUP-3
   - size: S
   - deps: none
