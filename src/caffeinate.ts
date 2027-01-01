@@ -6,11 +6,8 @@ export type Awake = {
   readonly release: () => void;
 };
 
-const causeOf = (error: unknown): string =>
-  error instanceof Error ? error.message : String(error);
-
-const tellNotHeld = (error: unknown): void =>
-  console.log(printable(`the machine may sleep: ${causeOf(error)}`));
+const tellNotHeld = ({ message }: Error): void =>
+  console.log(printable(`the machine may sleep: ${message}`));
 
 // The command ends by itself when craftory does, whatever ends it.
 const started = (caffeinate: string): ChildProcess | undefined => {
@@ -20,7 +17,7 @@ const started = (caffeinate: string): ChildProcess | undefined => {
     }).on('error', tellNotHeld);
   } catch (error) {
     // Node emits an event for some causes, and throws for the others.
-    tellNotHeld(error);
+    tellNotHeld(error as Error);
     return undefined;
   }
 };
