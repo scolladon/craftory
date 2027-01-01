@@ -210,7 +210,7 @@ index 1f3cbbf..69f2c4d 100644
 | Given older events and no newer one | the same |
 | Given a line that is in both files | the same |
 | Given an old line written after a newer one | the lines are in the order of the file |
-| Given a line that is not JSON in the older file | nothing throws: the file is not read |
+| Given a line that is not JSON in the older file | `ENOENT` is thrown, and not the error of the line: the older file is not read |
 
 **GUARD**, in the same diff. "Given events that are a directory" passes: `EISDIR` goes on today, and must still do so. "Given a file whose
 name only looks like the one of the events" passes: only `events` is read.
