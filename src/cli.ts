@@ -94,6 +94,7 @@ import { statusView } from './status-view.ts';
 
 export type Invocation = {
   readonly args: readonly string[];
+  readonly caffeinate: string;
   readonly claude: string;
   readonly directory: string;
   readonly gh: string;
@@ -376,10 +377,11 @@ const runStart = (
   invocation: Invocation,
   args: readonly string[],
 ): Promise<void> => {
-  const { claude, directory, gh } = invocation;
+  const { caffeinate, claude, directory, gh } = invocation;
   const item = args.length === 0 ? undefined : itemFrom(args);
   const home = homeOf(invocation);
-  return start({ claude, gh, home, project: projectAt(home, directory), item });
+  const project = projectAt(home, directory);
+  return start({ caffeinate, claude, gh, home, project, item });
 };
 
 const hostOf = (invocation: Invocation): Host => ({

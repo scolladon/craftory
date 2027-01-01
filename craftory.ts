@@ -6,6 +6,7 @@ const FIRST_ARGUMENT = 2;
 
 await craftory({
   args: process.argv.slice(FIRST_ARGUMENT),
+  caffeinate: 'caffeinate',
   claude: 'claude',
   directory: process.cwd(),
   gh: 'gh',
