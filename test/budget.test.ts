@@ -349,6 +349,40 @@ describe('the budget of an item', () => {
       expect(result).toBe(expected);
     },
   );
+
+  it.each([
+    {
+      given: 'an item',
+      lines: launch('T-001', 'first'),
+      expected: '10 tokens, no cap',
+    },
+    {
+      given: 'a launch with no session line',
+      lines: launch('T-001', 'other').slice(0, 1),
+      expected: `at least 0 tokens, no cap${NOT_WHOLE}`,
+    },
+    {
+      given: 'a cleanup',
+      lines: [...launch('T-001', 'other'), ...cleanup('T-001', 'first')],
+      expected: '10 tokens, no cap',
+    },
+  ])(
+    'Given a project with infinite caps and $given, When its spend is told, Then the line is "$expected"',
+    ({ lines, expected }) => {
+      // Arrange
+      const sut = spendLine;
+      openJournal(lines);
+      recordSpend(home, 'first', 10);
+      const run = lastHandOff(home, TOY);
+      if (run === undefined) throw new Error('no run');
+
+      // Act
+      const result = sut(home, UNCAPPED, run);
+
+      // Assert
+      expect(result).toBe(expected);
+    },
+  );
 });
 
 describe('refuseSpent', () => {
@@ -391,6 +425,17 @@ describe('refuseNoRaise', () => {
       );
     },
   );
+
+  it('Given an item with an infinite cap, When a cap is asked for, Then it is refused and the order without the option is named', () => {
+    // Arrange
+    const sut = refuseNoRaise;
+    const budget = { spent: 20, cap: Number.POSITIVE_INFINITY };
+
+    // Act / Assert
+    expect(() => sut(budget, 'T-001', 500)).toThrow(
+      new Error('T-001 has no cap to raise: give the order without --cap'),
+    );
+  });
 
   it('Given 120 of 100 tokens spent, When a cap of 121 is asked for, Then it is not refused', () => {
     // Arrange

@@ -1,6 +1,7 @@
 import { appendFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { Caps } from '../src/caps.ts';
 import type * as Journal from '../src/journal.ts';
 import { cutRun } from '../src/pause.ts';
 import { type Start, start } from '../src/start.ts';
@@ -35,7 +36,7 @@ describe('a cleanup at its cap', () => {
     scene.close();
   });
 
-  const runWith = (caps: typeof OVER): Start => ({
+  const runWith = (caps: Caps): Start => ({
     ...scene.run,
     project: { ...scene.run.project, caps },
   });
@@ -90,6 +91,39 @@ describe('a cleanup at its cap', () => {
     expect(scene.launchesOf('T-003')).toHaveLength(1);
     expect(scene.kinds()).not.toContain('capped');
     expect(blockedReasons()).toEqual([]);
+  });
+
+  it('Given an infinite cap on the item, When a cleanup is at the cap of a system session, Then it is stopped and told, and the next items are built', async () => {
+    // Arrange
+    const sut = start;
+    scene = openScene('lost');
+
+    // Act
+    const end = await toEnd(sut(runWith({ ...OVER, item: 'infinite' })));
+
+    // Assert
+    expect(end).toBe('ended');
+    expect(scene.printed()).toContain(`${NAME} stops: ${REASON}`);
+    expect(scene.cleanups()).toHaveLength(1);
+    expect(scene.launchesOf('T-003')).toHaveLength(1);
+    expect(scene.kinds()).not.toContain('capped');
+  });
+
+  it('Given an infinite cap on a system session, When a cleanup spends more than the cap held before, Then it is not stopped', async () => {
+    // Arrange
+    const sut = start;
+    scene = openScene('lost');
+    const run = runWith({ ...OVER, system: 'infinite' });
+    const started = toEnd(sut(run));
+
+    // Act
+    await nextPolls(3);
+
+    // Assert
+    expect(kindsFromCleanup()).toEqual(['cleanup', 'session']);
+    scene.append({ kind: 'pause', path: scene.path, origin: 'cli' });
+    await cutRun(run.claude, scene.home, run.project);
+    await started;
   });
 
   it('Given a cleanup after a discard, When it is at its cap, Then its item is blocked with the reason and no later start launches it again', async () => {

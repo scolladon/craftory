@@ -311,6 +311,44 @@ describe('the raise of a cap', () => {
     expect(resumedIds()).toEqual([FIRST_ID]);
   });
 
+  const uncapped = (): Start => {
+    const caps = { ...CAPS, item: 'infinite' as const };
+    return { ...run, project: { ...run.project, caps } };
+  };
+
+  it('Given a capped item and an infinite cap since, When it is retried, Then nothing is asked, the same session is resumed and the item is done', async () => {
+    // Arrange
+    const sut = retry;
+    await capItem();
+
+    // Act
+    await sut({}, uncapped());
+    await toEnd(start(uncapped()));
+
+    // Assert
+    expect(confirm).not.toHaveBeenCalled();
+    expect(resumedIds()).toEqual([FIRST_ID]);
+    expect(scene.launchesOf('T-001')).toHaveLength(1);
+    expect(doneItems()).toContain('T-001');
+  });
+
+  it.each(['continue', 'fresh'] as const)(
+    'Given a capped item and an infinite cap since, When its cap is raised by a retry of mode %s, Then it is refused, nothing is asked and nothing is journaled',
+    async (mode) => {
+      // Arrange
+      const sut = retry;
+      await capItem();
+      const journaled = scene.journal();
+
+      // Act / Assert
+      await expect(sut({ cap: RAISED, mode }, uncapped())).rejects.toThrow(
+        new Error('T-001 has no cap to raise: give the order without --cap'),
+      );
+      expect(confirm).not.toHaveBeenCalled();
+      expect(scene.journal()).toEqual(journaled);
+    },
+  );
+
   it('Given an item that builds, When its cap is raised, Then it is refused and nothing is asked', async () => {
     // Arrange
     const sut = retry;
