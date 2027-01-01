@@ -13,7 +13,7 @@ import {
   writeSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { endedTurn, openRequests } from '../src/asks.ts';
 import { cutEvents, neededOf } from '../src/events-cut.ts';
@@ -587,7 +587,13 @@ describe('start with events over the cap', () => {
   it('Given an item that is done, When the events are cut, Then its spend is the same after each look', async () => {
     // Arrange
     const sut = start;
-    recordFinished(scene, 'T-009', 40);
+    recordFinished(scene, 'T-009', 10);
+    // It entered a worktree since: only its last event has the path of its transcript.
+    record({
+      session_id: `${basename(scene.path)}-T-009-1`,
+      hook_event_name: 'Notification',
+      transcript_path: recordSpend(scene.home, 'moved', 40),
+    });
     const building = await openBuilding(sut);
 
     // Act
@@ -602,12 +608,17 @@ describe('start with events over the cap', () => {
     await finish(building);
   });
 
-  it('Given a permission prompt with no answer, When the events are cut, Then it is journaled once and stays pending', async () => {
+  it('Given a permission prompt of a sub-agent with no answer, When the events are cut, Then it is journaled once and stays pending', async () => {
     // Arrange
     const sut = start;
     const building = await openBuilding(sut);
     recordOpen({ ...WRITE, hook_event_name: 'PreToolUse' });
-    recordOpen({ ...WRITE, hook_event_name: 'PermissionRequest' });
+    recordOpen({
+      ...WRITE,
+      hook_event_name: 'PermissionRequest',
+      agent_id: SUBAGENT,
+    });
+    recordOpen({ hook_event_name: 'Notification' });
 
     // Act
     const asks = await throughTheCut(() =>
