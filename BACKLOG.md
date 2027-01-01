@@ -563,7 +563,7 @@ PB5 runs on F-053 to F-056: four `craft` items of size S.
   - engine: plain
   - Delivers: one toy craft run whose session is killed during `implementation`, with edits written and not committed, then resumed by its full id with the message of `src/crash.ts`. A record of what craft does with those edits. One toy item is about $2: the owner's yes first.
   - Evidence: the record holds the state of the worktree at the kill and after the resume, and says what became of the edits: kept, written again or lost. It says who resumed the session: in F-042 Claude Code restarted it before craftory did (`docs/probes/F-042.md`). It says how the run ended. It lands by PR.
-- [ ] **F-053** The work time of an item leaves out the owner's wait
+- [x] **F-053** The work time of an item leaves out the owner's wait — [design](docs/design/work-time-leaves-out-owner-wait.md)
   - covers: ASK-7
   - size: S
   - deps: F-048
