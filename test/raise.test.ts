@@ -1,5 +1,6 @@
 import { rmSync, writeFileSync } from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { capsFrom } from '../src/caps.ts';
 import { orderRetry, type RetryOrder } from '../src/retry.ts';
 import { type Start, start } from '../src/start.ts';
 import { calls } from './claude.ts';
@@ -311,8 +312,9 @@ describe('the raise of a cap', () => {
     expect(resumedIds()).toEqual([FIRST_ID]);
   });
 
+  // As typed: the word itself compares as no number, which refuses nothing either.
   const uncapped = (): Start => {
-    const caps = { ...CAPS, item: 'infinite' as const };
+    const caps = { ...CAPS, ...capsFrom(['item-cap=infinite']) };
     return { ...run, project: { ...run.project, caps } };
   };
 

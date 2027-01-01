@@ -1,7 +1,7 @@
 import { appendFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { Caps } from '../src/caps.ts';
+import { type Caps, capsFrom } from '../src/caps.ts';
 import type * as Journal from '../src/journal.ts';
 import { cutRun } from '../src/pause.ts';
 import { type Start, start } from '../src/start.ts';
@@ -113,7 +113,8 @@ describe('a cleanup at its cap', () => {
     // Arrange
     const sut = start;
     scene = openScene('lost');
-    const run = runWith({ ...OVER, system: 'infinite' });
+    // As typed: the word itself compares as no number, which stops nothing either.
+    const run = runWith({ ...OVER, ...capsFrom(['system-cap=infinite']) });
     const started = toEnd(sut(run));
 
     // Act
