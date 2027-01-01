@@ -6,7 +6,7 @@
 > SoT — *intent:* `docs/PRD.md` (v0.5) · *architecture:* `docs/PRD.md` §10, a sketch, until a design doc lands
 > · *decisions:* `docs/PRD.md` §16, every row ruled · *spikes:* the two reports named in `docs/PRD.md` §2
 
-## Status — the gate passed, M5 sliced
+## Status — the gate passed, M6 sliced
 
 | Phase | What | State |
 |---|---|---|
@@ -16,8 +16,9 @@
 | M3 | Safety and budget, on a toy repository | ✅ done |
 | M4 | Asks over Remote Control, and the status view | ✅ done |
 | Gate | I1 to I8 shown on the toy repository; the first real project starts here: craftory itself (D6) | ✅ done |
-| M5 | Cuts | 🚧 PB8, PB10 and F-044 to F-052 done; PB5 waits for the slicing of M6 |
-| M6 to M12 | Resilience, orders, plain engine, lifecycle, measured cuts, acceptance | ⬜ parked, one line each |
+| M5 | Cuts | 🚧 PB8, PB10 and F-044 to F-052 done; PB5 runs on F-053 to F-056 of M6 |
+| M6 | Resilience | ⏭️ next: F-053 to F-057 can start; PB4 and PB6 need the owner |
+| M7 to M12 | Orders, plain engine, lifecycle, measured cuts, acceptance | ⬜ parked, one line each |
 
 > ✅ M0 is done. `npm test` passes locally and in CI on `main`, on Node 22.18.0, 22.x, 24.2.0 and 24.x:
 > <https://github.com/scolladon/craftory/actions/runs/50648715782>. The mutation step is skipped
@@ -31,7 +32,7 @@
 ## How to read this file
 
 - An item is one line: `- [ ] **<id>** <title>`. craft ticks that line and nothing else.
-- Every list line that opens with a checkbox is read as an item, M6 to M12 included. An id holds letters, digits, `_` and `-`, does not start with `-`, and is used once. It may hold dots, each between two of these characters, as in `31.12`.
+- Every list line that opens with a checkbox is read as an item, M7 to M12 included. An id holds letters, digits, `_` and `-`, does not start with `-`, and is used once. It may hold dots, each between two of these characters, as in `31.12`.
 - Under it, one indented line each: `covers` (PRD requirement ids and hand-off rows), `size` (`S`, `M` or `L`), `deps` (`none`, or the ids of items of this file, separated by commas), `engine` (`craft` or `plain`), then the brief: what is delivered, the evidence that shows it done, and what is left to a later item.
 - `craftory backlog lint` reads the id, the checkbox, the title, `size`, `deps`, `engine` and `Evidence`, which is the done-check. Each field may be left out. Every other line is prose.
 - `F-nnn` is an item: one run, one PR. `PBn` is a probe of PRD §12: plain work, its record lands by PR. `Mn` is a parked milestone.
@@ -39,7 +40,7 @@
 - A clause that needs a later milestone lands with that one (PRD §13). Until then craftory journals the event and prints it on the CLI. The brief names it under "Not here".
 - The first real project is craftory itself (D6). Its first item is F-044, started by hand by the owner, with `item-cap=45000000` and `system-cap=1000000` (owner, 2026-12-29).
 - `craftory accept` takes the `craft` items only: `start` does not read the `engine` of an item, so it would launch a `plain` one as a craft run (until M9).
-- M6 to M12 are parked, one line each. Each is sliced into items when it is reached: its slicing depends on probes that have not run.
+- M7 to M12 are parked, one line each. Each is sliced into items when it is reached: its slicing depends on probes that have not run.
 
 ## Candidate phases
 
@@ -426,7 +427,7 @@
 ### M5 — Cuts
 
 Order (owner, 2026-12-29): the probes head the milestone, and F-044 and F-049 can start before they end.
-M6 is sliced just before PB5: M5 leaves no four items of one size to measure.
+M6 was sliced just before PB5: M5 leaves no four items of one size to measure. PB5 runs on F-053 to F-056.
 F-050 is not a cut: the owner asked for it on 2026-12-30, and it can start at once.
 F-051 is not a cut either: the owner asked for it on 2026-12-30, so that craftory can read the backlog of tsgit. It can start at once.
 F-052 is not a cut either: the owner asked for it on 2026-12-31, after F-050 was stopped at its cap just after its merge. It can start at once.
@@ -537,10 +538,102 @@ F-052 is not a cut either: the owner asked for it on 2026-12-31, after F-050 was
   - size: L
   - deps: F-046, F-047, F-048, F-049
   - engine: plain
-  - Delivers: four items of the same size, taken from M6 and built by craftory on its own repository: one in `continue`, one in `compact`, one in `split`, and one in `continue` with a 200k auto-compact window. Paid: an estimate and the owner's yes first.
+  - Delivers: four items of the same size, taken from M6 and built by craftory on its own repository, F-053 to F-056 of size S: one in `continue`, one in `compact`, one in `split`, and one in `continue` with a 200k auto-compact window. Paid: an estimate and the owner's yes first.
   - Evidence: the four are delivered; `craftory cuts` shows the tokens of each run and the outcome of each boundary; no run ever had two live sessions; the events file is under its cap. The record lands by PR. The owner then rules on the default mode (CUT-4).
 
 **Surface gate:** four items of the same size are delivered, one per mode and one with a 200k auto-compact window, each boundary's outcome recorded; the events file is capped in size.
+
+### M6 — Resilience
+
+Order: PB4 and PB6 head the milestone. F-053 to F-057 name no probe in their `deps`: each can start at once.
+PB5 runs on F-053 to F-056: four `craft` items of size S.
+`start` does not read the `engine` of an item: under `accept=always` the owner parks PB4, PB6 and F-060 before a `start`.
+
+- [ ] **PB4** Probe: a session restarted after a reboot
+  - covers: SUP-2, NF-6
+  - size: S
+  - deps: none
+  - engine: plain
+  - Delivers: a record of one toy `--bg` session, launched with craftory's settings and in flight when the machine reboots: what the session listing shows after the login, which command restarts the session under its own id, and whether a login agent can run that command. Needs the owner: the reboot.
+  - Evidence: the record names the command. After it the session has the id it had, the guard still denies, events are still recorded and the state directory is still active, as in `docs/probes/PB3.md`. The record says whether Claude Code restarted the session by itself. It lands by PR.
+- [ ] **PB6** Probe: a session killed with edits written and not committed
+  - covers: SUP-5
+  - size: S
+  - deps: none
+  - engine: plain
+  - Delivers: one toy craft run whose session is killed during `implementation`, with edits written and not committed, then resumed by its full id with the message of `src/crash.ts`. A record of what craft does with those edits. One toy item is about $2: the owner's yes first.
+  - Evidence: the record holds the state of the worktree at the kill and after the resume, and says what became of the edits: kept, written again or lost. It says who resumed the session: in F-042 Claude Code restarted it before craftory did (`docs/probes/F-042.md`). It says how the run ended. It lands by PR.
+- [ ] **F-053** The work time of an item leaves out the owner's wait
+  - covers: ASK-7
+  - size: S
+  - deps: F-048
+  - engine: craft
+  - Delivers: the work time of an item stops while an ask is pending. The owner's wait is recorded on its own, as today. Today the work time holds the wait, and `craftory cuts` says so (R-374, `src/work-time.ts`).
+  - Evidence: tests: an attempt of 30 min with an ask pending for 10 min of it gives 20 min of work and 10 min of wait; an item with no ask keeps its work time; `cuts` shows the two times, and no longer says that one holds the other.
+  - To settle in the design: the `cuts` lines written before, whose work time holds the wait.
+- [ ] **F-054** The machine stays awake while a session works or an ask is pending
+  - covers: SUP-3
+  - size: S
+  - deps: none
+  - engine: craft
+  - Delivers: while `start` has a session at work or an ask pending, craftory keeps the machine from sleeping. It lets it sleep again when neither holds, and when `start` ends or is killed. A setting of the project turns this off, by the `policy` command and by the policy flag of `init`. The call to the system sits in an adapter: the core holds no macOS call (NF-8).
+  - Evidence: tests against a stub of the system command: it runs while a session works, and while an ask is pending; it has ended when `start` waits for a merge with no session at work; it ends when `start` is killed; with the setting off it is never started.
+  - Known: a closed lid still puts the machine to sleep, and work pauses then (E22, R8).
+  - Not here: a platform other than macOS.
+- [ ] **F-055** A session at work that goes silent is flagged once
+  - covers: SUP-4
+  - size: S
+  - deps: F-046
+  - engine: craft
+  - Delivers: a session that the listing shows at work, with no recorded event and no growth of its transcript for the stall delay, is flagged: one line of the journal, one line printed by `start`, and `status` shows it. craftory neither stops it nor resumes it. Today `start` prints nothing for it: a live session gets a line only for a background task (`src/silence.ts`).
+  - Evidence: tests against the stub: nothing is flagged before the delay; past it one line is journaled and printed, and no second one at the next looks; an event recorded or a transcript that grew within the delay flags nothing; the session is not stopped and not resumed; `status` shows the flag.
+  - To settle in the design, on the events of a real run: whether a long tool call reads the same, with no event and no growth until it returns.
+  - Not here: a turn that ended at a boundary (F-046); a dead session (F-056).
+- [ ] **F-056** An item whose session dies past the resume limit is blocked
+  - covers: SUP-5
+  - size: S
+  - deps: F-016
+  - engine: craft
+  - Delivers: a session found dead again after its 2 resumes (R-138) makes its item `blocked`, with its reason and the order that ends it. `on-blocked` then holds as for any blocked item. Today nothing is resumed at the limit, one line says so, and `start` looks on with no end (`resumeCrashed` in `src/crash.ts`, `handedOff` in `src/start.ts`).
+  - Evidence: tests against the stub: a session dead after 2 resumes, once the grace period has passed, blocks its item, and `start` ends; under `on-blocked=next` the next item is built; `retry` continues the run and the count starts again (R-160); a session dead with fewer resumes is resumed, as today.
+  - Not here: what a resume does with edits that were not committed (PB6).
+- [ ] **F-057** A host that cannot be reached holds the build and fails no item
+  - covers: SUP-6
+  - size: M
+  - deps: none
+  - engine: craft
+  - Delivers: while the VCS host does not answer, `start` launches no session, blocks no item and says so once. It looks again, and goes on when the host answers. Today a `git fetch` or a `gh` call that fails ends `start` with its error: no caller catches it (`src/default-branch.ts`, `src/vcs-host.ts`).
+  - Evidence: tests against a stub of `git` and `gh`: with a host that does not answer, no session is launched and no item is blocked; one line is printed and journaled, not one for each look; when the host answers again the build goes on with no order; a run that finished during the outage has its pull request read afterwards, and its item is done; a refusal that is no outage, such as a login that failed, still ends `start` with its text.
+  - To settle in the design: how an outage is told from another failure of `git` or `gh`.
+  - Not here: a session that loses the network while it works: that is the engine's.
+- [ ] **F-058** `craftory service install` and `uninstall`
+  - covers: SUP-2, NF-6
+  - size: M
+  - deps: PB4
+  - engine: craft
+  - Delivers: `craftory service install` makes craftory start at the owner's login: a login agent that runs one craftory command. That command starts each registered project that has an item in flight, and no other. `uninstall` removes the agent. The call to the system sits in an adapter (NF-8).
+  - Evidence: tests against a stub of the system command: `install` writes one agent that names `node` and craftory by their full paths; a second `install` changes nothing; `uninstall` removes it, and a second one succeeds; the command of the agent starts a project with an item in flight, and starts neither a project that is `done` nor one that is paused.
+  - To settle in the design, on the record of PB4: the environment of a login agent, where `claude`, `gh` and `git` must be found; where the output of the started projects goes; whether a project that waits for a merge is started.
+  - Not here: the restart of the sessions (F-059); a platform other than macOS.
+- [ ] **F-059** After a reboot the sessions of the item in flight are restarted
+  - covers: SUP-2, NF-6
+  - size: M
+  - deps: PB4, F-016
+  - engine: craft
+  - Delivers: at a `start` after a reboot, a session of the item in flight that craftory did not stop itself is restarted under its own id, by the command PB4 found. This restart does not count towards the 2 resumes after a crash: its resume line holds a cause of its own, as a stall does (R-352).
+  - Evidence: tests against the stub: a session in flight at a reboot is restarted once, under its own id, at the next `start`; two crashes after it are still resumed; a session that craftory stopped itself is not restarted; a second `start` after the same reboot starts no second session (I1, I8).
+  - To settle in the design, on the record of PB4: how a reboot is told from a crash; what the listing shows for such a session. Today `start` resumes only a session it reads as dead, and one the listing does not show is left alone (`handedOff` in `src/start.ts`).
+  - Not here: the console session (ORD-2, M7); the start at login (F-058).
+- [ ] **F-060** M6 exit: a reboot in the middle of an item ends in a merged PR
+  - covers: SC3, NF-6, SUP-2, SUP-6
+  - size: M
+  - deps: F-057, F-058, F-059
+  - engine: plain
+  - Delivers: the live runs that end M6, on the toy repository. Needs the owner: a reboot. Paid, about $2 for each toy item: the owner's yes first.
+  - Evidence: with the service installed, the machine reboots in the middle of an item, and the item ends in a merged PR with no action from the owner after the login. The network is cut in the middle of another item, then put back: the build goes on and the item is done. For craftory killed, a session killed and a listing gap, the record cites the live run that showed each, or runs it. No repair by hand in any of the five. The record lands by PR.
+  - Known: the toy holds two open items, T-007 and T-008.
+
+**Surface gate:** a reboot in the middle of an item ends in a merged PR.
 
 ## Parked
 
@@ -549,7 +642,6 @@ F-052 is not a cut either: the owner asked for it on 2026-12-31, after F-050 was
 Each line is one milestone, not an item. It is sliced into items when it is reached, and not
 before: its slicing depends on probes that have not run.
 
-- [ ] **M6** Resilience: SUP-2 to SUP-6, ASK-7; probes PB4 and PB6 (unblocked when: F-046 to F-049 are done; slice it before PB5, which runs on four of its items)
 - [ ] **M7** Orders and digest: ORD-1 to ORD-3, OBS-3, OBS-4; probe PB13 (unblocked when: M6 is done; slice it first)
 - [ ] **M9** Plain engine: HND-3; probe PB15 (unblocked when: M7 is done; slice it first)
 - [ ] **M10** Lifecycle: LIF-1 to LIF-4 (unblocked when: M9 is done; slice it first)
@@ -561,7 +653,7 @@ before: its slicing depends on probes that have not run.
 - F-035, F-036, F-037 and F-039 are dropped: only the launched sessions reach the owner, through Remote Control (PRD D11, owner, 2026-12-26). The list of proposed items went to F-040. PB13 waits for M7.
 - M8, the Slack channel, is dropped (PRD D11, owner, 2026-12-26). Switch is not planned: it can be put on top later.
 
-## Trace — M1 to M5, id to items
+## Trace — M1 to M6, id to items
 
 | Id | Milestone | Items |
 |---|---|---|
@@ -639,8 +731,14 @@ before: its slicing depends on probes that have not run.
 | H8 | M5 | F-046 |
 | H14 | M5 | F-046 |
 | NF-11 | M5 | F-049 |
+| ASK-7 | M6 | F-053 |
+| SUP-2 | M6 | PB4, F-058, F-059, F-060 |
+| SUP-3 | M6 | F-054 |
+| SUP-4 | M6 | F-055 |
+| SUP-5 | M6 | PB6, F-056 |
+| SUP-6 | M6 | F-057, F-060 |
 
-Ids outside the Covers column of M1 to M5 that an item also shows:
+Ids outside the Covers column of M1 to M6 that an item also shows:
 
 | Id | PRD place | Items |
 |---|---|---|
@@ -652,9 +750,11 @@ Ids outside the Covers column of M1 to M5 that an item also shows:
 | I6 | invariant, §9, the gate | F-042 |
 | I7 | invariant, §9, the gate | F-042 |
 | I8 | invariant, §9, the gate | F-042 |
+| NF-6 | non-functional requirement, §8 | PB4, F-058, F-059, F-060 |
 | SC2 | success criterion, §14 | PB5 |
+| SC3 | success criterion, §14 | F-060 |
 | SC4 | success criterion, §14 | F-041 |
 | SC5 | success criterion, §14 | F-032 |
 | SC6 | success criterion, §14 | F-032 |
 
-Gaps: none. Every id in the Covers column of M1 to M5 is covered by at least one item.
+Gaps: none. Every id in the Covers column of M1 to M6 is covered by at least one item.
