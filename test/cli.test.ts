@@ -26,6 +26,7 @@ import { appendEvent, readJournal } from '../src/journal.ts';
 import { recordEvent } from '../src/recorder.ts';
 import { readProjects, registerProject } from '../src/registry.ts';
 import { createStateDir } from '../src/state-dir.ts';
+import { NO_HOLD, stubCaffeinate } from './caffeinate.ts';
 import {
   type Answers,
   answerBefore,
@@ -88,6 +89,7 @@ describe('craftory', () => {
   let print: ReturnType<typeof vi.spyOn>;
 
   const invocation = (...args: readonly string[]): Invocation => ({
+    ...NO_HOLD,
     args,
     claude: stubClaude(root, 'finished', FULL_ID),
     directory: checkout,
@@ -1875,6 +1877,7 @@ describe('craftory', () => {
         ['accept=ask'],
         ['cut-mode=continue'],
         ['stall-delay=5'],
+        ['keep-awake=always'],
         [LIMIT],
         [CAP_LIMIT],
       ]);
@@ -1913,6 +1916,7 @@ describe('craftory', () => {
           autoAccept: 'ask',
           cutModes: {},
           stallDelay: 5,
+          keepAwake: 'always',
           origin: 'cli',
           at,
         })),
@@ -1929,6 +1933,7 @@ describe('craftory', () => {
         ['accept=ask'],
         ['cut-mode=continue'],
         ['stall-delay=5'],
+        ['keep-awake=always'],
         [LIMIT],
         [CAP_LIMIT],
         ['applies from the next craftory start'],
@@ -2002,6 +2007,7 @@ describe('craftory', () => {
           autoAccept: 'ask',
           cutModes: {},
           stallDelay: 5,
+          keepAwake: 'always',
           origin: 'cli',
           at,
         },
@@ -2060,7 +2066,7 @@ describe('craftory', () => {
       expect(readJournal(journalFile())).toMatchObject([
         { kind: 'policy', approvals: policy, caps: NO_CAP },
       ]);
-      expect(print.mock.calls.flat().slice(SIX_LINES.length, -7)).toEqual(
+      expect(print.mock.calls.flat().slice(SIX_LINES.length, -8)).toEqual(
         NO_CAP_ENTRIES,
       );
     });
@@ -2114,6 +2120,7 @@ describe('craftory', () => {
         ['accept=ask'],
         ['cut-mode=continue'],
         ['stall-delay=5'],
+        ['keep-awake=always'],
         [LIMIT],
         [CAP_LIMIT],
       ]);
@@ -2162,6 +2169,7 @@ describe('craftory', () => {
         'accept=ask',
         'cut-mode=continue',
         'stall-delay=5',
+        'keep-awake=always',
         LIMIT,
         CAP_LIMIT,
         'applies from the next craftory start',
@@ -2317,6 +2325,7 @@ describe('craftory', () => {
         'accept=ask',
         'cut-mode=continue',
         'stall-delay=5',
+        'keep-awake=always',
         LIMIT,
         CAP_LIMIT,
         'applies from the next craftory start',
@@ -2415,6 +2424,7 @@ describe('craftory', () => {
         'accept=always',
         'cut-mode=continue',
         'stall-delay=5',
+        'keep-awake=always',
         LIMIT,
         CAP_LIMIT,
         'applies from the next craftory start',
@@ -2502,6 +2512,7 @@ describe('craftory', () => {
         'cut-mode-T-001=compact',
         'cut-mode-T-002=compact',
         'stall-delay=5',
+        'keep-awake=always',
         LIMIT,
         CAP_LIMIT,
         'applies from the next craftory start',
@@ -2584,6 +2595,7 @@ describe('craftory', () => {
         'accept=ask',
         'cut-mode=continue',
         'stall-delay=1',
+        'keep-awake=always',
         LIMIT,
         CAP_LIMIT,
         'applies from the next craftory start',
@@ -2644,6 +2656,7 @@ describe('craftory', () => {
         'accept=ask',
         'cut-mode=continue',
         'stall-delay=5',
+        'keep-awake=always',
         'auto-compact-window=300000',
         LIMIT,
         CAP_LIMIT,
@@ -2676,6 +2689,69 @@ describe('craftory', () => {
         new Error(
           'not a number of tokens of at least 100000: auto-compact-window=99999',
         ),
+      );
+      expect(questions).toEqual([]);
+      expect(readProjects(home)).toEqual(before);
+      expect(readdirSync(home)).not.toContain('journal');
+    });
+
+    it('Given a project and no terminal, When it is set not to keep the machine awake, another entry is set, then it is set back, Then no yes is asked, it is kept by the other order, and each one is journaled and printed', async () => {
+      // Arrange
+      const sut = invoke;
+      await sut(...INIT);
+      await sut('policy', 'keep-awake=never');
+      await sut('policy', 'push=never');
+      const kept = recordOf('toy')?.keepAwake;
+      const shown = print.mock.calls.flat().includes('keep-awake=never');
+      print.mockClear();
+
+      // Act
+      await sut('policy', 'keep-awake=always');
+
+      // Assert
+      expect(kept).toBe('never');
+      expect(shown).toBe(true);
+      expect(recordOf('toy')?.keepAwake).toBe('always');
+      expect(readJournal(journalFile())).toMatchObject([
+        { kind: 'policy', keepAwake: 'never' },
+        { kind: 'policy', keepAwake: 'never' },
+        { kind: 'policy', keepAwake: 'always' },
+      ]);
+      expect(print.mock.calls.flat().slice(SIX_LINES.length)).toEqual([
+        ...CAP_ENTRIES,
+        'on-blocked=ask',
+        'accept=ask',
+        'cut-mode=continue',
+        'stall-delay=5',
+        'keep-awake=always',
+        LIMIT,
+        CAP_LIMIT,
+        'applies from the next craftory start',
+      ]);
+    });
+
+    it('Given keep-awake=never typed at init, When the project is registered, Then its record holds it', async () => {
+      // Arrange
+      const sut = invoke;
+
+      // Act
+      await sut(...INIT, '--policy', 'keep-awake=never');
+
+      // Assert
+      expect(recordOf('toy')?.keepAwake).toBe('never');
+    });
+
+    it('Given a terminal and a wider entry then keep-awake=off, When the policy is changed, Then it throws, asks nothing and nothing changes', async () => {
+      // Arrange
+      const sut = craftory;
+      await invoke(...INIT);
+      const before = readProjects(home);
+      const { input, output, questions } = terminal('y');
+      const order = invocation('policy', 'integrate=always', 'keep-awake=off');
+
+      // Act / Assert
+      await expect(sut({ ...order, input, output })).rejects.toThrow(
+        new Error('not always or never: keep-awake=off'),
       );
       expect(questions).toEqual([]);
       expect(readProjects(home)).toEqual(before);
@@ -3262,7 +3338,7 @@ describe('craftory', () => {
 
       // Act / Assert
       await expect(sut(...args)).rejects.toThrow(
-        /^usage: craftory init [^\n]+\n {21}\[--engine <engine>\] \[--config <name>\] \[--channel <channel>\] \[--no-cap\]\n {21}\[--policy <action>=<verdict>\|item-cap=<tokens>\|infinite\|system-cap=<tokens>\|infinite\|\n {31}estimate-<size>=<tokens>\|estimate-approval=always\|never\|<tokens>\|\n {31}on-blocked=ask\|next\|accept=ask\|always\|cut-mode=continue\|compact\|split\|\n {31}cut-mode-<item>=continue\|compact\|split\|stall-delay=<minutes>\|\n {31}auto-compact-window=<tokens>\]\.\.\.\n {7}craftory start \[<item>\]\n {7}craftory accept <item>\n {7}craftory park <item>\n {7}craftory skip <item>\n {7}craftory retry \[--fresh\] \[--cap <tokens>\] <item> \[<message>\]\n {7}craftory pause \[--now\]\n {7}craftory policy \[--no-cap\] \[<action>=<verdict>\|item-cap=<tokens>\|infinite\|system-cap=<tokens>\|infinite\|\n {24}estimate-<size>=<tokens>\|estimate-approval=always\|never\|<tokens>\|\n {24}on-blocked=ask\|next\|accept=ask\|always\|cut-mode=continue\|compact\|split\|\n {24}cut-mode-<item>=continue\|compact\|split\|stall-delay=<minutes>\|\n {24}auto-compact-window=<tokens>\]\.\.\.\n {7}craftory backlog lint\n {7}craftory preflight\n {7}craftory status\n {7}craftory cuts$/,
+        /^usage: craftory init [^\n]+\n {21}\[--engine <engine>\] \[--config <name>\] \[--channel <channel>\] \[--no-cap\]\n {21}\[--policy <action>=<verdict>\|item-cap=<tokens>\|infinite\|system-cap=<tokens>\|infinite\|\n {31}estimate-<size>=<tokens>\|estimate-approval=always\|never\|<tokens>\|\n {31}on-blocked=ask\|next\|accept=ask\|always\|cut-mode=continue\|compact\|split\|\n {31}cut-mode-<item>=continue\|compact\|split\|stall-delay=<minutes>\|\n {31}auto-compact-window=<tokens>\|keep-awake=always\|never\]\.\.\.\n {7}craftory start \[<item>\]\n {7}craftory accept <item>\n {7}craftory park <item>\n {7}craftory skip <item>\n {7}craftory retry \[--fresh\] \[--cap <tokens>\] <item> \[<message>\]\n {7}craftory pause \[--now\]\n {7}craftory policy \[--no-cap\] \[<action>=<verdict>\|item-cap=<tokens>\|infinite\|system-cap=<tokens>\|infinite\|\n {24}estimate-<size>=<tokens>\|estimate-approval=always\|never\|<tokens>\|\n {24}on-blocked=ask\|next\|accept=ask\|always\|cut-mode=continue\|compact\|split\|\n {24}cut-mode-<item>=continue\|compact\|split\|stall-delay=<minutes>\|\n {24}auto-compact-window=<tokens>\|keep-awake=always\|never\]\.\.\.\n {7}craftory backlog lint\n {7}craftory preflight\n {7}craftory status\n {7}craftory cuts$/,
       );
     },
   );
@@ -3270,6 +3346,7 @@ describe('craftory', () => {
   it('Given a shell, When the entry initialises a project then starts an item, Then the run is journaled to its end', () => {
     // Arrange
     const sut = runEntry;
+    stubCaffeinate(root);
     stubClaude(root, 'finished', FULL_ID);
     stubGh(root, MERGED);
 

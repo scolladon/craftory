@@ -5,6 +5,7 @@ import { readItems } from './backlog.ts';
 import { recordBacklog } from './backlog-record.ts';
 import type { Boundary } from './boundary.ts';
 import { cappedOutcome, excessOf, itemBudget, refuseSpent } from './budget.ts';
+import { type Awake, awakeBy } from './caffeinate.ts';
 import { capsOf } from './caps.ts';
 import {
   cleanupOutcome,
@@ -59,6 +60,7 @@ import {
   type StopCause,
   type Transition,
 } from './journal.ts';
+import { keepAwakeOf } from './keep-awake.ts';
 import { settleAfterExit } from './leftovers.ts';
 import { onBlockedOf } from './on-blocked.ts';
 import { cutOpenRun } from './pause.ts';
@@ -102,6 +104,7 @@ import { deliveryOf, parseStatus, type Status } from './status.ts';
 import { outcomeOf } from './vcs-host.ts';
 
 export type Start = {
+  readonly caffeinate: string;
   readonly claude: string;
   readonly gh: string;
   readonly home: string;
@@ -109,8 +112,11 @@ export type Start = {
   readonly item: string | undefined;
 };
 
-// The number of starts of the project, this one included.
-type Ordered = Start & { readonly order: number };
+type Ordered = Start & {
+  // The number of starts of the project, this one included.
+  readonly order: number;
+  readonly awake: Awake;
+};
 
 type Delivery = {
   readonly path: string;
@@ -282,18 +288,22 @@ const awaitedIn = (run: Start): AwaitingMerge | undefined => {
   return awaitedMerge(events, run.project.path);
 };
 
-const lookAtMerge = async (run: Start, merge: AwaitingMerge): Promise<void> => {
+const lookAtMerge = async (
+  run: Ordered,
+  merge: AwaitingMerge,
+): Promise<void> => {
   const outcome = deliveryOutcome(run.gh, merge);
   // Another start may have written its outcome while `gh` answered.
   if (awaitedIn(run)?.at !== merge.at) return;
   if (outcome.kind !== 'awaiting-merge')
     return appendEvent(journalPath(run.home), outcome);
+  run.awake.release();
   await delay(MERGE_POLL_INTERVAL_MS);
   // Another start may have launched an item during the delay: this throws then.
   await recordEnd(run);
 };
 
-const mergeDecided = async (run: Start): Promise<void> => {
+const mergeDecided = async (run: Ordered): Promise<void> => {
   const held = heldIn(run);
   if (held?.state !== 'waiting') return;
   tell(run.home, run.project, held);
@@ -522,7 +532,12 @@ const passStalled = async (
   await pass(run, open, boundary);
 };
 
+const stayAwake = ({ awake, project }: Ordered): void => {
+  if (keepAwakeOf(project) === 'always') awake.hold();
+};
+
 const handedOff = async (run: Ordered, stateDir: string): Promise<void> => {
+  stayAwake(run);
   let told: Told = { silence: undefined, asks: [] };
   let deadLooks = 0;
   let open = await silentRunAtNextLook(run, stateDir);
@@ -777,12 +792,9 @@ const recordStart = ({ home, project }: Start): void =>
     origin: 'cli',
   });
 
-export const start = async (asked: Start): Promise<void> => {
-  const { claude, home, project, item } = asked;
+const buildProject = async (run: Ordered): Promise<void> => {
+  const { claude, home, project, item } = run;
   const { path } = project;
-  capsOf(project);
-  recordStart(asked);
-  const run = { ...asked, order: startsOf(asked) };
   await findLaunched(claude, home, path);
   const last = unsettledRun(home, path);
   const ended = unsettledHandOff(home, path) ?? awaitedIn(run);
@@ -798,4 +810,15 @@ export const start = async (asked: Start): Promise<void> => {
   const named = namedItem(run, wanted ?? itemToRebuild(home, path));
   if (named !== undefined) return buildFrom(run, scope, named);
   return buildNext(run, scope);
+};
+
+export const start = async (asked: Start): Promise<void> => {
+  capsOf(asked.project);
+  recordStart(asked);
+  const awake = awakeBy(asked.caffeinate);
+  try {
+    await buildProject({ ...asked, order: startsOf(asked), awake });
+  } finally {
+    awake.release();
+  }
 };

@@ -4,6 +4,7 @@ import type { AutoAccept } from './auto-accept.ts';
 import type { Caps } from './caps.ts';
 import type { CutModes } from './cut-mode.ts';
 import type { EstimateSettings } from './estimate-settings.ts';
+import type { KeepAwake } from './keep-awake.ts';
 import type { OnBlocked } from './on-blocked.ts';
 
 export type Project = {
@@ -29,6 +30,8 @@ export type Project = {
   readonly stallDelay?: number;
   // In tokens. A project with no window set has none.
   readonly autoCompactWindow?: number;
+  // The records written before the machine could be held awake have none.
+  readonly keepAwake?: KeepAwake;
 };
 
 type Registry = Readonly<Record<string, Project>>;

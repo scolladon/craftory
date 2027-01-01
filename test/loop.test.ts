@@ -12,6 +12,7 @@ import { appendEvent, readJournal } from '../src/journal.ts';
 import { cutRun } from '../src/pause.ts';
 import type { Project } from '../src/registry.ts';
 import { type Start, start } from '../src/start.ts';
+import { NO_HOLD } from './caffeinate.ts';
 import { calls, keepCheck, stubClaude } from './claude.ts';
 import { breakGh, ghCalls, stubGh } from './gh.ts';
 import { createAuthor, git, publish, remoteIn } from './git.ts';
@@ -157,6 +158,7 @@ describe('the loop', () => {
     vi.useFakeTimers({ toFake: ['Date', 'setTimeout'] });
     vi.spyOn(console, 'log').mockReturnValue();
     run = {
+      ...NO_HOLD,
       claude: answerAs(1),
       gh: stubGh(root),
       home,

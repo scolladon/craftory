@@ -5,6 +5,7 @@ import type { Cap, Caps } from './caps.ts';
 import type { CutModes } from './cut-mode.ts';
 import type { ItemCuts } from './cuts.ts';
 import type { EstimateSettings } from './estimate-settings.ts';
+import type { KeepAwake } from './keep-awake.ts';
 import type { OnBlocked } from './on-blocked.ts';
 import type { ProjectState } from './project-state.ts';
 import type { Status } from './status.ts';
@@ -185,6 +186,7 @@ export type Transition =
       readonly stallDelay: number;
       // In tokens. Absent when the project has none.
       readonly autoCompactWindow?: number;
+      readonly keepAwake: KeepAwake;
       readonly origin: Origin;
     }
   | ({ readonly kind: 'state'; readonly path: string } & ProjectState)

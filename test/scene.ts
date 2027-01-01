@@ -13,6 +13,7 @@ import { vi } from 'vitest';
 import type * as Journal from '../src/journal.ts';
 import type { JournalEvent, Transition } from '../src/journal.ts';
 import type { Start } from '../src/start.ts';
+import { NO_HOLD } from './caffeinate.ts';
 import { type Call, calls, keepCheck, stubClaude } from './claude.ts';
 import { stubGh } from './gh.ts';
 import { createAuthor, git, publish, remoteIn } from './git.ts';
@@ -114,6 +115,7 @@ export const openScene = (
   cutAt(undefined);
 
   const run: Start = {
+    ...NO_HOLD,
     claude: stubClaude(root, mode, FULL_ID),
     gh: stubGh(root, { state, url: PULL_REQUEST }),
     home,
