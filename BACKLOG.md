@@ -548,6 +548,7 @@ F-052 is not a cut either: the owner asked for it on 2026-12-31, after F-050 was
 Order: PB4 and PB6 head the milestone. F-053 to F-057 name no probe in their `deps`: each can start at once.
 PB5 runs on F-053 to F-056: four `craft` items of size S.
 `start` does not read the `engine` of an item: under `accept=always` the owner parks PB4, PB6 and F-060 before a `start`.
+F-061 to F-063 come from the outage of 2027-01-02 (owner, 2027-01-02): each can start at once. F-061 closes a hole in I1 that was seen live, so the three stand before F-057.
 
 - [ ] **PB4** Probe: a session restarted after a reboot
   - covers: SUP-2, NF-6
@@ -598,6 +599,35 @@ PB5 runs on F-053 to F-056: four `craft` items of size S.
   - Delivers: a session found dead again after its 2 resumes (R-138) makes its item `blocked`, with its reason and the order that ends it. `on-blocked` then holds as for any blocked item. Today nothing is resumed at the limit, one line says so, and `start` looks on with no end (`resumeCrashed` in `src/crash.ts`, `handedOff` in `src/start.ts`).
   - Evidence: tests against the stub: a session dead after 2 resumes, once the grace period has passed, blocks its item, and `start` ends; under `on-blocked=next` the next item is built; `retry` continues the run and the count starts again (R-160); a session dead with fewer resumes is resumed, as today.
   - Not here: what a resume does with edits that were not committed (PB6).
+- [ ] **F-061** A session listed with no pid that has not ended is not read as dead
+  - covers: SES-4, SES-5, I1
+  - size: S
+  - deps: F-015, F-016
+  - engine: craft
+  - Delivers: the listing gives each session a `state`. A session that it shows with no pid, and with a state that is not an end, is `unknown`: no timer and no resume (SES-4). Today no pid alone reads as `dead` (`livenessOf`, `src/session-host.ts`), and past the grace period `start` resumes the session.
+  - Evidence: tests against the stub, on the three lines below: a session with no pid and the state `blocked` is `unknown`, `status` says so, and `start` resumes nothing however long it looks; one with no pid and the state `failed` or `stopped` is `dead` and is resumed as today; one with a pid is `alive`, as today.
+  - Known (2027-01-02, CLI 2.1.358): the file of a live session in `~/.claude/sessions` held stray bytes after its JSON. `claude agents --json --all` then gave it as `{"id":"2b5484d8","kind":"background","sessionId":"2b5484d8-…","name":"craftory-F-055-20","state":"blocked"}`, with no pid and no status, and `status` said "dead for 10 h 24 min" while its process lived. Once the file was repaired the line held `"pid":17219,"status":"waiting","waitingFor":"permission prompt","state":"blocked"`. A session that had died read `"state":"failed"` and one that craftory had stopped read `"state":"stopped"`, both with no pid. A resume of a live session starts a copy with no guard (E19), and `claude stop` failed that day, so the copy could not have been stopped.
+  - To settle in the design, on the recorded listings: the states that are an end. `failed`, `stopped` and `done` were seen.
+  - Not here: a session listed with no pid after a reboot (PB4, F-059); reading or repairing a file of Claude Code.
+- [ ] **F-062** A failed CLI check says what the resume did
+  - covers: SES-7, PRJ-4
+  - size: S
+  - deps: F-031
+  - engine: craft
+  - Delivers: when the resume of the check session answers another id, the failure says that the resume started a copy, and holds the line that `claude` printed for it. On a tested version its fix no longer says to install that version. Today the failure is "the settings of a session do not survive its resume", its fix is "install a tested version" (`LOST_BY_RESUME`, `src/cli-check.ts`), and the line of `claude` goes to the terminal only.
+  - Evidence: tests against the stub: a resume that answers another id and prints a note on its standard error gives a failure that holds that note, in `cli-check.json`, in the journal, in `preflight` and in the line that `start` prints; on a tested version the fix does not say to install it; a resume that answers the same id and loses its settings fails as today.
+  - Known (2027-01-02, CLI 2.1.358): `claude --bg --resume <full id>` printed `note: could not check whether session d3b8acb9 is running, so this started a copy as 96941069.` tsgit and craftory were halted with "claude 2.1.358: the settings of a session do not survive its resume", and the fix "install a tested version: claude install 2.1.358". The cause was one more torn file in `~/.claude/sessions`: the check failed 2 times of 2 with it, and passed 2 times of 2 once it was repaired, with nothing else changed. A resume that passes prints `note: woke session <id> with its saved options (--name, --settings, --remote-control, --model).`
+  - Not here: finding or repairing the torn file.
+- [ ] **F-063** `preflight` names a second `claude` on the PATH and an auto-updater left on
+  - covers: PRJ-4, SES-7
+  - size: S
+  - deps: F-030, F-031
+  - engine: craft
+  - Delivers: `preflight` says, with the fix for each, when the PATH holds more than one `claude` and they do not give the same version, and when the env of the owner's settings does not set `DISABLE_AUTOUPDATER`. `start` prints the same lines, as it does for a version that was not tested. Today the auto-updater is named only in the fix of a failed check.
+  - Evidence: tests against a stub PATH and a stub of the owner's settings: two `claude` with two versions are named, each with its path and its version; one `claude`, or two of one version, says nothing; settings with no `DISABLE_AUTOUPDATER` name the file and the line to add; with it set, nothing is said.
+  - Known (2027-01-02): a session open since 2026-12-21 on 2.1.353 ran `npm install --global @anthropic-ai/claude-code@2.1.358` every 30 min, and the background service restarted after each one: 1959 times since 2026-09-10 (`~/.claude/daemon.log`). On 2027-01-01 at 21:35 UTC the binary could not be run during a reinstall (`EACCES`). One minute later the service started as 2.1.330, the `claude` of Homebrew that came next on the PATH, and it ran until 08:03 UTC. Two session files were torn in that time. `DISABLE_AUTOUPDATER=1`, set at 08:13 UTC, did not stop the session that was already open: it reinstalled at 08:34:40.
+  - To settle in the design: whether each of the two is a warning or a failure that refuses to start.
+  - Not here: finding the session that reinstalls; a look at the files of Claude Code.
 - [ ] **F-057** A host that cannot be reached holds the build and fails no item
   - covers: SUP-6
   - size: M
@@ -693,8 +723,8 @@ before: its slicing depends on probes that have not run.
 | SCH-3 | M2 | F-011, F-045 |
 | SCH-4 | M2 | F-014 |
 | SES-3 | M2 | PB2, F-015 |
-| SES-4 | M2 | F-015 |
-| SES-5 | M2 | PB3, F-016 |
+| SES-4 | M2 | F-015, F-061 |
+| SES-5 | M2 | PB3, F-016, F-061 |
 | SES-6 | M2 | F-016 |
 | SUP-1 | M2 | F-018 |
 | BUD-1 | M3 | F-028, F-052 |
@@ -703,7 +733,7 @@ before: its slicing depends on probes that have not run.
 | BUD-4 | M3 | F-029 |
 | BUD-5 | M3 | F-028 |
 | ORD-5 | M3 | F-023, F-026, F-032, F-050, F-052 |
-| PRJ-4 | M3 | F-030, F-034 |
+| PRJ-4 | M3 | F-030, F-034, F-062, F-063 |
 | PRJ-5 | M3 | F-030 |
 | SAF-1 | M3 | F-022 |
 | SAF-2 | M3 | PB14, F-022, F-023, F-032 |
@@ -711,7 +741,7 @@ before: its slicing depends on probes that have not run.
 | SAF-4 | M3 | F-024, F-032 |
 | SAF-5 | M3 | F-025 |
 | SAF-6 | M3 | F-025 |
-| SES-7 | M3 | F-031, F-032, F-034 |
+| SES-7 | M3 | F-031, F-032, F-034, F-062, F-063 |
 | ASK-1 | M4 | F-033 |
 | ASK-2 | M4 | F-033 |
 | ASK-3 | M4 | PB1, PB9, PB11, F-034, F-041 |
@@ -743,7 +773,7 @@ Ids outside the Covers column of M1 to M6 that an item also shows:
 
 | Id | PRD place | Items |
 |---|---|---|
-| I1 | invariant, §9, the gate | F-042 |
+| I1 | invariant, §9, the gate | F-042, F-061 |
 | I2 | invariant, §9, the gate | F-042 |
 | I3 | invariant, §9, the gate | F-042 |
 | I4 | invariant, §9, the gate | F-042 |
