@@ -17,7 +17,7 @@
 | M4 | Asks over Remote Control, and the status view | ✅ done |
 | Gate | I1 to I8 shown on the toy repository; the first real project starts here: craftory itself (D6) | ✅ done |
 | M5 | Cuts | 🚧 PB8, PB10 and F-044 to F-052 done; PB5 runs on F-053 to F-056 of M6 |
-| M6 | Resilience | 🚧 F-053 and F-054 done; F-055 to F-057 can start; PB4 and PB6 need the owner |
+| M6 | Resilience | 🚧 F-053 to F-055 done; F-056, F-061 to F-063 and F-057 can start; PB4 and PB6 need the owner |
 | M7 to M12 | Orders, plain engine, lifecycle, measured cuts, acceptance | ⬜ parked, one line each |
 
 > ✅ M0 is done. `npm test` passes locally and in CI on `main`, on Node 22.18.0, 22.x, 24.2.0 and 24.x:
@@ -582,7 +582,7 @@ F-061 to F-063 come from the outage of 2027-01-02 (owner, 2027-01-02): each can 
   - Evidence: tests against a stub of the system command: it runs while a session works, and while an ask is pending; it has ended when `start` waits for a merge with no session at work; it ends when `start` is killed; with the setting off it is never started.
   - Known: a closed lid still puts the machine to sleep, and work pauses then (E22, R8).
   - Not here: a platform other than macOS.
-- [ ] **F-055** A session at work that goes silent is flagged once
+- [x] **F-055** A session at work that goes silent is flagged once — [design](docs/design/silent-session-flagged-once.md)
   - covers: SUP-4
   - size: S
   - deps: F-046

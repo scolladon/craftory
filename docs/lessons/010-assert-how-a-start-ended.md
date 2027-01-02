@@ -8,11 +8,11 @@ trigger: a test drives craftory start to its end with toEnd of test/scene.ts, an
 evidence:
   - test/scene.ts:237
   - test/stall.test.ts:455
-  - src/start.ts:530
+  - src/start.ts:532
 source: { run: stalled-boundary-continue-or-join, phase: validation, date: 2026-12-31 }
 status: active
 supersedes: []
-last-verified: 2027-01-01
+last-verified: 2027-01-02
 ---
 # 010 — Assert how a start ended
 

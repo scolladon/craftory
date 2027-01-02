@@ -1,4 +1,4 @@
-import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { AskKind } from '../src/asks.ts';
@@ -1249,6 +1249,63 @@ describe('statusView', () => {
       // Assert
       expect(result[3]).toBe(
         `  silence: ${NAME} waits on a background task: npm test`,
+      );
+    });
+
+    describe('a silence that was flagged', () => {
+      const NOW_AT = new Date(NOW).toISOString();
+      const FLAG = `  silence: ${NAME} gives no sign of work: it is stuck or in a long call, ${ATTACH}`;
+      // The time of a file is real: the clock of the test does not set it.
+      const grownAt = (at: string): string => {
+        const transcript = writeTranscript(scene.root);
+        utimesSync(transcript, new Date(at), new Date(at));
+        return transcript;
+      };
+      const recordAt = (at: string): void => {
+        vi.setSystemTime(at);
+        record({
+          transcript_path: grownAt(BEFORE),
+          hook_event_name: 'PreToolUse',
+        });
+        vi.setSystemTime(NOW);
+      };
+
+      it.each([
+        { given: 'no sign since', sign: () => {}, lines: [FLAG] },
+        { given: 'an event since', sign: () => recordAt(NOW_AT), lines: [] },
+        {
+          given: 'a transcript that grew since',
+          sign: () => {
+            grownAt(NOW_AT);
+          },
+          lines: [],
+        },
+      ])(
+        'Given a session at work that was flagged and $given, When the view is read, Then its silence is $lines and the journal does not change',
+        ({ sign, lines }) => {
+          // Arrange
+          const sut = view;
+          openRun();
+          listed({ ...WAITING, status: 'busy' });
+          recordAt(BEFORE);
+          append({
+            kind: 'silent',
+            path: scene.path,
+            fullId: FULL_ID,
+            since: BEFORE,
+          });
+          sign();
+          const journaled = scene.journal();
+
+          // Act
+          const result = sut();
+
+          // Assert
+          expect(result.filter((line) => line.startsWith('  silence'))).toEqual(
+            lines,
+          );
+          expect(scene.journal()).toEqual(journaled);
+        },
       );
     });
 

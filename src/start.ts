@@ -88,7 +88,7 @@ import {
   pidOf,
   stopSession,
 } from './session-host.ts';
-import { silenceOf } from './silence.ts';
+import { recordSilence, silenceOf } from './silence.ts';
 import { resumeStalled, stalledBoundary } from './stall.ts';
 import {
   type Election,
@@ -476,9 +476,11 @@ const tellLook = (
   listed: ListedSession | undefined,
   told: Told,
 ): Told => {
+  const isOpen = canAsk(run, open, listed);
+  if (isOpen) recordSilence(run.home, run.project, open, listed);
   const silence = silenceOf(livenessOf(listed), run.home, open);
   if (silence !== undefined && silence !== told.silence) console.log(silence);
-  if (!canAsk(run, open, listed)) return { ...told, silence };
+  if (!isOpen) return { ...told, silence };
   recordAsks(run.home, open, listed);
   const asks = pendingAsks(run.home, open.fullId).filter(
     ({ since }) => !told.asks.includes(since),

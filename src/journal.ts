@@ -119,6 +119,13 @@ export type Transition =
       readonly fullId: string;
       readonly since: string;
     }
+  | {
+      // A session at work gives no sign. `since` is its last sign: with the session, it names one silence.
+      readonly kind: 'silent';
+      readonly path: string;
+      readonly fullId: string;
+      readonly since: string;
+    }
   | { readonly kind: 'run'; readonly runId: string }
   | {
       readonly kind: 'status';

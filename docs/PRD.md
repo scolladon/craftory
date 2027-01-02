@@ -522,7 +522,10 @@ has data (CUT-8).
   it, `always` with none set. A change holds from the next `craftory start` and asks for no
   yes. A closed lid and a low battery still put the machine to sleep.
 - **SUP-4** A session that reads as working, with no recorded event and no transcript growth
-  for the stall delay, is flagged and told to the owner once. craftory does not kill it.
+  for the stall delay, is flagged and told to the owner once for each silence. A long tool
+  call gives no sign either and reads the same: the line says that it can be one.
+  `craftory status` shows the flag until the next sign of the session. craftory does not
+  kill it.
 - **SUP-5** A session that dies more often than the resume limit makes its item `blocked`.
 - **SUP-6** While the VCS host cannot be reached craftory starts no session and fails no
   item. It goes on when the host answers again.
