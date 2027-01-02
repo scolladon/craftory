@@ -407,7 +407,7 @@ describe('statusView', () => {
       const sut = view;
       open();
       append(...events());
-      const listing = [{ sessionId: 'full-T-001' }];
+      const listing = [{ sessionId: 'full-T-001', state: 'failed' }];
       const { home } = scene.run;
       const project = { ...scene.run.project, ...settings };
       const claude = answerClaude(scene.root, {
@@ -1170,7 +1170,7 @@ describe('statusView', () => {
       },
       {
         given: 'a session with no process',
-        session: { sessionId: FULL_ID },
+        session: { sessionId: FULL_ID, state: 'failed' },
         lines: [
           `  session: ${NAME}, dead`,
           `  silence: ${NAME} is dead, with no status`,
@@ -1205,7 +1205,7 @@ describe('statusView', () => {
       const sut = view;
       openRun();
       append(asked('question'));
-      listed({ sessionId: FULL_ID });
+      listed({ sessionId: FULL_ID, state: 'failed' });
 
       // Act
       const result = sut();
@@ -1340,7 +1340,7 @@ describe('statusView', () => {
         // Arrange
         const sut = view;
         openRun();
-        listed({ sessionId: FULL_ID });
+        listed({ sessionId: FULL_ID, state: 'failed' });
         end();
 
         // Act

@@ -406,7 +406,7 @@ describe('a restart', () => {
     const crashed = follow(sut(run));
     await pass(0);
     const claude = stubClaude(root, 'ok', FULL_ID, undefined, NEXT_VERSION);
-    const dead = `[{"id":"aaaaaaa1","sessionId":"${WORKING_ID}"}]`;
+    const dead = `[{"id":"aaaaaaa1","sessionId":"${WORKING_ID}","state":"failed"}]`;
     const stub = readFileSync(claude, 'utf8');
     writeFileSync(
       claude,
@@ -434,7 +434,7 @@ describe('a restart', () => {
     await pass(0);
     const { path } = run.project;
     append({ kind: 'resume', path, fullId: WORKING_ID, cause: 'crash' });
-    const dead = `[{"id":"aaaaaaa1","sessionId":"${WORKING_ID}"}]`;
+    const dead = `[{"id":"aaaaaaa1","sessionId":"${WORKING_ID}","state":"failed"}]`;
     answerBefore(
       stubClaude(root, 'ok', FULL_ID, undefined, NEXT_VERSION),
       root,
@@ -457,7 +457,7 @@ describe('a restart', () => {
     const { path } = run.project;
     for (let resume = 0; resume < 2; resume += 1)
       append({ kind: 'resume', path, fullId: WORKING_ID, cause: 'crash' });
-    const dead = `[{"id":"aaaaaaa1","sessionId":"${WORKING_ID}"}]`;
+    const dead = `[{"id":"aaaaaaa1","sessionId":"${WORKING_ID}","state":"failed"}]`;
     answerBefore(
       stubClaude(root, 'ok', FULL_ID, undefined, NEXT_VERSION),
       root,

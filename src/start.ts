@@ -478,7 +478,7 @@ const tellLook = (
 ): Told => {
   const isOpen = canAsk(run, open, listed);
   if (isOpen) recordSilence(run.home, run.project, open, listed);
-  const silence = silenceOf(livenessOf(listed), run.home, open);
+  const silence = silenceOf(listed, run.home, open);
   if (silence !== undefined && silence !== told.silence) console.log(silence);
   if (!isOpen) return { ...told, silence };
   recordAsks(run.home, open, listed);

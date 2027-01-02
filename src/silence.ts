@@ -5,7 +5,7 @@ import { appendEvent, readJournalSoFar } from './journal.ts';
 import { printable } from './printable.ts';
 import { type BackgroundTask, eventsOf, lastOfMainThread } from './recorder.ts';
 import type { Project } from './registry.ts';
-import type { ListedSession, Liveness } from './session-host.ts';
+import { type ListedSession, livenessOf } from './session-host.ts';
 import { stallDelayMsOf } from './stall-delay.ts';
 
 type Session = {
@@ -69,11 +69,12 @@ export const recordSilence = (
 
 // Undefined when no sign says more: the absence of a status alone decides nothing.
 export const silenceOf = (
-  liveness: Liveness,
+  listed: ListedSession | undefined,
   home: string,
   session: Session,
 ): string | undefined => {
   const { name, shortId, fullId } = session;
+  const liveness = livenessOf(listed);
   if (liveness === 'dead') return deadLine(home, session);
   if (liveness === 'unknown')
     return `${name} may be alive or dead: the session listing does not show it`;

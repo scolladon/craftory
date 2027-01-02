@@ -203,9 +203,13 @@ const sessionLine = (
 };
 
 // A session that wrote its status ends: its silence means nothing.
-const silenceLines = (home: string, run: Run, liveness: Liveness): Lines => {
+const silenceLines = (
+  home: string,
+  run: Run,
+  listed: ListedSession | undefined,
+): Lines => {
   if (isClosed(home, run) || holdsStatus(run.stateDir)) return [];
-  const silence = silenceOf(liveness, home, run);
+  const silence = silenceOf(listed, home, run);
   return silence === undefined ? [] : [`  silence: ${silence}`];
 };
 
@@ -219,7 +223,7 @@ const sessionLines = (
   const state = sessionStateOf(listed, { events, asks: asksOf(home, run) });
   return [
     sessionLine(run, liveness, state),
-    ...silenceLines(home, run, liveness),
+    ...silenceLines(home, run, listed),
     ...phaseLines(home, run),
   ];
 };
