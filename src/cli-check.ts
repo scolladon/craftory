@@ -12,6 +12,7 @@ import {
   type ListedSession,
   listedAs,
   sessionArgs,
+  startBackground,
 } from './session-host.ts';
 import { probeSettings } from './session-settings.ts';
 import { newStateDir } from './state-dir.ts';
@@ -25,6 +26,8 @@ export type Cli = {
 export type CliCheck = { readonly version: string; readonly failure?: Failure };
 
 type Launched = { readonly fullId: string; readonly pid: number };
+
+type SessionIds = { readonly shortId: string; readonly fullId: string };
 
 const LAST_TESTED = '2.1.358';
 // On each one, a session was seen to launch, to be listed, to run its hooks with its settings, and to keep them over a resume.
@@ -50,6 +53,8 @@ const LOST_BY_RESUME: Failure = {
   problem: 'the settings of a session do not survive its resume',
   fix: INSTALL,
 };
+const REPAIR =
+  'look in ~/.claude/sessions for a .json file that does not parse and repair it: the one cause seen so far in this check';
 
 export const versionOf = (claude: string): string => {
   const { status, stdout } = spawnSync(claude, ['--version'], {
@@ -149,6 +154,11 @@ const lookAtResume = async (
   return second === directory ? undefined : LOST_BY_RESUME;
 };
 
+const copiedFailure = (version: string, note: string): Failure => ({
+  problem: `the resume of a session started a copy of it, and claude said: ${printable(note) || 'nothing'}`,
+  fix: TESTED_VERSIONS.includes(version) ? REPAIR : `${REPAIR}, or ${INSTALL}`,
+});
+
 const thrownFailure = (what: string, error: unknown): Failure => {
   const { message } = error as Error;
   return {
@@ -183,29 +193,45 @@ const thenStopped = async <Seen>(
   }
 };
 
+const failureOfResume = async (
+  cli: Cli,
+  version: string,
+  directory: string,
+  { shortId, fullId }: SessionIds,
+): Promise<Failure | undefined> => {
+  const args = ['--resume', fullId];
+  const resumed = startBackground(cli.claude, cli.project.path, args);
+  return thenStopped(cli, resumed.shortId, async () =>
+    resumed.shortId === shortId
+      ? lookAtResume(directory)
+      : copiedFailure(version, resumed.note),
+  );
+};
+
 const probe = async (
   cli: Cli,
-  directory: string,
+  version: string,
 ): Promise<Failure | undefined> => {
-  const { claude, project } = cli;
+  const directory = newStateDir(cli.home);
   const shortId = launch(cli, directory);
   if (typeof shortId !== 'string') return shortId;
   const first = await thenStopped(cli, shortId, () =>
-    lookAtLaunch(claude, shortId, directory),
+    lookAtLaunch(cli.claude, shortId, directory),
   );
   if ('problem' in first) return first;
   // Resumed before its process has exited, the session would start a copy.
   await exited(first.pid);
-  const resumed = background(claude, project.path, ['--resume', first.fullId]);
-  return thenStopped(cli, resumed, async () =>
-    resumed === shortId ? lookAtResume(directory) : LOST_BY_RESUME,
-  );
+  const ids = { shortId, fullId: first.fullId };
+  return failureOfResume(cli, version, directory, ids);
 };
 
 // Thrown, an error would leave the pass of an older check for the next launch.
-const failureOf = async (cli: Cli): Promise<Failure | undefined> => {
+const failureOf = async (
+  cli: Cli,
+  version: string,
+): Promise<Failure | undefined> => {
   try {
-    return await probe(cli, newStateDir(cli.home));
+    return await probe(cli, version);
   } catch (error) {
     return thrownFailure('the check of the CLI ended with an error', error);
   }
@@ -215,7 +241,7 @@ export const checkCli = async (cli: Cli): Promise<void> => {
   const { claude, home } = cli;
   // Read first: an update during the check is then seen at the next launch.
   const version = versionOf(claude);
-  const failure = await failureOf(cli);
+  const failure = await failureOf(cli, version);
   const check: CliCheck = { version, ...(failure && { failure }) };
   writeFileSync(checkPath(home), JSON.stringify(check));
 };

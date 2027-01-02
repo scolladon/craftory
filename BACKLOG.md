@@ -17,7 +17,7 @@
 | M4 | Asks over Remote Control, and the status view | ✅ done |
 | Gate | I1 to I8 shown on the toy repository; the first real project starts here: craftory itself (D6) | ✅ done |
 | M5 | Cuts | 🚧 PB8, PB10 and F-044 to F-052 done; PB5 runs on F-053 to F-056 of M6 |
-| M6 | Resilience | 🚧 F-053 to F-055 and F-061 done; F-056, F-062, F-063 and F-057 can start; PB4 and PB6 need the owner |
+| M6 | Resilience | 🚧 F-053 to F-055, F-061 and F-062 done; F-056, F-063 and F-057 can start; PB4 and PB6 need the owner |
 | M7 to M12 | Orders, plain engine, lifecycle, measured cuts, acceptance | ⬜ parked, one line each |
 
 > ✅ M0 is done. `npm test` passes locally and in CI on `main`, on Node 22.18.0, 22.x, 24.2.0 and 24.x:
@@ -610,7 +610,7 @@ F-061 to F-063 come from the outage of 2027-01-02 (owner, 2027-01-02): each can 
   - Owner's ruling (2027-01-02, R-418): a session listed with no pid is `dead` only when its state is an end, and `unknown` with any other state. R-128 and R-137 are superseded on that point: a session that the supervisor ended while it waited on the owner is listed `blocked`, and is no longer resumed. `claude attach` opens it.
   - Known: the ends are `done`, `failed` and `stopped` (R-419). A state that is missing, or a word that craftory does not know, reads `unknown` (R-420). A torn file on a live session that is `done` still reads `dead`: not seen. `start` and `status` say "the session listing shows it with no process" for such a session (R-421).
   - Not here: a session listed with no pid after a reboot (PB4, F-059); reading or repairing a file of Claude Code.
-- [ ] **F-062** A failed CLI check says what the resume did
+- [x] **F-062** A failed CLI check says what the resume did — [design](docs/design/cli-check-says-what-resume-did.md)
   - covers: SES-7, PRJ-4
   - size: S
   - deps: F-031
@@ -618,6 +618,7 @@ F-061 to F-063 come from the outage of 2027-01-02 (owner, 2027-01-02): each can 
   - Delivers: when the resume of the check session answers another id, the failure says that the resume started a copy, and holds the line that `claude` printed for it. On a tested version its fix no longer says to install that version. Today the failure is "the settings of a session do not survive its resume", its fix is "install a tested version" (`LOST_BY_RESUME`, `src/cli-check.ts`), and the line of `claude` goes to the terminal only.
   - Evidence: tests against the stub: a resume that answers another id and prints a note on its standard error gives a failure that holds that note, in `cli-check.json`, in the journal, in `preflight` and in the line that `start` prints; on a tested version the fix does not say to install it; a resume that answers the same id and loses its settings fails as today.
   - Known (2027-01-02, CLI 2.1.358): `claude --bg --resume <full id>` printed `note: could not check whether session d3b8acb9 is running, so this started a copy as 96941069.` tsgit and craftory were halted with "claude 2.1.358: the settings of a session do not survive its resume", and the fix "install a tested version: claude install 2.1.358". The cause was one more torn file in `~/.claude/sessions`: the check failed 2 times of 2 with it, and passed 2 times of 2 once it was repaired, with nothing else changed. A resume that passes prints `note: woke session <id> with its saved options (--name, --settings, --remote-control, --model).`
+  - Known: the failure reads "the resume of a session started a copy of it, and claude said: …", with the whole standard error of the resume on one line (R-424, R-425, R-431), or "nothing" when `claude` printed none (R-430). On a tested version its fix is "look in ~/.claude/sessions for a .json file that does not parse and repair it: the one cause seen so far in this check"; on another version the install follows it (R-426, R-427). The text holds new ids at each try, so each failed `start` journals one `halted` line. `preflight` shows the line of `claude` twice, once raw (R-429). Every call of `claude` goes through `spawnSync` (R-428): a command that prints over 1 MiB no longer passes its standard error on to the terminal, which was not seen. The other failures of the check still say to install a tested version.
   - Not here: finding or repairing the torn file.
 - [ ] **F-063** `preflight` names a second `claude` on the PATH and an auto-updater left on
   - covers: PRJ-4, SES-7

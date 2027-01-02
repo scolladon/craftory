@@ -3,6 +3,7 @@ import {
   mkdirSync,
   mkdtempSync,
   readdirSync,
+  readFileSync,
   realpathSync,
   rmSync,
   writeFileSync,
@@ -189,13 +190,17 @@ describe('launchSession', () => {
     },
   );
 
-  it('Given a missing claude, When a session is launched, Then it throws ENOENT', () => {
+  it('Given a claude that does not exist, When a session is launched, Then the error names the missing program', () => {
     // Arrange
     const sut = launchSession;
+    const claude = join(root, 'missing');
 
     // Act / Assert
-    expect(() => sut(launch(join(root, 'missing')))).toThrow(
-      expect.objectContaining({ code: 'ENOENT' }),
+    expect(() => sut(launch(claude))).toThrow(
+      expect.objectContaining({
+        code: 'ENOENT',
+        message: `spawnSync ${claude} ENOENT`,
+      }),
     );
   });
 });
@@ -237,7 +242,7 @@ describe('stopSession', () => {
     ]);
   });
 
-  it('Given a session that cannot be stopped, When it is stopped, Then it throws and nothing is journaled', () => {
+  it('Given a claude that fails and prints nothing, When a session is stopped, Then the error is the failed command alone and nothing is journaled', () => {
     // Arrange
     const sut = stopSession;
     const claude = stubClaude(root, 'unstoppable', FULL_ID);
@@ -245,7 +250,11 @@ describe('stopSession', () => {
     // Act / Assert
     expect(() =>
       sut(claude, root, { path: checkout, shortId: SHORT_ID }, 'pause'),
-    ).toThrow('Command failed');
+    ).toThrow(
+      expect.objectContaining({
+        message: `Command failed: ${claude} stop ${SHORT_ID}`,
+      }),
+    );
     expect(readdirSync(root)).not.toContain('journal');
   });
 });
@@ -262,6 +271,7 @@ describe('resumeSession', () => {
   const lines = () => readJournal(join(root, 'journal'));
   const at = expect.any(String);
   const RETRY = { cause: 'retry', message: 'The key is rotated.' } as const;
+  const NOTE = `note: session ${SHORT_ID} woke`;
 
   beforeEach(() => {
     root = realpathSync(mkdtempSync(join(tmpdir(), 'craftory-test-')));
@@ -270,6 +280,7 @@ describe('resumeSession', () => {
   });
 
   afterEach(() => {
+    vi.restoreAllMocks();
     rmSync(root, { recursive: true, force: true });
   });
 
@@ -307,6 +318,24 @@ describe('resumeSession', () => {
     ]);
   });
 
+  it('Given a claude that prints a note on its standard error, When a session is resumed, Then the note reaches the terminal', () => {
+    // Arrange
+    const sut = resumeSession;
+    const claude = stubClaude(root, 'exited', FULL_ID);
+    const stub = readFileSync(claude, 'utf8');
+    writeFileSync(
+      claude,
+      stub.replace('exec', () => `echo '${NOTE}' >&2\nexec`),
+    );
+    const terminal = vi.spyOn(process.stderr, 'write').mockReturnValue(true);
+
+    // Act
+    sut(claude, root, session(), RETRY);
+
+    // Assert
+    expect(terminal.mock.calls).toEqual([[`${NOTE}\n`]]);
+  });
+
   it('Given a claude that refuses, When a session is resumed, Then it throws and the resume is journaled', () => {
     // Arrange
     const sut = resumeSession;
@@ -316,6 +345,22 @@ describe('resumeSession', () => {
       sut(stubClaude(root, 'untrusted', FULL_ID), root, session(), RETRY),
     ).toThrow('Workspace not trusted.');
     expect(lines().map(({ kind }) => kind)).toEqual(['resume']);
+  });
+
+  it('Given a claude that refuses, When a session is resumed, Then what claude says reaches the terminal', () => {
+    // Arrange
+    const sut = resumeSession;
+    const claude = stubClaude(root, 'untrusted', FULL_ID);
+    const terminal = vi.spyOn(process.stderr, 'write').mockReturnValue(true);
+
+    // Act
+    const act = () => sut(claude, root, session(), RETRY);
+
+    // Assert
+    expect(act).toThrow();
+    expect(terminal.mock.calls).toEqual([
+      [expect.stringContaining('Workspace not trusted.')],
+    ]);
   });
 });
 

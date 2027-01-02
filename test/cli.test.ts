@@ -3028,7 +3028,7 @@ describe('craftory', () => {
       ]);
     });
 
-    it('Given a kept pass, a refused push and a CLI that loses the settings of a session, When preflight runs, Then the lost settings are one more row and the failure replaces the pass', async () => {
+    it('Given a kept pass, a refused push and a CLI that resumes a session as a copy, When preflight runs, Then the copy, with the note of claude, is one more row and the failure replaces the pass', async () => {
       // Arrange
       const sut = craftory;
       writeManifest(...DECLARATION.slice(1));
@@ -3036,9 +3036,10 @@ describe('craftory', () => {
       await invoke('policy', 'push=never');
       keepCheck(home);
       print.mockClear();
-      const problem = 'the settings of a session do not survive its resume';
+      const problem =
+        'the resume of a session started a copy of it, and claude said: note: could not check whether session aaaaaaa1 is running, so this started a copy as c0b1c0b1.';
       const fix =
-        'install a tested version: claude install 2.1.358, or npm install -g @anthropic-ai/claude-code@2.1.358 when npm installed it; DISABLE_AUTOUPDATER=1 in the env of ~/.claude/settings.json keeps it';
+        'look in ~/.claude/sessions for a .json file that does not parse and repair it: the one cause seen so far in this check';
 
       // Act / Assert
       await expect(sut(ready('copying'))).rejects.toThrow(

@@ -52,6 +52,12 @@ const LOST = {
   problem: 'the settings of a session do not survive its resume',
   fix: INSTALL,
 };
+const REPAIR =
+  'look in ~/.claude/sessions for a .json file that does not parse and repair it: the one cause seen so far in this check';
+const COPIED = {
+  problem: `the resume of a session started a copy of it, and claude said: note: could not check whether session ${SHORT_ID} is running, so this started a copy as ${COPY_ID}.`,
+  fix: REPAIR,
+};
 const UNLISTED =
   'claude agents does not show the name, sessionId and pid of a session';
 
@@ -228,7 +234,7 @@ describe('the check of a CLI', () => {
     { mode: 'envless', failure: NO_ENV, stopped: [SHORT_ID] },
     { mode: 'resumed-hookless', failure: LOST, stopped: [SHORT_ID, SHORT_ID] },
     { mode: 'resumed-envless', failure: LOST, stopped: [SHORT_ID, SHORT_ID] },
-    { mode: 'copying', failure: LOST, stopped: [SHORT_ID, COPY_ID] },
+    { mode: 'copying', failure: COPIED, stopped: [SHORT_ID, COPY_ID] },
   ])(
     'Given a CLI in mode $mode, When it is checked, Then its failure is kept and each session that it started is stopped',
     async ({ mode, failure, stopped }) => {
@@ -244,6 +250,87 @@ describe('the check of a CLI', () => {
       expect(stops()).toEqual(stopped);
     },
   );
+
+  it.each([
+    { version: '2.1.356', kept: '2.1.356', told: 'the repair', fix: REPAIR },
+    { version: '2.1.358', kept: '2.1.358', told: 'the repair', fix: REPAIR },
+    {
+      version: '2.1.359',
+      kept: '2.1.359',
+      told: 'the repair or the install',
+      fix: `${REPAIR}, or ${INSTALL}`,
+    },
+    {
+      version: 'a CLI',
+      kept: 'unknown',
+      told: 'the repair or the install',
+      fix: `${REPAIR}, or ${INSTALL}`,
+    },
+  ])(
+    'Given a CLI of version $version whose resume answers another id and prints a note, When it is checked, Then the failure holds the note and its fix is $told',
+    async ({ version, kept, fix }) => {
+      // Arrange
+      const sut = checkCli;
+      const cli = cliOn('copying');
+      stubClaude(root, 'copying', FULL_ID, undefined, version);
+
+      // Act
+      const end = await toEnd(sut(cli));
+
+      // Assert
+      expect(end).toBe('ended');
+      expect(lastCheck(home)).toEqual({
+        version: kept,
+        failure: { ...COPIED, fix },
+      });
+    },
+  );
+
+  it('Given a resume that answers another id and prints nothing, When the CLI is checked, Then the failure says that claude said nothing and the copy is stopped', async () => {
+    // Arrange
+    const sut = checkCli;
+    const cli = cliOn('faithful');
+    const stub = readFileSync(cli.claude, 'utf8');
+    const answer = `[ "$2" = --resume ] && echo 'backgrounded · ${COPY_ID} · resumed' && exit 0`;
+    writeFileSync(
+      cli.claude,
+      stub.replace('exec', () => `${answer}\nexec`),
+    );
+
+    // Act
+    const end = await toEnd(sut(cli));
+
+    // Assert
+    expect(end).toBe('ended');
+    expect(lastCheck(home)?.failure).toEqual({
+      problem:
+        'the resume of a session started a copy of it, and claude said: nothing',
+      fix: REPAIR,
+    });
+    expect(stops()).toEqual([SHORT_ID, COPY_ID]);
+  });
+
+  it('Given a resume that answers another id and prints two lines with an escape code, When the CLI is checked, Then the failure holds both lines on one line with no control character', async () => {
+    // Arrange
+    const sut = checkCli;
+    const cli = cliOn('faithful');
+    const stub = readFileSync(cli.claude, 'utf8');
+    const note = `printf 'one\\n\\033[2Jtwo\\n' >&2`;
+    const answer = `[ "$2" = --resume ] && ${note} && echo 'backgrounded · ${COPY_ID} · resumed' && exit 0`;
+    writeFileSync(
+      cli.claude,
+      stub.replace('exec', () => `${answer}\nexec`),
+    );
+
+    // Act
+    const end = await toEnd(sut(cli));
+
+    // Assert
+    expect(end).toBe('ended');
+    expect(lastCheck(home)?.failure?.problem).toBe(
+      'the resume of a session started a copy of it, and claude said: one [2Jtwo',
+    );
+  });
 
   it.each(['faithful', 'late'])(
     'Given a session in mode %s whose process lives on after its stop, When the CLI is checked, Then the resume waits for the exit',
@@ -513,7 +600,7 @@ describe('a start that checks its CLI', () => {
     },
     { fault: 'runs no hook', mode: 'hookless', ...NO_HOOK },
     { fault: 'gives no env to a hook', mode: 'envless', ...NO_ENV },
-    { fault: 'resumes a session as a copy', mode: 'copying', ...LOST },
+    { fault: 'resumes a session as a copy', mode: 'copying', ...COPIED },
   ])(
     'Given a CLI that $fault, When start is called, Then it throws the problem, tells the project as halted with the fix and launches no item',
     async ({ mode, listed, problem, fix }) => {

@@ -59,7 +59,7 @@ appendFileSync(
 // The other modes are the same as `faithful`, but for a check session, which has no prompt.
 // Modes `hookless` and `envless`: its hooks do not run, or get no env. With `resumed-`, at its resume only.
 // Mode `late`: its first listing has no pid.
-// Mode `copying`: its resume starts a copy, whose hooks run: only the id tells it.
+// Mode `copying`: its resume starts a copy, whose hooks run, and says so on its standard error, as the real CLI.
 const RESUMED = 'resumed-';
 const CHECKED = [
   'hookless',
@@ -143,6 +143,10 @@ const startCheck = (launch: readonly string[], moment = ''): void => {
 
 const resumeCheck = (launch: readonly string[], id: string): void => {
   const answered = mode === 'copying' ? COPY_ID : id;
+  if (mode === 'copying')
+    process.stderr.write(
+      `note: could not check whether session ${id} is running, so this started a copy as ${COPY_ID}.\n`,
+    );
   process.stdout.write(`backgrounded · ${answered} · resumed\n`);
   startCheck(launch, RESUMED);
 };
