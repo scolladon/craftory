@@ -2,7 +2,7 @@
 
 > Brief: F-062 (SES-7, PRJ-4). When the resume of the check session answers another id, the failure says that the resume started a copy,
 > and holds the line that `claude` printed for it. On a tested version, its fix no longer says to install that version.
-> Status: self-reviewed ×2, no row asks the owner
+> Status: self-reviewed ×2, no open candidate: C1 to C8 are adopted (R-424 to R-431, in that order)
 
 ## Context
 
