@@ -24,6 +24,7 @@
 | R-253, R-269 | `preflight` prints each failure with its fix; an untested version warns | Kept |
 | R-268, R-314 | The tested versions are a list | Kept, and read for the fix |
 | R-274, R-311 | The check and the runs share the piece that starts a session and the options of a launch | Kept: `background` stays as it is for its callers, and the check takes the piece under it, from the same file |
+| R-049, R-133 | A call of `claude` is synchronous, by `execFileSync`; the listing read for the liveness already goes through `spawnSync` | Kept on its point: `spawnSync` is synchronous too. The function that R-049 names changes, not what it chose between |
 | R-408 | A command that throws is told by its message alone | Kept: the messages do not change |
 | R-421 | The owner took a line that says which case it is over one shared text | Followed: a copy gets its own text |
 
