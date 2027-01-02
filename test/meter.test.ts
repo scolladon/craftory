@@ -72,6 +72,8 @@ const recorded = (fullId: string): string =>
 const CLEANUP_LINES = readFileSync(recorded(CLEANUP_ID), 'utf8').split('\n');
 const HALF_LINE = CLEANUP_LINES[1]?.slice(0, 100);
 const TORN_TRANSCRIPT = `${CLEANUP_LINES[0]}\n${HALF_LINE}`;
+// As Claude Code left one on 2027-01-01: every line ended, then one more line end.
+const TRANSCRIPT_WITH_EMPTY_LINE = `${CLEANUP_LINES.join('\n')}\n`;
 
 const USAGE_FIELDS = [
   'input_tokens',
@@ -289,6 +291,18 @@ describe('meter', () => {
     expect(() => sut(home, TOY)).toThrow(
       new Error(`a line of ${join(home, 'transcript.jsonl')} is not JSON`),
     );
+  });
+
+  it('Given a transcript that ends with an empty line, When the spend is read, Then its other lines are counted', () => {
+    // Arrange
+    const sut = spendOf;
+    writeTranscript(TRANSCRIPT_WITH_EMPTY_LINE);
+
+    // Act
+    const result = sut(home, TOY);
+
+    // Assert
+    expect(result).toContainEqual(CLEANUP_ROW);
   });
 
   it.each([

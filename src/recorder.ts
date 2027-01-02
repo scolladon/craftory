@@ -24,6 +24,7 @@ const EVENTS_FILE = 'events';
 const OLDER_EVENTS_FILE = /^events\.\d+\.\d+$/;
 const NO_FILE = 'ENOENT';
 const LINE_END = '\n';
+const EMPTY_LINE = '';
 const NOTIFICATION = 'Notification';
 const COMPACTION = 'compact';
 
@@ -58,11 +59,15 @@ const parsedLine =
     }
   };
 
+const isFilled = (line: string): boolean => line !== EMPTY_LINE;
+
 // What follows the last line end is a line that the session still writes.
+// Claude Code can end a transcript with an empty line: it holds no entry.
 export const endedLinesOf = <Entry>(file: string): readonly Entry[] =>
   readFileSync(file, 'utf8')
     .split(LINE_END)
     .slice(0, -1)
+    .filter(isFilled)
     .map(parsedLine<Entry>(file));
 
 // The start of another project can remove or rename an events file at any time.
@@ -79,7 +84,7 @@ export const unlessGone = <Answer>(act: () => Answer): Answer | undefined => {
 export const recordedLinesOf = (file: string): readonly string[] =>
   (unlessGone(() => readFileSync(file, 'utf8')) ?? '')
     .split(LINE_END)
-    .filter((line) => line !== '');
+    .filter(isFilled);
 
 // The oldest first: their names hold the time of their cut.
 export const olderFilesIn = (home: string): readonly string[] =>
