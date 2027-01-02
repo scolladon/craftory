@@ -17,7 +17,7 @@ evidence:
 source: { run: status-view, phase: review, date: 2026-12-28 }
 status: active
 supersedes: []
-last-verified: 2027-01-01
+last-verified: 2027-01-02
 ---
 # 009 — A view asks what the command asks
 

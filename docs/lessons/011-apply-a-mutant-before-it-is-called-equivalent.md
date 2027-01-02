@@ -13,7 +13,7 @@ evidence:
 source: { run: item-cuts-and-cuts-command, phase: validation, date: 2026-12-31 }
 status: active
 supersedes: []
-last-verified: 2027-01-01
+last-verified: 2027-01-02
 ---
 # 011 — Apply a mutant before it is called equivalent
 
