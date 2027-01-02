@@ -137,16 +137,22 @@ describe('sessionStateOf', () => {
       expected: { state: 'napping [2J', since: undefined },
     },
     {
-      given: 'a session with no process',
-      listed: { status: 'idle' },
+      given: 'a session that failed',
+      listed: { status: 'idle', state: 'failed' },
       events: upTo('SubagentStop'),
       expected: { state: 'dead', since: SUBAGENT_STOP_AT },
     },
     {
-      given: 'a session with no process and no event',
-      listed: {},
+      given: 'a session that failed, with no event',
+      listed: { state: 'failed' },
       events: [],
       expected: { state: 'dead', since: undefined },
+    },
+    {
+      given: 'a session that has no process and has not ended',
+      listed: { status: 'idle', state: 'blocked' },
+      events: upTo('SubagentStop'),
+      expected: { state: 'unknown', since: undefined },
     },
     {
       given: 'a session that the listing does not show',

@@ -425,9 +425,44 @@ describe('livenessOf', () => {
       expected: 'alive',
     },
     {
-      given: 'a session listed without a pid',
-      session: {},
+      given: 'a session listed with a pid and the state done',
+      session: { pid: 4343, state: 'done' },
+      expected: 'alive',
+    },
+    {
+      given: 'a session listed without a pid and with the state failed',
+      session: { state: 'failed' },
       expected: 'dead',
+    },
+    {
+      given: 'a session listed without a pid and with the state stopped',
+      session: { state: 'stopped' },
+      expected: 'dead',
+    },
+    {
+      given: 'a session listed without a pid and with the state done',
+      session: { state: 'done' },
+      expected: 'dead',
+    },
+    {
+      given: 'a session listed without a pid and with the state blocked',
+      session: { state: 'blocked' },
+      expected: 'unknown',
+    },
+    {
+      given: 'a session listed without a pid and with the state working',
+      session: { state: 'working' },
+      expected: 'unknown',
+    },
+    {
+      given: 'a session listed without a pid and with no state',
+      session: {},
+      expected: 'unknown',
+    },
+    {
+      given: 'a session listed without a pid and with a state nobody knows',
+      session: { state: 'napping' },
+      expected: 'unknown',
     },
     {
       given: 'a session the listing lacks',

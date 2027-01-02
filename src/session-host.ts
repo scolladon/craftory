@@ -39,12 +39,15 @@ export type ListedSession = {
   readonly status?: string;
   // What a session whose status is `waiting` waits for.
   readonly waitingFor?: string;
+  // The work, not the process: a live session can be `done`.
+  readonly state?: string;
 };
 
 const FIRST_SEQUENCE = 1;
 const NAME_SEPARATOR = '-';
 const BACKGROUNDED = /backgrounded · (\S+)/;
 const LISTING = ['agents', '--json', '--all'];
+const ENDED: readonly unknown[] = ['done', 'failed', 'stopped'];
 
 const nextSequence = (journal: string): number =>
   readJournalSoFar(journal).filter(({ kind }) => kind === 'session').length +
@@ -152,7 +155,9 @@ export const pidOf = (claude: string, fullId: string): number | undefined =>
 
 export const livenessOf = (session: ListedSession | undefined): Liveness => {
   if (session === undefined) return 'unknown';
-  return session.pid === undefined ? 'dead' : 'alive';
+  if (session.pid !== undefined) return 'alive';
+  // The listing can lose the pid of a live session: a resume would start a copy of it.
+  return ENDED.includes(session.state) ? 'dead' : 'unknown';
 };
 
 export const stopSession = (

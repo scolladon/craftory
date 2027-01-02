@@ -93,7 +93,7 @@ const WRITE = { tool_name: 'Write', tool_input: { file_path: '/work/a' } };
 const LISTED: readonly ListedSession[] = [
   { pid: 4343, status: 'busy' },
   { pid: 4343, status: 'idle' },
-  {},
+  { state: 'failed' },
 ];
 
 // All that craftory reads from the events of a session.
