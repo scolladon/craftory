@@ -407,7 +407,7 @@ describe('statusView', () => {
       const sut = view;
       open();
       append(...events());
-      const listing = [{ sessionId: 'full-T-001' }];
+      const listing = [{ sessionId: 'full-T-001', state: 'failed' }];
       const { home } = scene.run;
       const project = { ...scene.run.project, ...settings };
       const claude = answerClaude(scene.root, {
@@ -1170,10 +1170,18 @@ describe('statusView', () => {
       },
       {
         given: 'a session with no process',
-        session: { sessionId: FULL_ID },
+        session: { sessionId: FULL_ID, state: 'failed' },
         lines: [
           `  session: ${NAME}, dead`,
           `  silence: ${NAME} is dead, with no status`,
+        ],
+      },
+      {
+        given: 'a session with no process that has not ended',
+        session: { sessionId: FULL_ID, state: 'blocked' },
+        lines: [
+          `  session: ${NAME}, unknown`,
+          `  silence: ${NAME} may be alive or dead: the session listing shows it with no process`,
         ],
       },
       {
@@ -1205,7 +1213,7 @@ describe('statusView', () => {
       const sut = view;
       openRun();
       append(asked('question'));
-      listed({ sessionId: FULL_ID });
+      listed({ sessionId: FULL_ID, state: 'failed' });
 
       // Act
       const result = sut();
@@ -1218,19 +1226,28 @@ describe('statusView', () => {
       ]);
     });
 
-    it('Given a pending ask of a session that is not listed, When the view is read, Then the ask is still shown', () => {
-      // Arrange
-      const sut = view;
-      openRun();
-      append(asked('question'));
-      listed({});
+    it.each([
+      { given: 'is not listed', session: {} },
+      {
+        given: 'has no process and has not ended',
+        session: { sessionId: FULL_ID, state: 'blocked' },
+      },
+    ])(
+      'Given a pending ask of a session that $given, When the view is read, Then the ask is still shown',
+      ({ session }) => {
+        // Arrange
+        const sut = view;
+        openRun();
+        append(asked('question'));
+        listed(session);
 
-      // Act
-      const result = sut();
+        // Act
+        const result = sut();
 
-      // Assert
-      expect(result).toContain(QUESTION);
-    });
+        // Assert
+        expect(result).toContain(QUESTION);
+      },
+    );
 
     it('Given an idle session with a background task, When the view is read, Then the task it waits on is shown', () => {
       // Arrange
@@ -1340,7 +1357,7 @@ describe('statusView', () => {
         // Arrange
         const sut = view;
         openRun();
-        listed({ sessionId: FULL_ID });
+        listed({ sessionId: FULL_ID, state: 'failed' });
         end();
 
         // Act

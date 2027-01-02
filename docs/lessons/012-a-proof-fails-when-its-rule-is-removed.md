@@ -15,7 +15,7 @@ evidence:
 source: { run: events-file-size-cap, phase: review, date: 2027-01-01 }
 status: active
 supersedes: []
-last-verified: 2027-01-01
+last-verified: 2027-01-02
 ---
 # 012 — A proof fails when its rule is removed
 

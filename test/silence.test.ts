@@ -23,9 +23,13 @@ const SESSION = {
   shortId: '0a8cdda2',
   fullId: FULL_ID,
 };
+const LIVE_ENTRY = { sessionId: FULL_ID, pid: 4343 };
+const DEAD_ENTRY = { sessionId: FULL_ID, state: 'failed' };
+const LOST_ENTRY = { sessionId: FULL_ID, state: 'blocked' };
 const WAIT = `${NAME} waits on a background task: Design capitalize function`;
 const DEAD = `${NAME} is dead, with no status`;
 const UNKNOWN = `${NAME} may be alive or dead: the session listing does not show it`;
+const NO_PROCESS = `${NAME} may be alive or dead: the session listing shows it with no process`;
 const FLAGGED = `${NAME} gives no sign of work: it is stuck or in a long call, claude attach 0a8cdda2 opens it`;
 const FIRST_AT = '2026-12-22T14:02:10.000Z';
 const LATER_AT = '2026-12-22T14:02:11.000Z';
@@ -122,7 +126,7 @@ describe('silenceOf', () => {
       recordUpTo(line);
 
       // Act
-      const result = sut('alive', home, SESSION);
+      const result = sut(LIVE_ENTRY, home, SESSION);
 
       // Assert
       expect(result).toBe(WAIT);
@@ -142,7 +146,7 @@ describe('silenceOf', () => {
       recordUpTo(line);
 
       // Act
-      const result = sut('alive', home, SESSION);
+      const result = sut(LIVE_ENTRY, home, SESSION);
 
       // Assert
       expect(result).toBeUndefined();
@@ -152,23 +156,28 @@ describe('silenceOf', () => {
   it.each([
     {
       given: 'a dead session',
-      liveness: 'dead',
+      listed: DEAD_ENTRY,
       expected: DEAD,
     },
     {
       given: 'an empty listing',
-      liveness: 'unknown',
+      listed: undefined,
       expected: UNKNOWN,
     },
-  ] as const)(
+    {
+      given: 'a session listed with no process and no end',
+      listed: LOST_ENTRY,
+      expected: NO_PROCESS,
+    },
+  ])(
     'Given $given whose last turn end holds a live task, When its silence is read, Then the task is not named',
-    ({ liveness, expected }) => {
+    ({ listed, expected }) => {
       // Arrange
       const sut = silenceOf;
       recordUpTo(LINE_OF.stopWithTask);
 
       // Act
-      const result = sut(liveness, home, SESSION);
+      const result = sut(listed, home, SESSION);
 
       // Assert
       expect(result).toBe(expected);
@@ -191,7 +200,7 @@ describe('silenceOf', () => {
         appendEvent(join(home, 'journal'), { kind: 'resume', path, fullId });
 
       // Act
-      const result = sut('dead', home, SESSION);
+      const result = sut(DEAD_ENTRY, home, SESSION);
 
       // Assert
       expect(result).toBe(expected);
@@ -205,7 +214,7 @@ describe('silenceOf', () => {
     for (const payload of DENIED_CALL) recordEvent(home, payload);
 
     // Act
-    const result = sut('alive', home, SESSION);
+    const result = sut(LIVE_ENTRY, home, SESSION);
 
     // Assert
     expect(result).toBeUndefined();
@@ -218,7 +227,7 @@ describe('silenceOf', () => {
     recordEvent(home, IDLE_PROMPT);
 
     // Act
-    const result = sut('alive', home, SESSION);
+    const result = sut(LIVE_ENTRY, home, SESSION);
 
     // Assert
     expect(result).toBe(WAIT);
@@ -231,7 +240,7 @@ describe('silenceOf', () => {
     recordEvent(home, PAYLOADS[LINE_OF.compaction - 1] ?? '');
 
     // Act
-    const result = sut('alive', home, SESSION);
+    const result = sut(LIVE_ENTRY, home, SESSION);
 
     // Assert
     expect(result).toBe(WAIT);
@@ -244,7 +253,7 @@ describe('silenceOf', () => {
     recordStop(FULL_ID, 'Design');
 
     // Act
-    const result = sut('alive', home, SESSION);
+    const result = sut(LIVE_ENTRY, home, SESSION);
 
     // Assert
     expect(result).toBe(`${NAME} waits on a background task: Design`);
@@ -257,7 +266,7 @@ describe('silenceOf', () => {
     recordStop(OTHER_ID, 'Design');
 
     // Act
-    const result = sut('alive', home, SESSION);
+    const result = sut(LIVE_ENTRY, home, SESSION);
 
     // Assert
     expect(result).toBeUndefined();
@@ -269,7 +278,7 @@ describe('silenceOf', () => {
     recordStop(FULL_ID, '\u001b[31mDesign\r\nit\u009b0m', 'Plan');
 
     // Act
-    const result = sut('alive', home, SESSION);
+    const result = sut(LIVE_ENTRY, home, SESSION);
 
     // Assert
     expect(result).toBe(`${NAME} waits on a background task: [31mDesign it 0m`);
@@ -360,7 +369,7 @@ describe('silenceOf', () => {
         flag(since);
 
         // Act
-        const result = sut('alive', home, SESSION);
+        const result = sut(LIVE_ENTRY, home, SESSION);
 
         // Assert
         expect(result).toBe(FLAGGED);
@@ -413,7 +422,7 @@ describe('silenceOf', () => {
         arrange();
 
         // Act
-        const result = sut('alive', home, SESSION);
+        const result = sut(LIVE_ENTRY, home, SESSION);
 
         // Assert
         expect(result).toBeUndefined();
@@ -421,18 +430,23 @@ describe('silenceOf', () => {
     );
 
     it.each([
-      { liveness: 'dead', expected: DEAD },
-      { liveness: 'unknown', expected: UNKNOWN },
-    ] as const)(
-      'Given a session that was flagged, When it is $liveness, Then it is "$expected"',
-      ({ liveness, expected }) => {
+      { given: 'dead', listed: DEAD_ENTRY, expected: DEAD },
+      { given: 'not listed', listed: undefined, expected: UNKNOWN },
+      {
+        given: 'listed with no process',
+        listed: LOST_ENTRY,
+        expected: NO_PROCESS,
+      },
+    ])(
+      'Given a session that was flagged, When it is $given, Then it is "$expected"',
+      ({ listed, expected }) => {
         // Arrange
         const sut = silenceOf;
         recordAt(FIRST_AT);
         flag(FIRST_AT);
 
         // Act
-        const result = sut(liveness, home, SESSION);
+        const result = sut(listed, home, SESSION);
 
         // Assert
         expect(result).toBe(expected);

@@ -52,6 +52,8 @@ const GRACE_LOOKS = 18;
 const SEARCH_MS = 10 * POLL_MS;
 const UNSEEN =
   'toy-T-001-1 may be alive or dead: the session listing does not show it';
+const NO_PROCESS =
+  'toy-T-001-1 may be alive or dead: the session listing shows it with no process';
 const DEAD = 'toy-T-001-1 is dead, with no status';
 const ESTIMATE =
   'T-001: no estimate: its size in the backlog is not S, M or L; cap 20000000 tokens; no past error yet';
@@ -874,7 +876,50 @@ describe('start', () => {
         await finish(ended);
       });
 
-      it.each(['ok', 'gap', 'unlisted'])(
+      it.each(['done', 'failed', 'stopped'])(
+        'Given a session listed as %s with no process, When the grace period is over, Then it is resumed once',
+        async (state) => {
+          // Arrange
+          const sut = start;
+          const ended = sut(run);
+          await launched();
+
+          // Act
+          await lookTimes(`no pid: ${state}`, GRACE_LOOKS);
+          const inGrace = resumes().length;
+          await lookTimes(`no pid: ${state}`, 1);
+
+          // Assert
+          expect(inGrace).toBe(0);
+          expect(resumes()).toHaveLength(1);
+          await finish(ended);
+        },
+      );
+
+      it('Given a session listed as blocked with no process, When start looks for three grace periods, Then it is not resumed and start says it once', async () => {
+        // Arrange
+        const sut = start;
+        const ended = sut(run);
+        await launched();
+        const journaled = journal();
+        const looks = 3 * (GRACE_LOOKS + 1);
+
+        // Act
+        await lookTimes('no pid: blocked', looks);
+
+        // Assert
+        expect(resumes()).toEqual([]);
+        expect(commands()).toEqual([
+          '--bg',
+          ...Array.from({ length: looks + 1 }, () => 'agents'),
+        ]);
+        expect(journal()).toEqual(journaled);
+        expect(printed()).toEqual([ESTIMATE, NO_PROCESS]);
+        await finish(ended);
+        expect(kinds()).toContain('done');
+      });
+
+      it.each(['ok', 'gap', 'unlisted', 'no pid: working'])(
         'Given a dead session listed as %s inside the grace period, When it is dead again, Then the grace period starts again',
         async (between) => {
           // Arrange
@@ -1144,6 +1189,11 @@ describe('start', () => {
       it.each([
         { given: 'dead', mode: 'exited', line: DEAD },
         { given: 'not listed', mode: 'gap', line: UNSEEN },
+        {
+          given: 'listed with no process',
+          mode: 'no pid: working',
+          line: NO_PROCESS,
+        },
       ])(
         'Given a session that is $given, When a question comes or is answered, Then no ask is raised and none ends',
         async ({ mode, line }) => {

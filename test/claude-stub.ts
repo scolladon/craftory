@@ -116,10 +116,11 @@ const isCheck = (launch: readonly string[]): boolean =>
 const listings = (): number =>
   recorded().filter(([command]) => command === 'agents').length;
 
-const hasProcess = (launch: readonly string[], id: string): boolean => {
-  if (mode === 'late' && listings() === 1) return false;
-  if (mode === 'crashed' && isCleanup(launch)) return false;
-  return !isStopped(id);
+const processOf = (launch: readonly string[], id: string): object => {
+  if (mode === 'late' && listings() === 1) return { state: 'working' };
+  if (mode === 'crashed' && isCleanup(launch)) return { state: 'failed' };
+  if (isStopped(id)) return { state: 'stopped' };
+  return { state: 'working', pid: Number(pid) };
 };
 
 // The session of a cleanup runs one of the two report commands that end its prompt.
@@ -151,7 +152,7 @@ const sessionAt = (launch: readonly string[], index: number): object => ({
   id: idAt(index),
   sessionId: fullIdAt(index),
   name: launch[2],
-  ...(hasProcess(launch, idAt(index)) ? { pid: Number(pid) } : {}),
+  ...processOf(launch, idAt(index)),
 });
 
 // craft refuses to write a status over another one: the flag fails when the old one is still there.
@@ -253,9 +254,9 @@ const LIVE = { pid: Number(pid), status: 'busy' };
 // A listed session keeps its entry after its process ended, without these two.
 // Just after a restart of the supervisor, a live session has no status yet.
 const PROCESS_BY_MODE: Readonly<Record<string, object>> = {
-  exited: {},
+  exited: { state: 'failed' },
   idle: { ...LIVE, status: 'idle' },
-  copied: {},
+  copied: { state: 'failed' },
   restarted: { pid: LIVE.pid },
 };
 // Mode `waiting: <prompt>`: the session waits on that prompt.
@@ -264,9 +265,13 @@ const WAITING_FOR = {
   status: 'waiting',
   waitingFor: mode.slice(WAITING.length),
 };
-const PROCESS = mode.startsWith(WAITING)
-  ? { ...LIVE, ...WAITING_FOR }
-  : (PROCESS_BY_MODE[mode] ?? LIVE);
+// Mode `no pid: <state>`: the session is listed in that state, with no process.
+const NO_PID = 'no pid: ';
+const processIn = (): object => {
+  if (mode.startsWith(WAITING)) return { ...LIVE, ...WAITING_FOR };
+  if (mode.startsWith(NO_PID)) return { state: mode.slice(NO_PID.length) };
+  return PROCESS_BY_MODE[mode] ?? LIVE;
+};
 
 const listing = (): string =>
   JSON.stringify([
@@ -282,7 +287,7 @@ const listing = (): string =>
             id: shortId,
             state: 'working',
             sessionId: fullId,
-            ...PROCESS,
+            ...processIn(),
           },
         ]),
   ]);

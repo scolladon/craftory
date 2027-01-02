@@ -237,7 +237,7 @@ traced like requirements.
 | H10 | no `status`, the turn ended, nothing runs, no boundary pending | a question in prose, or a stall | raises an ask once the state has held for the prose delay; a plain session gets one reminder first |
 | H11 | no `status`, the session is dead, craftory did not stop it | a crash | leaves it to the supervisor for the grace period, then resumes it once it stays stopped |
 | H12 | no `status`, the session is stopped, craftory stopped it | a cap, an order or a safety stop | nothing, until the owner decides |
-| H13 | no `status`, liveness unknown | a listing gap | nothing |
+| H13 | no `status`, liveness unknown | a listing gap, or a session listed with no pid that has not ended | nothing |
 | H14 | no `status`, the turn ended, the run record's last line is a `split` boundary | a yield whose status write failed | after the stall delay, once for that boundary: journals it and joins as H3 does, with the run id from the run record. That last line must open with the id craftory knows for the run; with any other id there is no boundary and the owner gets the ask of H10. A boundary still not crossed after the join is told as the ask of H10 |
 
 ```mermaid
@@ -356,6 +356,8 @@ Each requirement is one checkable statement. Ids are stable: the backlog traces 
   decides nothing: craftory then reads the recorded events, the CLI's session listing and,
   when the engine has one, the run record, read-only (E4, E21).
 - **SES-4** Liveness is `alive`, `dead` or `unknown`. `unknown` starts no timer and no resume.
+  A session listed with no pid is `dead` only when its state is an end: `done`, `failed` or
+  `stopped`. With any other state it is `unknown`.
 - **SES-5** craftory never resumes a session that is alive or that the supervisor may still
   restart (E5). After a crash it resumes only a session that stays stopped past the grace
   period (a setting, 90 s by default), by its full id, at most twice per item by default.
