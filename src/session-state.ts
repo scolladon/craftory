@@ -53,6 +53,7 @@ export const sessionStateOf = (
   read: Read,
 ): SessionState => {
   const liveness = livenessOf(listed);
+  // A missing entry already reads as unknown: testing `listed` only narrows its type.
   if (listed === undefined || liveness === 'unknown')
     return { state: 'unknown', since: undefined };
   if (liveness === 'dead')
