@@ -7,12 +7,12 @@ phases: [design, implementation, review]
 kind: trap
 trigger: code launches, stops or resumes a session of claude, then reads what the session or the listing shows
 evidence:
-  - test/cli-check.test.ts:275
-  - test/cli-check.test.ts:249
+  - test/cli-check.test.ts:362
+  - test/cli-check.test.ts:336
   - test/claude-stub.ts:61
-  - src/cli-check.ts:123
-  - src/session-host.ts:160
-  - test/session-host.test.ts:448
+  - src/cli-check.ts:128
+  - src/session-host.ts:184
+  - test/session-host.test.ts:493
   - test/start.test.ts:899
 source: { run: declared-cli-capability-checks, phase: review, date: 2026-12-27 }
 status: active
