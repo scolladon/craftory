@@ -17,7 +17,7 @@
 | M4 | Asks over Remote Control, and the status view | ✅ done |
 | Gate | I1 to I8 shown on the toy repository; the first real project starts here: craftory itself (D6) | ✅ done |
 | M5 | Cuts | 🚧 PB8, PB10 and F-044 to F-052 done; PB5 runs on F-053 to F-056 of M6 |
-| M6 | Resilience | 🚧 F-053 to F-055 done; F-056, F-061 to F-063 and F-057 can start; PB4 and PB6 need the owner |
+| M6 | Resilience | 🚧 F-053 to F-055 and F-061 done; F-056, F-062, F-063 and F-057 can start; PB4 and PB6 need the owner |
 | M7 to M12 | Orders, plain engine, lifecycle, measured cuts, acceptance | ⬜ parked, one line each |
 
 > ✅ M0 is done. `npm test` passes locally and in CI on `main`, on Node 22.18.0, 22.x, 24.2.0 and 24.x:
@@ -599,7 +599,7 @@ F-061 to F-063 come from the outage of 2027-01-02 (owner, 2027-01-02): each can 
   - Delivers: a session found dead again after its 2 resumes (R-138) makes its item `blocked`, with its reason and the order that ends it. `on-blocked` then holds as for any blocked item. Today nothing is resumed at the limit, one line says so, and `start` looks on with no end (`resumeCrashed` in `src/crash.ts`, `handedOff` in `src/start.ts`).
   - Evidence: tests against the stub: a session dead after 2 resumes, once the grace period has passed, blocks its item, and `start` ends; under `on-blocked=next` the next item is built; `retry` continues the run and the count starts again (R-160); a session dead with fewer resumes is resumed, as today.
   - Not here: what a resume does with edits that were not committed (PB6).
-- [ ] **F-061** A session listed with no pid that has not ended is not read as dead
+- [x] **F-061** A session listed with no pid that has not ended is not read as dead — [design](docs/design/no-pid-not-ended-is-unknown.md)
   - covers: SES-4, SES-5, I1
   - size: S
   - deps: F-015, F-016
