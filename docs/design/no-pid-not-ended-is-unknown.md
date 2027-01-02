@@ -2,7 +2,8 @@
 
 > Brief: F-061 (SES-4, SES-5, I1). A session that the listing shows with no pid, and with a state that is not an end, is `unknown`:
 > no timer, no resume. Today no pid alone reads as `dead`, and `start` resumes the session 90 s later.
-> Status: self-reviewed ×2, one open candidate (C1)
+> Status: self-reviewed ×2, no open candidate: the owner ruled C1 and C4 (R-418, R-421); C2, C3, C5 and C6 are adopted (R-419, R-420,
+> R-422, R-423)
 
 ## Context
 
@@ -22,7 +23,8 @@
 | The time of a state that no event gives | Left out | R-301 |
 | Whether `status: busy` or `idle` says alive | No, `status` decides nothing | R-128, the part that stands |
 
-**Against R-128 and R-137.** Both were ruled by the owner, and the brief takes back a part of each. C1 asks.
+**Against R-128 and R-137.** Both were ruled by the owner, and the brief takes back a part of each. The owner ruled C1 with its
+recommendation: R-418 supersedes that part of each.
 
 ## Requirements
 
