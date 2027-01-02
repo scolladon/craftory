@@ -149,6 +149,8 @@ The end of `probe`:
   `probe(cli, version)`. So the fix always fits the version that is shown.
 - `probe` makes its directory itself, by `newStateDir(cli.home)`. The call only moves down from `failureOf`, inside the same `try`.
 - `LOST_BY_RESUME` stays, for `lookAtResume` only.
+- After the review, the end of `probe` shown above lives in a function of its own, `failureOfResume`, which takes the two ids of the first
+  session: `probe` had grown to 22 lines. What it does is the same.
 
 | File | Change |
 |---|---|
@@ -221,6 +223,13 @@ checked, Then the failure holds the note and its fix is to look for a torn file`
 | `test/session-host.test.ts`, `resumeSession` | `Given a claude that prints a note on its standard error, When a session is resumed, Then the note reaches the terminal`: a spy on `process.stderr.write` |
 | the same, `stopSession` | `Given a claude that fails and prints nothing, When a session is stopped, Then the error is the failed command alone`: the exact message, with no line end |
 | the same, `launchSession` | `Given a claude that does not exist, When a session is launched, Then the error names the missing program`: `ENOENT` in the message, and not `Command failed` |
+
+The review added two tests, each for a sentence above that no test held:
+
+| File | Title |
+|---|---|
+| `test/cli-check.test.ts` | `Given a resume that answers another id and prints two lines with an escape code, When the CLI is checked, Then the failure holds both lines on one line with no control character` |
+| `test/session-host.test.ts`, `resumeSession` | `Given a claude that refuses, When a session is resumed, Then what claude says reaches the terminal` |
 
 ### Tests that change
 
