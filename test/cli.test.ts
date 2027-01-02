@@ -15,7 +15,7 @@ import { join } from 'node:path';
 import { PassThrough } from 'node:stream';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Cap } from '../src/caps.ts';
-import { craftory, type Invocation } from '../src/cli.ts';
+import { craftory, craftoryIn, type Invocation } from '../src/cli.ts';
 import { launchCraft } from '../src/craft.ts';
 import {
   fetchDefaultBranch,
@@ -156,7 +156,12 @@ describe('craftory', () => {
     execFileSync(process.execPath, [ENTRY, ...args], {
       cwd: checkout,
       encoding: 'utf8',
-      env: { HOME: root, PATH: `${root}:${process.env.PATH}` },
+      // Node 24.2 warns on the standard error that it strips the types: a refusal is compared whole.
+      env: {
+        HOME: root,
+        PATH: `${root}:${process.env.PATH}`,
+        NODE_NO_WARNINGS: '1',
+      },
       timeout: ENTRY_TIMEOUT_MS,
     });
 
@@ -3371,7 +3376,7 @@ describe('craftory', () => {
     ]);
   });
 
-  it('Given a directory that is not registered, When the entry starts an item, Then the command exits 1', () => {
+  it('Given a directory that is not registered, When the entry starts an item, Then the command exits 1 and its refusal alone is on the standard error', () => {
     // Arrange
     const sut = runEntry;
 
@@ -3379,9 +3384,52 @@ describe('craftory', () => {
     expect(() => sut('start', 'T-001')).toThrow(
       expect.objectContaining({
         status: 1,
-        stderr: expect.stringContaining('no project is registered at'),
+        stderr: `no project is registered at ${checkout}\n`,
       }),
     );
+  });
+
+  it('Given a shell, When the entry runs with no command, Then the command exits 1 and the usage alone is on the standard error', () => {
+    // Arrange
+    const sut = runEntry;
+
+    // Act / Assert
+    expect(() => sut()).toThrow(
+      expect.objectContaining({
+        status: 1,
+        stderr: expect.stringMatching(
+          /^usage: craftory init [\s\S]*\n {7}craftory cuts\n$/,
+        ),
+      }),
+    );
+  });
+
+  it('Given a command that refuses, When craftory runs in a shell, Then its refusal alone is written on the standard error and the exit code is 1', async () => {
+    // Arrange
+    const sut = craftoryIn;
+    const shell = { stderr: new PassThrough(), exitCode: undefined };
+
+    // Act
+    await sut(shell, invocation('start', 'T-001'));
+
+    // Assert
+    expect(String(shell.stderr.read())).toBe(
+      `no project is registered at ${checkout}\n`,
+    );
+    expect(shell.exitCode).toBe(1);
+  });
+
+  it('Given a command that succeeds, When craftory runs in a shell, Then nothing is written on the standard error and no exit code is set', async () => {
+    // Arrange
+    const sut = craftoryIn;
+    const shell = { stderr: new PassThrough(), exitCode: undefined };
+
+    // Act
+    await sut(shell, invocation(...INIT));
+
+    // Assert
+    expect(shell.stderr.read()).toBeNull();
+    expect(shell.exitCode).toBeUndefined();
   });
 
   it('Given a shell with no terminal, When the entry accepts an item, Then the command exits 1 and says why', () => {
