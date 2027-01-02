@@ -170,6 +170,7 @@ The end of `probe`:
 | The resume answers the same id | The note (`woke session …`) goes to the terminal only, as today |
 | A `cli-check.json` written before this change | Read as it is: its form does not change |
 | `preflight` at a terminal | The line of `claude` shows twice: raw on the standard error when the resume runs, then in the problem |
+| A command that prints over 1 MiB on its output | It throws the same `ENOBUFS` as today, but its standard error no longer reaches the terminal: the error is thrown before the text is passed on. Found while the plan was written, outside the eight cases above. Not seen on a real CLI |
 
 ### Tried
 
