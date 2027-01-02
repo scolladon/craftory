@@ -561,3 +561,25 @@ export const craftory = async (invocation: Invocation): Promise<void> => {
     return showCuts(home, projectAt(home, directory));
   throw new Error(USAGE);
 };
+
+// The process of the entry, or what stands for it in a test.
+type Shell = {
+  readonly stderr: Writable;
+  exitCode?: NodeJS.Process['exitCode'];
+};
+
+const REFUSED = 1;
+
+// Left to Node, an error is shown with a stack that says nothing to the owner.
+const tellRefusal =
+  (shell: Shell) =>
+  (error: unknown): void => {
+    const { message } = error as Error;
+    shell.stderr.write(`${message}${LINE_END}`);
+    shell.exitCode = REFUSED;
+  };
+
+export const craftoryIn = (
+  shell: Shell,
+  invocation: Invocation,
+): Promise<void> => craftory(invocation).catch(tellRefusal(shell));

@@ -1,10 +1,10 @@
 #!/usr/bin/env node
 import { homedir } from 'node:os';
-import { craftory } from './src/cli.ts';
+import { craftoryIn } from './src/cli.ts';
 
 const FIRST_ARGUMENT = 2;
 
-await craftory({
+await craftoryIn(process, {
   args: process.argv.slice(FIRST_ARGUMENT),
   caffeinate: 'caffeinate',
   claude: 'claude',
