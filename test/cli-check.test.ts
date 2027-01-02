@@ -310,6 +310,28 @@ describe('the check of a CLI', () => {
     expect(stops()).toEqual([SHORT_ID, COPY_ID]);
   });
 
+  it('Given a resume that answers another id and prints two lines with an escape code, When the CLI is checked, Then the failure holds both lines on one line with no control character', async () => {
+    // Arrange
+    const sut = checkCli;
+    const cli = cliOn('faithful');
+    const stub = readFileSync(cli.claude, 'utf8');
+    const note = `printf 'one\\n\\033[2Jtwo\\n' >&2`;
+    const answer = `[ "$2" = --resume ] && ${note} && echo 'backgrounded · ${COPY_ID} · resumed' && exit 0`;
+    writeFileSync(
+      cli.claude,
+      stub.replace('exec', () => `${answer}\nexec`),
+    );
+
+    // Act
+    const end = await toEnd(sut(cli));
+
+    // Assert
+    expect(end).toBe('ended');
+    expect(lastCheck(home)?.failure?.problem).toBe(
+      'the resume of a session started a copy of it, and claude said: one [2Jtwo',
+    );
+  });
+
   it.each(['faithful', 'late'])(
     'Given a session in mode %s whose process lives on after its stop, When the CLI is checked, Then the resume waits for the exit',
     async (mode) => {

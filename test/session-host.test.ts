@@ -346,6 +346,22 @@ describe('resumeSession', () => {
     ).toThrow('Workspace not trusted.');
     expect(lines().map(({ kind }) => kind)).toEqual(['resume']);
   });
+
+  it('Given a claude that refuses, When a session is resumed, Then what claude says reaches the terminal', () => {
+    // Arrange
+    const sut = resumeSession;
+    const claude = stubClaude(root, 'untrusted', FULL_ID);
+    const terminal = vi.spyOn(process.stderr, 'write').mockReturnValue(true);
+
+    // Act
+    const act = () => sut(claude, root, session(), RETRY);
+
+    // Assert
+    expect(act).toThrow();
+    expect(terminal.mock.calls).toEqual([
+      [expect.stringContaining('Workspace not trusted.')],
+    ]);
+  });
 });
 
 describe('namedSession', () => {
