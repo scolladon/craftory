@@ -1177,6 +1177,14 @@ describe('statusView', () => {
         ],
       },
       {
+        given: 'a session with no process that has not ended',
+        session: { sessionId: FULL_ID, state: 'blocked' },
+        lines: [
+          `  session: ${NAME}, unknown`,
+          `  silence: ${NAME} may be alive or dead: the session listing shows it with no process`,
+        ],
+      },
+      {
         given: 'a session that is not listed',
         session: {},
         lines: [
@@ -1218,19 +1226,28 @@ describe('statusView', () => {
       ]);
     });
 
-    it('Given a pending ask of a session that is not listed, When the view is read, Then the ask is still shown', () => {
-      // Arrange
-      const sut = view;
-      openRun();
-      append(asked('question'));
-      listed({});
+    it.each([
+      { given: 'is not listed', session: {} },
+      {
+        given: 'has no process and has not ended',
+        session: { sessionId: FULL_ID, state: 'blocked' },
+      },
+    ])(
+      'Given a pending ask of a session that $given, When the view is read, Then the ask is still shown',
+      ({ session }) => {
+        // Arrange
+        const sut = view;
+        openRun();
+        append(asked('question'));
+        listed(session);
 
-      // Act
-      const result = sut();
+        // Act
+        const result = sut();
 
-      // Assert
-      expect(result).toContain(QUESTION);
-    });
+        // Assert
+        expect(result).toContain(QUESTION);
+      },
+    );
 
     it('Given an idle session with a background task, When the view is read, Then the task it waits on is shown', () => {
       // Arrange

@@ -265,9 +265,13 @@ const WAITING_FOR = {
   status: 'waiting',
   waitingFor: mode.slice(WAITING.length),
 };
-const PROCESS = mode.startsWith(WAITING)
-  ? { ...LIVE, ...WAITING_FOR }
-  : (PROCESS_BY_MODE[mode] ?? LIVE);
+// Mode `no pid: <state>`: the session is listed in that state, with no process.
+const NO_PID = 'no pid: ';
+const processIn = (): object => {
+  if (mode.startsWith(WAITING)) return { ...LIVE, ...WAITING_FOR };
+  if (mode.startsWith(NO_PID)) return { state: mode.slice(NO_PID.length) };
+  return PROCESS_BY_MODE[mode] ?? LIVE;
+};
 
 const listing = (): string =>
   JSON.stringify([
@@ -283,7 +287,7 @@ const listing = (): string =>
             id: shortId,
             state: 'working',
             sessionId: fullId,
-            ...PROCESS,
+            ...processIn(),
           },
         ]),
   ]);

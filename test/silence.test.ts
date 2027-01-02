@@ -25,9 +25,11 @@ const SESSION = {
 };
 const LIVE_ENTRY = { sessionId: FULL_ID, pid: 4343 };
 const DEAD_ENTRY = { sessionId: FULL_ID, state: 'failed' };
+const LOST_ENTRY = { sessionId: FULL_ID, state: 'blocked' };
 const WAIT = `${NAME} waits on a background task: Design capitalize function`;
 const DEAD = `${NAME} is dead, with no status`;
 const UNKNOWN = `${NAME} may be alive or dead: the session listing does not show it`;
+const NO_PROCESS = `${NAME} may be alive or dead: the session listing shows it with no process`;
 const FLAGGED = `${NAME} gives no sign of work: it is stuck or in a long call, claude attach 0a8cdda2 opens it`;
 const FIRST_AT = '2026-12-22T14:02:10.000Z';
 const LATER_AT = '2026-12-22T14:02:11.000Z';
@@ -161,6 +163,11 @@ describe('silenceOf', () => {
       given: 'an empty listing',
       listed: undefined,
       expected: UNKNOWN,
+    },
+    {
+      given: 'a session listed with no process and no end',
+      listed: LOST_ENTRY,
+      expected: NO_PROCESS,
     },
   ])(
     'Given $given whose last turn end holds a live task, When its silence is read, Then the task is not named',
@@ -425,6 +432,11 @@ describe('silenceOf', () => {
     it.each([
       { given: 'dead', listed: DEAD_ENTRY, expected: DEAD },
       { given: 'not listed', listed: undefined, expected: UNKNOWN },
+      {
+        given: 'listed with no process',
+        listed: LOST_ENTRY,
+        expected: NO_PROCESS,
+      },
     ])(
       'Given a session that was flagged, When it is $given, Then it is "$expected"',
       ({ listed, expected }) => {
