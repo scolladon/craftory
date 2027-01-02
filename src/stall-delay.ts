@@ -4,6 +4,7 @@ type Setting = Pick<Project, 'stallDelay'>;
 
 const PREFIX = 'stall-delay=';
 const DEFAULT_MINUTES = 5;
+const MINUTE_MS = 60_000;
 const MINUTES = /^[1-9]\d{0,3}$/;
 
 export const isStallDelayEntry = (entry: string): boolean =>
@@ -26,6 +27,9 @@ export const stallDelayOf = ({ stallDelay }: Setting): number =>
   typeof stallDelay === 'number' && MINUTES.test(String(stallDelay))
     ? stallDelay
     : DEFAULT_MINUTES;
+
+export const stallDelayMsOf = (setting: Setting): number =>
+  stallDelayOf(setting) * MINUTE_MS;
 
 export const stallDelayEntryOf = (setting: Setting): string =>
   `${PREFIX}${stallDelayOf(setting)}`;

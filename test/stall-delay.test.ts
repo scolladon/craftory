@@ -4,6 +4,7 @@ import {
   isStallDelayEntry,
   stallDelayEntryOf,
   stallDelayFrom,
+  stallDelayMsOf,
   stallDelayOf,
 } from '../src/stall-delay.ts';
 
@@ -97,6 +98,26 @@ describe('stallDelayOf', () => {
 
       // Assert
       expect(result).toBe(5);
+    },
+  );
+});
+
+describe('stallDelayMsOf', () => {
+  it.each([
+    { setting: {}, expected: 300_000 },
+    { setting: { stallDelay: 1 }, expected: 60_000 },
+    { setting: recorded(null), expected: 300_000 },
+  ])(
+    'Given the setting $setting, When its delay is asked in milliseconds, Then it is $expected',
+    ({ setting, expected }) => {
+      // Arrange
+      const sut = stallDelayMsOf;
+
+      // Act
+      const result = sut(setting);
+
+      // Assert
+      expect(result).toBe(expected);
     },
   );
 });

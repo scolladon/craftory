@@ -4,10 +4,12 @@ import {
   readFileSync,
   realpathSync,
   rmSync,
+  utimesSync,
+  writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { appendEvent } from '../src/journal.ts';
 import { recordEvent } from '../src/recorder.ts';
 import { silenceOf } from '../src/silence.ts';
@@ -23,6 +25,10 @@ const SESSION = {
 };
 const WAIT = `${NAME} waits on a background task: Design capitalize function`;
 const DEAD = `${NAME} is dead, with no status`;
+const UNKNOWN = `${NAME} may be alive or dead: the session listing does not show it`;
+const FLAGGED = `${NAME} gives no sign of work: it is stuck or in a long call, claude attach 0a8cdda2 opens it`;
+const FIRST_AT = '2026-12-22T14:02:10.000Z';
+const LATER_AT = '2026-12-22T14:02:11.000Z';
 const EVENTS = join(
   import.meta.dirname,
   '..',
@@ -152,7 +158,7 @@ describe('silenceOf', () => {
     {
       given: 'an empty listing',
       liveness: 'unknown',
-      expected: `${NAME} may be alive or dead: the session listing does not show it`,
+      expected: UNKNOWN,
     },
   ] as const)(
     'Given $given whose last turn end holds a live task, When its silence is read, Then the task is not named',
@@ -267,5 +273,170 @@ describe('silenceOf', () => {
 
     // Assert
     expect(result).toBe(`${NAME} waits on a background task: [31mDesign it 0m`);
+  });
+
+  describe('a silence that was flagged', () => {
+    const recordAt = (at: string, payload: object = {}): void => {
+      vi.setSystemTime(at);
+      recordEvent(
+        home,
+        JSON.stringify({
+          session_id: FULL_ID,
+          hook_event_name: 'PreToolUse',
+          ...payload,
+        }),
+      );
+    };
+    // The time of a file is real: the clock of the test does not set it.
+    const transcriptGrownAt = (at: string): string => {
+      const transcript = join(root, 'transcript.jsonl');
+      writeFileSync(transcript, '');
+      utimesSync(transcript, new Date(at), new Date(at));
+      return transcript;
+    };
+    const flag = (since: string, fullId = FULL_ID): void =>
+      appendEvent(join(home, 'journal'), {
+        kind: 'silent',
+        path: SESSION.path,
+        fullId,
+        since,
+      });
+
+    beforeEach(() => {
+      vi.useFakeTimers({ toFake: ['Date'] });
+    });
+
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it.each([
+      {
+        given: 'an event, and no transcript path',
+        since: FIRST_AT,
+        arrange: () => recordAt(FIRST_AT),
+      },
+      {
+        given: 'an event, and a transcript that is not there',
+        since: FIRST_AT,
+        arrange: () =>
+          recordAt(FIRST_AT, { transcript_path: join(root, 'none.jsonl') }),
+      },
+      {
+        given: 'an event that is later than its transcript',
+        since: LATER_AT,
+        arrange: () =>
+          recordAt(LATER_AT, { transcript_path: transcriptGrownAt(FIRST_AT) }),
+      },
+      {
+        given: 'a transcript that grew after the last event',
+        since: LATER_AT,
+        arrange: () =>
+          recordAt(FIRST_AT, { transcript_path: transcriptGrownAt(LATER_AT) }),
+      },
+      {
+        given: 'an event of a sub-agent',
+        since: LATER_AT,
+        arrange: () => {
+          recordAt(FIRST_AT);
+          recordAt(LATER_AT, { agent_id: 'a1' });
+        },
+      },
+      {
+        given: 'a turn end with a live task',
+        since: FIRST_AT,
+        arrange: () =>
+          recordAt(FIRST_AT, {
+            hook_event_name: 'Stop',
+            background_tasks: [{ description: 'Design' }],
+          }),
+      },
+    ])(
+      'Given a live session whose last sign is $given, When that silence is flagged, Then it gives no sign of work',
+      ({ since, arrange }) => {
+        // Arrange
+        const sut = silenceOf;
+        arrange();
+        flag(since);
+
+        // Act
+        const result = sut('alive', home, SESSION);
+
+        // Assert
+        expect(result).toBe(FLAGGED);
+      },
+    );
+
+    it.each([
+      {
+        given: 'a flag of another session',
+        arrange: () => {
+          recordAt(FIRST_AT);
+          flag(FIRST_AT, OTHER_ID);
+        },
+      },
+      {
+        given: 'a flag, then an event',
+        arrange: () => {
+          recordAt(FIRST_AT);
+          flag(FIRST_AT);
+          recordAt(LATER_AT);
+        },
+      },
+      {
+        given: 'a flag, then a transcript that grew',
+        arrange: () => {
+          recordAt(FIRST_AT, { transcript_path: transcriptGrownAt(FIRST_AT) });
+          flag(FIRST_AT);
+          transcriptGrownAt(LATER_AT);
+        },
+      },
+      {
+        given: 'an ask that was raised by the last event',
+        arrange: () => {
+          recordAt(FIRST_AT, { hook_event_name: 'PermissionRequest' });
+          appendEvent(join(home, 'journal'), {
+            kind: 'ask',
+            path: SESSION.path,
+            fullId: FULL_ID,
+            ask: 'permission',
+            since: FIRST_AT,
+          });
+        },
+      },
+      { given: 'a flag, and no recorded event', arrange: () => flag(FIRST_AT) },
+    ])(
+      'Given $given, When the silence of the live session is read, Then nothing is said',
+      ({ arrange }) => {
+        // Arrange
+        const sut = silenceOf;
+        arrange();
+
+        // Act
+        const result = sut('alive', home, SESSION);
+
+        // Assert
+        expect(result).toBeUndefined();
+      },
+    );
+
+    it.each([
+      { liveness: 'dead', expected: DEAD },
+      { liveness: 'unknown', expected: UNKNOWN },
+    ] as const)(
+      'Given a session that was flagged, When it is $liveness, Then it is "$expected"',
+      ({ liveness, expected }) => {
+        // Arrange
+        const sut = silenceOf;
+        recordAt(FIRST_AT);
+        flag(FIRST_AT);
+
+        // Act
+        const result = sut(liveness, home, SESSION);
+
+        // Assert
+        expect(result).toBe(expected);
+      },
+    );
   });
 });
