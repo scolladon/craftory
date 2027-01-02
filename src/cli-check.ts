@@ -27,6 +27,8 @@ export type CliCheck = { readonly version: string; readonly failure?: Failure };
 
 type Launched = { readonly fullId: string; readonly pid: number };
 
+type SessionIds = { readonly shortId: string; readonly fullId: string };
+
 const LAST_TESTED = '2.1.358';
 // On each one, a session was seen to launch, to be listed, to run its hooks with its settings, and to keep them over a resume.
 export const TESTED_VERSIONS: readonly string[] = ['2.1.356', LAST_TESTED];
@@ -191,27 +193,36 @@ const thenStopped = async <Seen>(
   }
 };
 
-const probe = async (
+const failureOfResume = async (
   cli: Cli,
   version: string,
+  directory: string,
+  { shortId, fullId }: SessionIds,
 ): Promise<Failure | undefined> => {
-  const { claude, home, project } = cli;
-  const directory = newStateDir(home);
-  const shortId = launch(cli, directory);
-  if (typeof shortId !== 'string') return shortId;
-  const first = await thenStopped(cli, shortId, () =>
-    lookAtLaunch(claude, shortId, directory),
-  );
-  if ('problem' in first) return first;
-  // Resumed before its process has exited, the session would start a copy.
-  await exited(first.pid);
-  const args = ['--resume', first.fullId];
-  const resumed = startBackground(claude, project.path, args);
+  const args = ['--resume', fullId];
+  const resumed = startBackground(cli.claude, cli.project.path, args);
   return thenStopped(cli, resumed.shortId, async () =>
     resumed.shortId === shortId
       ? lookAtResume(directory)
       : copiedFailure(version, resumed.note),
   );
+};
+
+const probe = async (
+  cli: Cli,
+  version: string,
+): Promise<Failure | undefined> => {
+  const directory = newStateDir(cli.home);
+  const shortId = launch(cli, directory);
+  if (typeof shortId !== 'string') return shortId;
+  const first = await thenStopped(cli, shortId, () =>
+    lookAtLaunch(cli.claude, shortId, directory),
+  );
+  if ('problem' in first) return first;
+  // Resumed before its process has exited, the session would start a copy.
+  await exited(first.pid);
+  const ids = { shortId, fullId: first.fullId };
+  return failureOfResume(cli, version, directory, ids);
 };
 
 // Thrown, an error would leave the pass of an older check for the next launch.
