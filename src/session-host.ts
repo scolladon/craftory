@@ -1,4 +1,4 @@
-import { execFileSync, spawnSync } from 'node:child_process';
+import { spawnSync } from 'node:child_process';
 import { journalPath } from './home.ts';
 import {
   appendEvent,
@@ -29,6 +29,9 @@ type Resume = {
   readonly boundary?: string;
 };
 type DeadSession = StoppedSession & { readonly fullId: string };
+type Answer = { readonly stdout: string; readonly stderr: string };
+// The note is what claude said of the start on its standard error.
+type Started = { readonly shortId: string; readonly note: string };
 
 export type ListedSession = {
   readonly id?: string;
@@ -60,16 +63,28 @@ export const nextName = (
 ): string =>
   [name, purpose, nextSequence(journalPath(home))].join(NAME_SEPARATOR);
 
+// The standard error still goes to the terminal: the owner sees what claude says of a run.
+const answerOf = (
+  claude: string,
+  checkout: string,
+  args: readonly string[],
+): Answer => {
+  const { error, status, stdout, stderr } = spawnSync(claude, args, {
+    cwd: checkout,
+    encoding: 'utf8',
+  });
+  if (error) throw error;
+  process.stderr.write(stderr);
+  if (status === 0) return { stdout, stderr };
+  const command = [claude, ...args].join(' ');
+  throw new Error(`Command failed: ${command}${stderr && `\n${stderr}`}`);
+};
+
 const runClaude = (
   claude: string,
   checkout: string,
   args: readonly string[],
-): string =>
-  execFileSync(claude, args, {
-    cwd: checkout,
-    // Explicit utf8 types the output as a string; a Buffer parses to the same value.
-    encoding: 'utf8',
-  });
+): string => answerOf(claude, checkout, args).stdout;
 
 const shortIdOf = (output: string): string => {
   const shortId = BACKGROUNDED.exec(output)?.[1];
@@ -78,12 +93,21 @@ const shortIdOf = (output: string): string => {
   return shortId;
 };
 
+export const startBackground = (
+  claude: string,
+  path: string,
+  args: readonly string[],
+): Started => {
+  const { stdout, stderr } = answerOf(claude, path, ['--bg', ...args]);
+  return { shortId: shortIdOf(stdout), note: stderr };
+};
+
 // Answers the short id of the session it started.
 export const background = (
   claude: string,
   path: string,
   args: readonly string[],
-): string => shortIdOf(runClaude(claude, path, ['--bg', ...args]));
+): string => startBackground(claude, path, args).shortId;
 
 export const endSession = (
   claude: string,
